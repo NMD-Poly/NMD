@@ -1,0 +1,124 @@
+import { CountSignal, Market } from '../api/client';
+
+interface BracketRow {
+  market: Market;
+  signal: CountSignal | null;
+  isLoading: boolean;
+  error: boolean;
+}
+
+interface Props {
+  rows: BracketRow[];
+  selectedMarketId: string | null;
+  onSelect: (market: Market) => void;
+}
+
+function directionColor(direction: string) {
+  if (direction === 'YES') return 'text-mint';
+  if (direction === 'NO') return 'text-danger';
+  return 'text-gray-500';
+}
+
+function edgeColor(edge: number) {
+  if (edge > 0.02) return 'text-mint';
+  if (edge < -0.02) return 'text-danger';
+  return 'text-gray-500';
+}
+
+function bracketLabel(signal: CountSignal | null, market: Market) {
+  if (signal) {
+    const max = signal.bracket_max === null ? '∞' : signal.bracket_max;
+    return `${signal.bracket_min}–${max}`;
+  }
+  // Fallback: parse from question
+  const m = market.question.match(/post\s+(\d+)[–\-](\d+)/i);
+  if (m) return `${m[1]}–${m[2]}`;
+  const o = market.question.match(/post\s+(\d+)\+/i);
+  if (o) return `${o[1]}+`;
+  return '?';
+}
+
+export function BracketTable({ rows, selectedMarketId, onSelect }: Props) {
+  if (rows.length === 0) {
+    return <p className="text-gray-600 text-xs font-mono text-center py-4">No brackets available</p>;
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-xs font-mono">
+        <thead>
+          <tr className="text-gray-600 uppercase tracking-wider border-b border-slate-light">
+            <th className="text-left pb-2 pr-3">Bracket</th>
+            <th className="text-right pb-2 pr-3">P_model</th>
+            <th className="text-right pb-2 pr-3">Market</th>
+            <th className="text-right pb-2 pr-3">Edge</th>
+            <th className="text-right pb-2 pr-3">Kelly</th>
+            <th className="text-right pb-2">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ market, signal, isLoading, error }) => {
+            const isSelected = market.id === selectedMarketId;
+            return (
+              <tr
+                key={market.id}
+                onClick={() => onSelect(market)}
+                className={`border-b border-slate-light cursor-pointer transition-colors ${
+                  isSelected
+                    ? 'bg-slate text-white'
+                    : 'hover:bg-slate/50 text-gray-300'
+                }`}
+              >
+                <td className="py-2.5 pr-3">
+                  <span className={isSelected ? 'text-mint font-bold' : ''}>
+                    {isSelected ? '▶ ' : '  '}
+                    {bracketLabel(signal, market)}
+                  </span>
+                </td>
+                <td className="text-right pr-3">
+                  {isLoading ? (
+                    <span className="text-gray-600 animate-pulse">…</span>
+                  ) : error ? (
+                    <span className="text-danger">ERR</span>
+                  ) : signal ? (
+                    <span className={signal.direction !== 'NONE' ? 'text-white' : 'text-gray-500'}>
+                      {(signal.p_model * 100).toFixed(1)}%
+                    </span>
+                  ) : (
+                    <span className="text-gray-600">–</span>
+                  )}
+                </td>
+                <td className="text-right pr-3 text-gray-400">
+                  {(market.yes_price * 100).toFixed(0)}¢
+                </td>
+                <td className="text-right pr-3">
+                  {signal ? (
+                    <span className={edgeColor(signal.edge)}>
+                      {signal.edge > 0 ? '+' : ''}{(signal.edge * 100).toFixed(1)}%
+                    </span>
+                  ) : (
+                    <span className="text-gray-600">–</span>
+                  )}
+                </td>
+                <td className="text-right pr-3 text-gray-400">
+                  {signal && signal.kelly_fraction > 0
+                    ? `${(signal.kelly_fraction * 100).toFixed(1)}%`
+                    : '–'}
+                </td>
+                <td className="text-right">
+                  {signal ? (
+                    <span className={`font-bold ${directionColor(signal.direction)}`}>
+                      {signal.direction}
+                    </span>
+                  ) : (
+                    <span className="text-gray-600">–</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

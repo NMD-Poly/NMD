@@ -1,54 +1,176 @@
 import axios, { AxiosInstance, AxiosError } from 'axios';
 
-// Type definitions for API responses
 export interface Market {
   id: string;
   question: string;
   yes_price: number;
   no_price: number;
   volume: number;
+  volume_24h: number;
   close_date: string;
+  slug: string | null;
+  token_id: string | null;
+  polymarket_url: string | null;
+  last_trade_price: number | null;
+  start_date: string | null;  // event startTime — actual period start (e.g. 12pm ET)
+}
+
+export interface Tweet {
+  id: string;
+  text: string;
+  timestamp: string;
+  url: string;
+  source: string;
+  stale: boolean;
 }
 
 export interface Estimate {
+  market_id: string;
+  question: string;
   p_model: number;
-  confidence: number;
+  confidence_low: number;
+  confidence_high: number;
   factors: string[];
-  created_at: string;
+  reasoning: string;
+  source: string;
+  ev_roi: number;
+  ev_threshold: number;
+  requires_llm: boolean;
+  horizon_hours: number;
+  horizon_label: string;
+  adversarial_counterpoint: string | null;
+  rule_estimate_details: Record<string, number> | null;
+}
+
+export interface MicrostructureBlock {
+  obi: number;
+  vamp: number;
+  best_bid: number;
+  best_ask: number;
+  spread: number;
+  bid_size: number;
+  ask_size: number;
+  is_thin: boolean;
+  slippage: number;
 }
 
 export interface Signal {
   edge: number;
   direction: 'YES' | 'NO' | 'NONE';
+  full_kelly: number;
   kelly_fraction: number;
   recommended_size: number;
+  size_final: number;
+  gamma_factor: number;
+  p_model: number;
+  p_market: number;
+  bankroll: number;
+  fee: number;
+  net_edge: number;
+  ev_roi: number;
+  ev_roi_net: number;
+  ev_threshold: number;
+  horizon_label: string;
+  horizon_hours: number;
+  initial_horizon_hours: number;
+  microstructure: MicrostructureBlock | null;
+  polymarket_url: string | null;
+  blocked_reason: string | null;
+}
+
+export interface CountSignal {
+  market_id: string;
+  question: string;
+  bracket_min: number;
+  bracket_max: number | null;
+  tweets_so_far: number;
+  hours_elapsed: number;
+  hours_remaining: number;
+  rate_per_hour: number;
+  expected_total: number;
+  ci_low: number;
+  ci_high: number;
+  p_model: number;
+  p_market: number;
+  edge: number;
+  direction: 'YES' | 'NO' | 'NONE';
+  fee: number;
+  net_edge: number;
+  ev_roi: number;
+  ev_roi_net: number;
+  ev_threshold: number | null;  // null means infinity (< 6h markets — don't trade)
+  kelly_fraction: number;
+  recommended_size: number;
+  size_final: number;
+  gamma_factor: number;
+  horizon_hours: number;
+  horizon_label: string;
+  polymarket_url: string | null;
+  slug: string | null;
+}
+
+export interface Decision {
+  id: string;
+  decision: 'BUY' | 'SKIP';
+  decided_at: string;
+}
+
+export interface DecisionRequest {
+  market_id: string;
+  question?: string;
+  direction: string;
+  p_model: number;
+  p_market: number;
+  ev_roi?: number;
+  recommended_size?: number;
+  actual_size?: number;
+  decision: 'BUY' | 'SKIP';
+  notes?: string;
+}
+
+export interface PnLSummary {
+  total_buys: number;
+  resolved: number;
+  wins: number;
+  losses: number;
+  win_rate: number | null;
+  total_pnl: number;
+  avg_ev_roi: number | null;
+  calibration_alert: boolean;
+}
+
+export interface PnLHistory {
+  day: string;
+  pnl: number;
+  count: number;
 }
 
 export class PolymarketAPI {
   private client: AxiosInstance;
+  private rootClient: AxiosInstance;
 
   constructor() {
-    this.client = axios.create({
-      baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000/api',
-      timeout: parseInt(import.meta.env.VITE_API_TIMEOUT || '30000'),
-      headers: {
-        'Content-Type': 'application/json',
-      },
+    const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+    const timeout = parseInt(import.meta.env.VITE_API_TIMEOUT || '30000');
+    const headers = { 'Content-Type': 'application/json' };
+
+    this.client = axios.create({ baseURL, timeout, headers });
+    this.rootClient = axios.create({
+      baseURL: baseURL.replace(/\/api$/, ''),
+      timeout,
+      headers,
     });
 
-    // Error interceptor
-    this.client.interceptors.response.use(
-      (response) => response,
-      (error: AxiosError) => {
-        console.error('API Error:', error.message);
-        return Promise.reject(error);
-      }
-    );
+    const errorHandler = (error: AxiosError) => {
+      console.error('API Error:', error.message);
+      return Promise.reject(error);
+    };
+    this.client.interceptors.response.use((r) => r, errorHandler);
+    this.rootClient.interceptors.response.use((r) => r, errorHandler);
   }
 
-  // Markets endpoints
-  async getMarkets(): Promise<Market[]> {
-    const response = await this.client.get('/markets');
+  async getMarkets(params?: { musk_only?: boolean; q?: string; limit?: number }): Promise<Market[]> {
+    const response = await this.client.get('/markets', { params });
     return response.data;
   }
 
@@ -57,26 +179,89 @@ export class PolymarketAPI {
     return response.data;
   }
 
-  // Estimates endpoints
-  async estimateProbability(marketId: string): Promise<Estimate> {
-    const response = await this.client.post('/estimates', { market_id: marketId });
-    return response.data;
-  }
-
-  // Signals endpoints
-  async calculateSignal(estimateId: string, bankroll: number): Promise<Signal> {
-    const response = await this.client.get(`/signals/${estimateId}`, {
-      params: { bankroll },
+  async estimateProbability(
+    marketId: string,
+    tweetId?: string,
+    bankroll?: number,
+    useLlm?: boolean,
+  ): Promise<Estimate> {
+    const response = await this.client.post('/estimates', {
+      market_id: marketId,
+      tweet_id: tweetId ?? null,
+      bankroll: bankroll ?? 1000,
+      use_llm: useLlm ?? true,
     });
     return response.data;
   }
 
-  // Health check
+  async calculateSignal(
+    p_model: number,
+    p_market: number,
+    bankroll: number,
+    horizon_hours?: number,
+    extras?: {
+      token_id?: string;
+      market_id?: string;
+      market_slug?: string;
+      initial_horizon_hours?: number;
+    },
+  ): Promise<Signal> {
+    const response = await this.client.post('/signals', {
+      p_model,
+      p_market,
+      bankroll,
+      horizon_hours: horizon_hours ?? 720,
+      ...(extras ?? {}),
+    });
+    return response.data;
+  }
+
+  async getLatestTweets(limit = 20): Promise<Tweet[]> {
+    const response = await this.client.get('/tweets/latest', { params: { limit } });
+    return response.data;
+  }
+
+  async logDecision(body: DecisionRequest): Promise<Decision> {
+    const response = await this.client.post('/decisions', body);
+    return response.data;
+  }
+
+  async resolveDecision(id: string, resolved_yes: boolean, pnl: number): Promise<void> {
+    await this.client.patch(`/decisions/${id}/resolve`, { resolved_yes, pnl });
+  }
+
+  async getPnLSummary(): Promise<PnLSummary> {
+    const response = await this.client.get('/decisions/summary');
+    return response.data;
+  }
+
+  async getPnLHistory(days = 30): Promise<PnLHistory[]> {
+    const response = await this.client.get('/decisions/history', { params: { days } });
+    return response.data;
+  }
+
+  async getCountSignal(market: Market, bankroll: number): Promise<CountSignal> {
+    // Gamma returns date-only strings; Polymarket closes at 12pm ET = 16:00 UTC
+    const close_date = market.close_date.includes('T')
+      ? market.close_date
+      : `${market.close_date}T16:00:00Z`;
+    const response = await this.client.post('/count-signals', {
+      market_id: market.id,
+      question: market.question,
+      close_date,
+      start_date: market.start_date,
+      p_market: market.yes_price,
+      polymarket_url: market.polymarket_url,
+      slug: market.slug,
+      bankroll,
+    });
+    return response.data;
+  }
+
   async healthCheck(): Promise<{ status: string }> {
-    const response = await this.client.get('/health');
+    const response = await this.rootClient.get('/health');
     return response.data;
   }
 }
 
 export const api = new PolymarketAPI();
-
