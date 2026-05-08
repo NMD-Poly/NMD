@@ -1,12 +1,16 @@
 """Rule-based tweet → market matcher and probability estimator.
 
-No LLM calls. Produces a rough P_model from:
-  - Sentiment: lexicon-based positive/negative scoring
-  - Recency: horizon-aware weight (tweet relevance relative to market close date)
-  - Entity boosts: Musk-specific keyword → market domain table
+Strategy reference: STRATEGY.md §1.1, §4.2.
 
-The result includes requires_llm=True when EV_ROI clears the horizon threshold,
-which is the signal for the estimates route to escalate to Claude Sonnet.
+No LLM calls. Produces a rough P_model by:
+  1. Tokenizing the tweet and the market question.
+  2. Scoring sentiment from a lexicon and matching Musk-specific entities.
+  3. Folding those signals into a single log Bayes factor.
+  4. Updating the prior P_market in log-odds space (`engine.bayesian`).
+
+`requires_llm=True` is set when the resulting EV_ROI clears the horizon
+threshold — that's the gating signal for `routes/estimates.py` to escalate to
+Claude Sonnet for a refined estimate.
 """
 
 import logging
@@ -14,6 +18,11 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from backend.engine.bayesian import (
+    bayesian_update,
+    is_evidence_negligible,
+    musk_tweet_log_bf,
+)
 from backend.engine.ev import ev_threshold_for_horizon, kelly_safety_for_horizon
 
 logger = logging.getLogger(__name__)
@@ -180,15 +189,16 @@ def rule_estimate(
     close_date_str: str,
     market_question: str = "",
 ) -> RuleEstimate:
-    """Estimate P_model from a tweet without any LLM call.
+    """Estimate P_model from a tweet without any LLM call (STRATEGY §1.1).
 
-    Starts from P_market as prior. Applies:
-      1. Sentiment shift (max ±15%) × recency_weight
-      2. Entity-specific boost (max per entity, not stacked) × recency
-    Clamps to [0.05, 0.95].
+    Pipeline:
+      1. Compute sentiment, recency, entity match.
+      2. If evidence is negligible → no update, P_model = P_market.
+      3. Otherwise build a log Bayes factor and apply `bayesian_update`.
+      4. Mark `requires_llm=True` when EV_ROI exceeds the horizon threshold.
 
-    Sets requires_llm=True when the resulting EV_ROI exceeds the
-    horizon-scaled threshold — that's the escalation signal.
+    Returns a `RuleEstimate` with the probability AND the diagnostic features
+    that fed it (so the API response can show the user *why* the model moved).
     """
     tweet_tokens = _tokenize(tweet_text)
     tweet_lower = tweet_text.lower()
@@ -196,16 +206,32 @@ def rule_estimate(
     horizon_h = _horizon_hours(close_date_str)
     recency = _recency_weight(tweet_timestamp, horizon_h)
     sentiment = _sentiment(tweet_tokens)
-    boost = _entity_boost(tweet_lower, market_question.lower(), recency)
 
-    # Sentiment shift (±15% max)
-    sentiment_shift = sentiment * 0.15 * recency
+    # Raw entity strength (non-negative max boost). We turn it into a signed
+    # entity_match in {-1, 0, +1} for the Bayesian log-BF: positive when
+    # sentiment supports YES, negative when it argues against.
+    entity_strength = _entity_boost(tweet_lower, market_question.lower(), recency)
+    if entity_strength == 0.0:
+        entity_match = 0.0
+    elif sentiment >= 0:
+        entity_match = 1.0
+    else:
+        entity_match = -1.0
 
-    # Signed entity boost
-    signed_boost = boost if sentiment >= 0 else -boost
-
-    p_model = max(0.05, min(0.95, p_market + sentiment_shift + signed_boost))
-    p_model = round(p_model, 4)
+    # Short-circuit: nothing to update.
+    if is_evidence_negligible(sentiment=sentiment, entity_match=entity_match):
+        p_model = round(p_market, 4)
+        signed_boost = 0.0
+    else:
+        log_bf = musk_tweet_log_bf(
+            sentiment=sentiment,
+            entity_match=entity_match,
+            recency=recency,
+            volatility_multiplier=1.0,  # uncalibrated until backtest data exists
+        )
+        p_model = round(bayesian_update(p_market, [log_bf]), 4)
+        # We expose the directional boost magnitude for the UI / response.
+        signed_boost = entity_strength if sentiment >= 0 else -entity_strength
 
     edge = abs(p_model - p_market)
     ev_roi = edge / p_market if p_market > 0 else 0.0
