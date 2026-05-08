@@ -23,6 +23,7 @@ export function useSignal(bankroll: number) {
         p_market,
         bankroll,
         estimate.horizon_hours,
+        { market_id: marketId },
       );
       setData({ estimate, signal });
     } catch (err: unknown) {

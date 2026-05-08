@@ -103,6 +103,83 @@ export function SignalCard({ result, market, tweet, bankroll, onClose }: Props) 
         bankroll={bankroll}
       />
 
+      {/* Fees + gamma decay (STRATEGY §2.1, §2.2) */}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs font-mono">
+        <div className="flex justify-between text-gray-400">
+          <span>Taker fee</span>
+          <span>{(signal.fee * 100).toFixed(2)}%</span>
+        </div>
+        <div className="flex justify-between text-gray-400">
+          <span>Net edge</span>
+          <span>{(signal.net_edge * 100).toFixed(2)}%</span>
+        </div>
+        <div className="flex justify-between text-gray-400">
+          <span>EV ROI net</span>
+          <span>{(signal.ev_roi_net * 100).toFixed(1)}%</span>
+        </div>
+        <div className="flex justify-between text-gray-400">
+          <span>Gamma factor</span>
+          <span>{signal.gamma_factor.toFixed(3)}</span>
+        </div>
+        <div className="flex justify-between text-gray-300 col-span-2 pt-1 border-t border-slate-light">
+          <span>Final size (γ-reduced)</span>
+          <span className="text-mint">${signal.size_final.toFixed(2)}</span>
+        </div>
+      </div>
+
+      {/* Microstructure (STRATEGY §1.3) — only when CLOB book was fetched */}
+      {signal.microstructure && (
+        <div>
+          <p className="text-xs font-mono uppercase tracking-wider text-gray-500 mb-1">
+            Order book
+          </p>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs font-mono text-gray-400">
+            <div className="flex justify-between">
+              <span>OBI</span>
+              <span className={signal.microstructure.obi >= 0 ? 'text-mint' : 'text-danger'}>
+                {signal.microstructure.obi.toFixed(3)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>VAMP</span>
+              <span>{(signal.microstructure.vamp * 100).toFixed(2)}%</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Spread</span>
+              <span>{(signal.microstructure.spread * 100).toFixed(2)}%</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Slippage</span>
+              <span>{(signal.microstructure.slippage * 100).toFixed(2)}%</span>
+            </div>
+            {signal.microstructure.is_thin && (
+              <div className="col-span-2 text-danger uppercase tracking-wider mt-1">
+                ⚠ Book is thin — large size will eat the spread
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Blocked-by-strategy notice */}
+      {signal.blocked_reason && (
+        <div className="p-2 rounded-card border border-danger bg-slate text-xs font-mono text-danger uppercase tracking-wider text-center">
+          BLOCKED · {signal.blocked_reason.replace(/_/g, ' ')}
+        </div>
+      )}
+
+      {/* Open in Polymarket — Mode B manual entry */}
+      {signal.polymarket_url && (
+        <a
+          href={signal.polymarket_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block w-full py-2 text-center rounded-pill bg-slate border border-mint text-mint font-mono uppercase tracking-wider text-xs hover:bg-mint hover:text-canvas transition-colors"
+        >
+          Open in Polymarket ↗
+        </a>
+      )}
+
       {/* Factors */}
       {estimate.factors.length > 0 && (
         <div>
