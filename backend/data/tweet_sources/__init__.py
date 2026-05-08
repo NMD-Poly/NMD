@@ -111,9 +111,10 @@ def fetch_all_enabled() -> list[Tweet]:
 # this here (not at the call site) so any consumer of `fetch_all_enabled()` or
 # `all_sources()` automatically picks up the built-ins without further setup.
 
-from backend.data.tweet_sources import nitter as _nitter_module  # noqa: F401, E402
-from backend.data.tweet_sources import x_api as _x_api_module    # noqa: F401, E402
-from backend.data.tweet_sources import webhook as _webhook_module  # noqa: F401, E402
+from backend.data.tweet_sources import nitter as _nitter_module      # noqa: F401, E402
+from backend.data.tweet_sources import xtracker as _xtracker_module  # noqa: F401, E402
+from backend.data.tweet_sources import x_api as _x_api_module        # noqa: F401, E402
+from backend.data.tweet_sources import webhook as _webhook_module     # noqa: F401, E402
 
 
 __all__ = [
