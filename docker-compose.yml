@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  # FastAPI Backend
+  # DuckDB is embedded in this process — no separate DB container needed
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: polymarket_backend
+    environment:
+      - ENVIRONMENT=development
+      - LOG_LEVEL=INFO
+      - BACKEND_HOST=0.0.0.0
+      - BACKEND_PORT=8000
+      - DUCKDB_PATH=/data/polymarket.duckdb
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app/backend
+      - ./data:/data
+    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+    networks:
+      - polymarket_network
+
+  # React Frontend (dev server)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: polymarket_frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+    environment:
+      - VITE_API_URL=http://backend:8000/api
+    depends_on:
+      - backend
+    networks:
+      - polymarket_network
+
+networks:
+  polymarket_network:
+    driver: bridge
+
+volumes:
+  data:
+    driver: local
