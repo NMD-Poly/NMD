@@ -161,10 +161,13 @@ class TestBuiltInSources:
     """Smoke checks: built-in sources self-register on import."""
 
     def test_built_ins_registered(self):
-        # Re-import to ensure module-level registration ran in this process.
         import backend.data.tweet_sources  # noqa: F401
         names = set(all_sources().keys())
-        assert {"nitter", "x_api", "webhook"}.issubset(names)
+        assert {"nitter", "xtracker", "x_api", "webhook"}.issubset(names)
+
+    def test_xtracker_enabled_by_default(self):
+        sources = all_sources()
+        assert sources["xtracker"].enabled is True
 
     def test_x_api_disabled_by_default(self):
         sources = all_sources()
