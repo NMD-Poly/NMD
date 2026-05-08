@@ -10,7 +10,13 @@ class MarketResponse(BaseModel):
     yes_price: float
     no_price: float
     volume: float
+    volume_24h: float
     close_date: str
+    slug: str | None = None
+    token_id: str | None = None
+    polymarket_url: str | None = None
+    last_trade_price: float | None = None
+    start_date: str | None = None   # event startTime from Gamma
 
 
 # --- Estimate ---
@@ -68,6 +74,16 @@ class SignalRequest(BaseModel):
     p_market: float
     bankroll: float = 1000.0
     horizon_hours: float = 720.0   # default 30 days; pass actual value for precise Kelly
+    # Optional CLOB token id — when provided the route fetches the orderbook
+    # and folds OBI / VAMP / slippage into the response.
+    token_id: str | None = None
+    # Original horizon used at the time the position was first sized; only
+    # relevant when callers want the gamma-reduced size to reflect decay vs the
+    # initial sizing. Defaults to horizon_hours (no decay yet).
+    initial_horizon_hours: float | None = None
+    # Optional market id used to build the "Open in Polymarket" deep link.
+    market_id: str | None = None
+    market_slug: str | None = None
 
     @field_validator("p_model", "p_market")
     @classmethod
@@ -84,19 +100,45 @@ class SignalRequest(BaseModel):
         return v
 
 
+class MicrostructureBlock(BaseModel):
+    obi: float
+    vamp: float
+    best_bid: float
+    best_ask: float
+    spread: float
+    bid_size: float
+    ask_size: float
+    is_thin: bool
+    slippage: float
+
+
 class SignalResponse(BaseModel):
-    edge: float
+    edge: float                          # gross p_model - p_market
     direction: SignalDirection
     full_kelly: float
     kelly_fraction: float
-    recommended_size: float
+    recommended_size: float              # bankroll × kelly_fraction (pre gamma)
+    size_final: float                    # after gamma reduction
+    gamma_factor: float                  # √(t_remaining / t_initial)
     p_model: float
     p_market: float
     bankroll: float
-    ev_roi: float
+    # Fees + net edge
+    fee: float
+    net_edge: float                      # gross - fee
+    ev_roi: float                        # gross EV ROI (legacy, kept for compat)
+    ev_roi_net: float                    # net of fees
     ev_threshold: float
+    # Horizon
     horizon_label: str
     horizon_hours: float
+    initial_horizon_hours: float
+    # Optional microstructure (only when token_id was supplied)
+    microstructure: MicrostructureBlock | None = None
+    # UI deep link for Mode B "Open in Polymarket" button
+    polymarket_url: str | None = None
+    # Strategy gates (e.g. "INSIDER_RISK", "BOOK_TOO_THIN")
+    blocked_reason: str | None = None
 
 
 # --- Decisions ---

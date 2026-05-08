@@ -1,0 +1,236 @@
+"""POST /api/count-signals — Poisson-based trading signal for tweet-count brackets.
+
+Market data (question, close_date, p_market, etc.) is passed directly in the request
+body — the frontend already has it from /api/markets. This avoids an extra Gamma API
+call and sidesteps Gamma's conditionId lookup returning wrong markets.
+
+Flow:
+1. Parse bracket (e.g. "<40", "90-114", "240+") and period start from question text
+2. Fetch @elonmusk tweet count for elapsed period from XTracker
+3. Poisson P(final_count ∈ bracket) → p_model
+4. EV / fees / Kelly / gamma pipeline → signal
+"""
+from __future__ import annotations
+
+import logging
+import re
+from datetime import datetime, timezone
+
+from dateutil import parser as dateparser
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, field_validator
+
+from backend.data.xtracker_count import fetch_tweet_count
+from backend.engine.ev import compute_ev, horizon_label, kelly_safety_for_horizon
+from backend.engine.fees import apply_fees
+from backend.engine.gamma_reduction import gamma_factor, reduce_size
+from backend.engine.kelly import compute_kelly
+from backend.engine.tweet_count import compute_bracket_probability
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+_BRACKET_RANGE_RE = re.compile(r"post\s+(\d+)[–\-](\d+)\s+tweets", re.IGNORECASE)
+_BRACKET_OPEN_RE  = re.compile(r"post\s+(\d+)\+\s+tweets",          re.IGNORECASE)
+_BRACKET_LT_RE    = re.compile(r"post\s+<(\d+)\s+tweets",           re.IGNORECASE)
+_PERIOD_FROM_RE   = re.compile(r"from\s+(.+?)\s+to\s+(.+?)(?:\?|$)", re.IGNORECASE)
+_PERIOD_IN_RE     = re.compile(r"in\s+([A-Za-z]+\s+\d{4})",          re.IGNORECASE)
+
+
+def _parse_bracket(question: str) -> tuple[int, int | None]:
+    m = _BRACKET_RANGE_RE.search(question)
+    if m:
+        return int(m.group(1)), int(m.group(2))
+    m = _BRACKET_OPEN_RE.search(question)
+    if m:
+        return int(m.group(1)), None
+    # "<40 tweets" → 0 to N-1
+    m = _BRACKET_LT_RE.search(question)
+    if m:
+        return 0, int(m.group(1)) - 1
+    raise ValueError(f"Cannot parse bracket from: {question!r}")
+
+
+def _parse_period_start(question: str, close_dt: datetime) -> datetime:
+    year = close_dt.year
+
+    # "from May 7 to May 9"
+    m = _PERIOD_FROM_RE.search(question)
+    if m:
+        start_str = m.group(1).strip()
+        if str(year) not in start_str:
+            start_str = f"{start_str}, {year}"
+        dt = dateparser.parse(start_str)
+        if dt:
+            return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+    # "in May 2026" → first day of that month
+    m = _PERIOD_IN_RE.search(question)
+    if m:
+        dt = dateparser.parse(m.group(1).strip())
+        if dt:
+            dt = dt.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+    raise ValueError(f"Cannot extract period start from: {question!r}")
+
+
+class CountSignalRequest(BaseModel):
+    """Market data passed from frontend — avoids re-fetching from Gamma."""
+    market_id: str
+    question: str
+    close_date: str           # ISO string, e.g. "2026-05-09T16:00:00Z"
+    start_date: str | None    # event startTime — actual period start (e.g. "2026-05-07T16:00:00Z")
+    p_market: float           # yes_price (0–1)
+    polymarket_url: str | None = None
+    slug: str | None = None
+    bankroll: float = 1000.0
+
+    @field_validator("market_id", "question")
+    @classmethod
+    def _nonempty(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("field cannot be empty")
+        return v.strip()
+
+    @field_validator("p_market")
+    @classmethod
+    def _prob_range(cls, v: float) -> float:
+        if not 0 <= v <= 1:
+            raise ValueError("p_market must be in [0, 1]")
+        return v
+
+    @field_validator("bankroll")
+    @classmethod
+    def _positive(cls, v: float) -> float:
+        if v < 0:
+            raise ValueError("bankroll must be non-negative")
+        return v
+
+
+class CountSignalResponse(BaseModel):
+    market_id: str
+    question: str
+    bracket_min: int
+    bracket_max: int | None
+    tweets_so_far: int
+    hours_elapsed: float
+    hours_remaining: float
+    rate_per_hour: float
+    expected_total: float
+    ci_low: float
+    ci_high: float
+    p_model: float
+    p_market: float
+    edge: float
+    direction: str
+    fee: float
+    net_edge: float
+    ev_roi: float
+    ev_roi_net: float
+    ev_threshold: float
+    kelly_fraction: float
+    recommended_size: float
+    size_final: float
+    gamma_factor: float
+    horizon_hours: float
+    horizon_label: str
+    polymarket_url: str | None
+    slug: str | None
+
+
+@router.post("/count-signals", response_model=CountSignalResponse)
+async def get_count_signal(body: CountSignalRequest):
+    """Poisson-based trading signal for a Musk tweet-count bracket market."""
+
+    try:
+        bracket_min, bracket_max = _parse_bracket(body.question)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+    try:
+        close_date_str = body.close_date
+        # Gamma returns date-only strings; Polymarket closes at 12pm ET = 16:00 UTC
+        if "T" not in close_date_str:
+            close_date_str = f"{close_date_str}T16:00:00Z"
+        close_dt = datetime.fromisoformat(close_date_str.replace("Z", "+00:00"))
+        if close_dt.tzinfo is None:
+            close_dt = close_dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        raise HTTPException(status_code=422, detail=f"Unparseable close_date: {body.close_date!r}")
+
+    # Use event startTime when available — it's the authoritative period start (e.g. 12pm ET).
+    # Fall back to parsing question text only when startTime is missing.
+    if body.start_date:
+        try:
+            period_start = datetime.fromisoformat(body.start_date.replace("Z", "+00:00"))
+            if period_start.tzinfo is None:
+                period_start = period_start.replace(tzinfo=timezone.utc)
+        except Exception:
+            raise HTTPException(status_code=422, detail=f"Unparseable start_date: {body.start_date!r}")
+    else:
+        try:
+            period_start = _parse_period_start(body.question, close_dt)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
+    now = datetime.now(timezone.utc)
+    total_hours     = max((close_dt - period_start).total_seconds() / 3600, 1.0)
+    hours_elapsed   = max((now - period_start).total_seconds() / 3600, 0.1)
+    hours_remaining = max((close_dt - now).total_seconds() / 3600, 0.0)
+
+    try:
+        tweets_so_far = await fetch_tweet_count(period_start, now)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"XTracker unavailable: {exc}")
+
+    count_result = compute_bracket_probability(
+        tweets_so_far=tweets_so_far,
+        hours_elapsed=hours_elapsed,
+        hours_remaining=hours_remaining,
+        bracket_min=bracket_min,
+        bracket_max=bracket_max,
+    )
+
+    p_model  = count_result.p_model
+    p_market = max(0.001, min(0.999, body.p_market))
+    edge     = round(p_model - p_market, 4)
+    direction = "YES" if edge > 0.01 else ("NO" if edge < -0.01 else "NONE")
+
+    fee_block = apply_fees(p_model, p_market)
+    safety    = kelly_safety_for_horizon(hours_remaining)
+    kelly     = compute_kelly(p_model, p_market, body.bankroll, safety)
+    ev        = compute_ev(p_model, p_market, hours_remaining)
+    g_factor  = gamma_factor(hours_remaining, total_hours)
+    size_fin  = reduce_size(kelly.recommended_size, hours_remaining, total_hours)
+
+    return CountSignalResponse(
+        market_id=body.market_id,
+        question=body.question,
+        bracket_min=bracket_min,
+        bracket_max=bracket_max,
+        tweets_so_far=count_result.tweets_so_far,
+        hours_elapsed=count_result.hours_elapsed,
+        hours_remaining=count_result.hours_remaining,
+        rate_per_hour=count_result.rate_per_hour,
+        expected_total=count_result.expected_total,
+        ci_low=count_result.ci_low,
+        ci_high=count_result.ci_high,
+        p_model=round(p_model, 4),
+        p_market=round(p_market, 4),
+        edge=edge,
+        direction=direction,
+        fee=fee_block.fee,
+        net_edge=fee_block.net_edge,
+        ev_roi=round(ev.ev_roi, 4),
+        ev_roi_net=fee_block.net_ev_roi,
+        ev_threshold=ev.ev_threshold,
+        kelly_fraction=kelly.kelly_fraction,
+        recommended_size=kelly.recommended_size,
+        size_final=round(size_fin, 2),
+        gamma_factor=round(g_factor, 6),
+        horizon_hours=round(hours_remaining, 1),
+        horizon_label=horizon_label(hours_remaining),
+        polymarket_url=body.polymarket_url,
+        slug=body.slug,
+    )

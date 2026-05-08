@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from backend.data.polymarket import fetch_markets, fetch_market_by_id
 from backend.models.schemas import MarketResponse
@@ -8,25 +8,40 @@ from backend.models.schemas import MarketResponse
 router = APIRouter()
 
 
+def _to_response(m) -> MarketResponse:
+    return MarketResponse(
+        id=m.id,
+        question=m.question,
+        yes_price=m.yes_price,
+        no_price=m.no_price,
+        volume=m.volume,
+        volume_24h=m.volume_24h,
+        close_date=m.close_date,
+        slug=m.slug,
+        token_id=m.token_id,
+        polymarket_url=m.polymarket_url,
+        last_trade_price=m.last_trade_price,
+        start_date=m.start_date,
+    )
+
+
 @router.get("/markets", response_model=list[MarketResponse])
-async def list_markets(limit: int = 50):
-    """Return active Polymarket markets ordered by volume."""
+async def list_markets(
+    limit: int = Query(50, ge=1, le=100),
+    musk_only: bool = Query(False),
+    q: str | None = Query(None, description="Keyword filter on market question"),
+):
+    """Return active Polymarket markets ordered by volume.
+
+    Use ?musk_only=true to filter to Elon Musk-related markets.
+    Use ?q=tesla to filter by keyword.
+    """
     try:
-        markets = await fetch_markets(limit=min(limit, 100))
+        markets = await fetch_markets(limit=limit, musk_only=musk_only, keyword=q)
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Polymarket API unavailable: {e}")
 
-    return [
-        MarketResponse(
-            id=m.id,
-            question=m.question,
-            yes_price=m.yes_price,
-            no_price=m.no_price,
-            volume=m.volume,
-            close_date=m.close_date,
-        )
-        for m in markets
-    ]
+    return [_to_response(m) for m in markets]
 
 
 @router.get("/markets/{market_id}", response_model=MarketResponse)
@@ -40,11 +55,4 @@ async def get_market(market_id: str):
     if market is None:
         raise HTTPException(status_code=404, detail=f"Market {market_id!r} not found")
 
-    return MarketResponse(
-        id=market.id,
-        question=market.question,
-        yes_price=market.yes_price,
-        no_price=market.no_price,
-        volume=market.volume,
-        close_date=market.close_date,
-    )
+    return _to_response(market)
