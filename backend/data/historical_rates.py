@@ -13,6 +13,13 @@ Sources
 """
 from __future__ import annotations
 
+import logging
+
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(message)s")
+
+logger = logging.getLogger(__name__)
+
 # ── Resolved market data ──────────────────────────────────────────────────────
 #
 # Format: (tweet_count, window_hours)
@@ -129,4 +136,13 @@ def load_model():
     Those defaults are themselves derived from the 2026 data above.
     """
     from backend.engine.rate_model import GammaPoissonModel
-    return GammaPoissonModel.fit(HISTORICAL_WINDOWS)
+
+    model = GammaPoissonModel.fit(HISTORICAL_WINDOWS)
+    logger.info(
+        "GammaPoissonModel fitted: α=%.3f β=%.3f E[λ]=%.3f tweets/hr  (n=%d windows)",
+        model.alpha,
+        model.beta,
+        model.alpha / model.beta,
+        len(HISTORICAL_WINDOWS),
+    )
+    return model
