@@ -20,6 +20,31 @@ CREATE INDEX IF NOT EXISTS idx_decisions_decided_at ON decisions(decided_at DESC
 CREATE INDEX IF NOT EXISTS idx_decisions_direction  ON decisions(direction);
 CREATE INDEX IF NOT EXISTS idx_decisions_resolved   ON decisions(resolved_yes);
 
+-- Paper trading: simulated fills and bankroll config
+CREATE TABLE IF NOT EXISTS paper_trades (
+    id VARCHAR PRIMARY KEY,
+    market_id VARCHAR NOT NULL,
+    bracket VARCHAR NOT NULL,
+    direction VARCHAR NOT NULL CHECK (direction IN ('YES', 'NO')),
+    entry_price FLOAT NOT NULL,
+    size FLOAT NOT NULL,
+    p_model FLOAT NOT NULL,
+    p_market FLOAT NOT NULL,
+    kelly FLOAT,
+    bankroll_before FLOAT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    status VARCHAR NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+    resolved_yes BOOLEAN,
+    pnl FLOAT
+);
+
+CREATE TABLE IF NOT EXISTS paper_config (
+    key VARCHAR PRIMARY KEY,
+    value VARCHAR NOT NULL
+);
+
+INSERT OR IGNORE INTO paper_config (key, value) VALUES ('paper_bankroll', '1000.0');
+
 -- Calibration summary view
 CREATE OR REPLACE VIEW calibration_summary AS
 SELECT

@@ -2,8 +2,18 @@
 
 import os
 from pathlib import Path
+from typing import Iterable
 
 import duckdb
+
+MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "data" / "migrations"
+LEGACY_MIGRATION_ERROR_SNIPPETS = (
+    "FOREIGN KEY constraints cannot use CASCADE, SET NULL or SET DEFAULT",
+    "Table with name estimates does not exist",
+    "Table with name signals does not exist",
+    "Table with name order_book_snapshots does not exist",
+    "Table with name calibration does not exist",
+)
 
 
 def get_db() -> duckdb.DuckDBPyConnection:
@@ -16,3 +26,33 @@ def get_db() -> duckdb.DuckDBPyConnection:
 def get_test_db() -> duckdb.DuckDBPyConnection:
     """In-memory DB for unit tests."""
     return duckdb.connect(":memory:")
+
+
+def _migration_statements(sql: str) -> Iterable[str]:
+    for statement in sql.split(";"):
+        cleaned = statement.strip()
+        if cleaned:
+            yield cleaned
+
+
+def _is_legacy_migration_error(exc: duckdb.Error) -> bool:
+    message = str(exc)
+    return any(snippet in message for snippet in LEGACY_MIGRATION_ERROR_SNIPPETS)
+
+
+def init_db(path: str | os.PathLike[str] | None = None) -> duckdb.DuckDBPyConnection:
+    """Initialize DuckDB schema and return the open connection."""
+    if path is None:
+        path = os.getenv("DUCKDB_PATH", "./data/polymarket.duckdb")
+    if str(path) != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+
+    conn = duckdb.connect(str(path))
+    for migration_path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        for statement in _migration_statements(migration_path.read_text()):
+            try:
+                conn.execute(statement)
+            except duckdb.Error as exc:
+                if not _is_legacy_migration_error(exc):
+                    raise
+    return conn
