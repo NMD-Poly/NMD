@@ -1,0 +1,321 @@
+import axios from 'axios';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+type PaperTradeDirection = 'YES' | 'NO';
+type PaperTradeStatus = 'open' | 'resolved';
+
+interface PaperTrade {
+  id: string;
+  market_id: string;
+  bracket: string;
+  direction: PaperTradeDirection;
+  entry_price: number;
+  size: number;
+  p_model: number;
+  p_market: number;
+  kelly: number | null;
+  bankroll_before: number;
+  created_at: string;
+  status: PaperTradeStatus;
+  resolved_yes: boolean | null;
+  pnl: number | null;
+}
+
+interface PaperSummary {
+  paper_bankroll: number;
+  total_pnl: number;
+  open_count: number;
+  resolved_count: number;
+  win_rate: number | null;
+}
+
+const apiClient = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api',
+  timeout: parseInt(import.meta.env.VITE_API_TIMEOUT || '30000'),
+  headers: { 'Content-Type': 'application/json' },
+});
+
+function money(value: number): string {
+  const sign = value > 0 ? '+' : value < 0 ? '-' : '';
+  return `${sign}$${Math.abs(value).toFixed(2)}`;
+}
+
+function price(value: number): string {
+  return `${(value * 100).toFixed(0)}¢`;
+}
+
+function formatCreated(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function pnlClass(value: number | null): string {
+  if (value === null || value === 0) return 'text-gray-400';
+  return value > 0 ? 'text-mint' : 'text-danger';
+}
+
+async function getPaperTrades(): Promise<PaperTrade[]> {
+  const response = await apiClient.get<PaperTrade[]>('/paper-trades', {
+    params: { status: 'all' },
+  });
+  return response.data;
+}
+
+async function getPaperSummary(): Promise<PaperSummary> {
+  const response = await apiClient.get<PaperSummary>('/paper-trades/summary');
+  return response.data;
+}
+
+async function resolvePaperTrade(id: string, resolvedYes: boolean): Promise<PaperTrade> {
+  const response = await apiClient.post<PaperTrade>(`/paper-trades/${id}/resolve`, {
+    resolved_yes: resolvedYes,
+  });
+  return response.data;
+}
+
+export function PaperTradingPanel() {
+  const queryClient = useQueryClient();
+  const tradesQuery = useQuery({
+    queryKey: ['paper-trades'],
+    queryFn: getPaperTrades,
+    staleTime: 15_000,
+  });
+  const summaryQuery = useQuery({
+    queryKey: ['paper-trades-summary'],
+    queryFn: getPaperSummary,
+    staleTime: 15_000,
+  });
+  const resolveMutation = useMutation({
+    mutationFn: ({ id, resolvedYes }: { id: string; resolvedYes: boolean }) =>
+      resolvePaperTrade(id, resolvedYes),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['paper-trades'] }),
+        queryClient.invalidateQueries({ queryKey: ['paper-trades-summary'] }),
+      ]);
+    },
+  });
+
+  const trades = tradesQuery.data ?? [];
+  const openTrades = trades.filter((trade) => trade.status === 'open');
+  const resolvedTrades = trades.filter((trade) => trade.status === 'resolved');
+  const summary = summaryQuery.data;
+  const loading = tradesQuery.isLoading || summaryQuery.isLoading;
+  const error = tradesQuery.error || summaryQuery.error;
+
+  function handleResolve(trade: PaperTrade) {
+    const resolvedYes = window.confirm('Resolved YES or NO?\n\nOK = YES, Cancel = NO');
+    resolveMutation.mutate({ id: trade.id, resolvedYes });
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <div className="shrink-0 border-b border-slate-light px-5 py-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-widest text-gray-600">
+              Paper Trading
+            </p>
+            <h2 className="mt-1 font-mono text-sm font-bold uppercase tracking-wide text-white">
+              Simulated Positions
+            </h2>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <Metric
+              label="Paper Bankroll"
+              value={summary ? `$${summary.paper_bankroll.toFixed(2)}` : '...'}
+              className="text-ultraviolet"
+            />
+            <Metric
+              label="Total P&L"
+              value={summary ? money(summary.total_pnl) : '...'}
+              className={summary ? pnlClass(summary.total_pnl) : 'text-gray-400'}
+            />
+            <Metric
+              label="Win Rate"
+              value={summary?.win_rate === null || summary?.win_rate === undefined
+                ? '–'
+                : `${(summary.win_rate * 100).toFixed(0)}%`}
+              className="text-white"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="flex-1 space-y-6 overflow-y-auto px-5 py-4">
+        {loading && (
+          <div className="flex items-center gap-2 font-mono text-xs text-gray-600">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-mint border-t-transparent" />
+            Loading paper trades...
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-[12px] border border-danger/60 px-3 py-2 font-mono text-xs text-danger">
+            Paper trading data failed to load.
+          </div>
+        )}
+
+        {!loading && !error && (
+          <>
+            <TradeSection title={`Open Positions (${openTrades.length})`}>
+              <OpenTradesTable
+                trades={openTrades}
+                resolvingId={resolveMutation.variables?.id ?? null}
+                onResolve={handleResolve}
+              />
+            </TradeSection>
+
+            <TradeSection title={`Resolved Positions (${resolvedTrades.length})`}>
+              <ResolvedTradesTable trades={resolvedTrades} />
+            </TradeSection>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Metric({
+  label,
+  value,
+  className,
+}: {
+  label: string;
+  value: string;
+  className: string;
+}) {
+  return (
+    <div className="min-w-[128px] rounded-[12px] bg-slate px-3 py-2">
+      <p className="font-mono text-[9px] uppercase tracking-widest text-gray-600">{label}</p>
+      <p className={`mt-1 font-mono text-sm font-bold ${className}`}>{value}</p>
+    </div>
+  );
+}
+
+function TradeSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-gray-600">
+        {title}
+      </p>
+      {children}
+    </section>
+  );
+}
+
+function OpenTradesTable({
+  trades,
+  resolvingId,
+  onResolve,
+}: {
+  trades: PaperTrade[];
+  resolvingId: string | null;
+  onResolve: (trade: PaperTrade) => void;
+}) {
+  if (trades.length === 0) {
+    return <EmptyTable message="No open paper positions" />;
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-[12px] border border-slate-light">
+      <table className="w-full min-w-[720px] text-xs font-mono">
+        <thead>
+          <tr className="bg-slate text-gray-600 uppercase tracking-wider">
+            <th className="px-3 py-2 text-left">Bracket</th>
+            <th className="px-3 py-2 text-left">Direction</th>
+            <th className="px-3 py-2 text-right">Entry</th>
+            <th className="px-3 py-2 text-right">Size</th>
+            <th className="px-3 py-2 text-left">Created</th>
+            <th className="px-3 py-2 text-right">Resolve</th>
+          </tr>
+        </thead>
+        <tbody>
+          {trades.map((trade) => (
+            <tr key={trade.id} className="border-t border-slate-light text-gray-300">
+              <td className="px-3 py-2 text-white">{trade.bracket}</td>
+              <td className="px-3 py-2">
+                <DirectionBadge direction={trade.direction} />
+              </td>
+              <td className="px-3 py-2 text-right">{price(trade.entry_price)}</td>
+              <td className="px-3 py-2 text-right">${trade.size.toFixed(2)}</td>
+              <td className="px-3 py-2 text-gray-500">{formatCreated(trade.created_at)}</td>
+              <td className="px-3 py-2 text-right">
+                <button
+                  type="button"
+                  onClick={() => onResolve(trade)}
+                  disabled={resolvingId === trade.id}
+                  className="rounded-pill border border-ultraviolet px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-ultraviolet disabled:opacity-40"
+                >
+                  {resolvingId === trade.id ? 'Saving' : 'Resolve'}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ResolvedTradesTable({ trades }: { trades: PaperTrade[] }) {
+  if (trades.length === 0) {
+    return <EmptyTable message="No resolved paper positions" />;
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-[12px] border border-slate-light">
+      <table className="w-full min-w-[640px] text-xs font-mono">
+        <thead>
+          <tr className="bg-slate text-gray-600 uppercase tracking-wider">
+            <th className="px-3 py-2 text-left">Bracket</th>
+            <th className="px-3 py-2 text-left">Direction</th>
+            <th className="px-3 py-2 text-right">Entry</th>
+            <th className="px-3 py-2 text-right">P&L</th>
+            <th className="px-3 py-2 text-right">Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {trades.map((trade) => (
+            <tr key={trade.id} className="border-t border-slate-light text-gray-300">
+              <td className="px-3 py-2 text-white">{trade.bracket}</td>
+              <td className="px-3 py-2">
+                <DirectionBadge direction={trade.direction} />
+              </td>
+              <td className="px-3 py-2 text-right">{price(trade.entry_price)}</td>
+              <td className={`px-3 py-2 text-right font-bold ${pnlClass(trade.pnl)}`}>
+                {trade.pnl === null ? '–' : money(trade.pnl)}
+              </td>
+              <td className="px-3 py-2 text-right text-base leading-none">
+                {trade.pnl !== null && trade.pnl > 0 ? '✓' : '✕'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DirectionBadge({ direction }: { direction: PaperTradeDirection }) {
+  const className = direction === 'YES' ? 'bg-mint text-canvas' : 'bg-danger text-white';
+  return (
+    <span className={`rounded-pill px-2 py-0.5 text-[10px] font-bold ${className}`}>
+      {direction}
+    </span>
+  );
+}
+
+function EmptyTable({ message }: { message: string }) {
+  return (
+    <div className="rounded-[12px] border border-slate-light px-3 py-6 text-center font-mono text-xs text-gray-600">
+      {message}
+    </div>
+  );
+}

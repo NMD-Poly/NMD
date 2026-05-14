@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { QueryProvider } from './providers/QueryProvider';
 import { EventPicker, TweetCountEvent } from './components/EventPicker';
 import { EventDetail } from './components/EventDetail';
+import { PaperTradingPanel } from './components/PaperTradingPanel';
 
 const DEFAULT_BANKROLL = 1000;
 
@@ -9,6 +10,7 @@ function Dashboard() {
   const [selectedEvent, setSelectedEvent] = useState<TweetCountEvent | null>(null);
   const [bankroll, setBankroll] = useState(DEFAULT_BANKROLL);
   const [showBankrollInput, setShowBankrollInput] = useState(false);
+  const [activeView, setActiveView] = useState<'signals' | 'paper'>('signals');
 
   return (
     <div className="flex flex-col h-screen bg-canvas text-white overflow-hidden">
@@ -19,6 +21,31 @@ function Dashboard() {
             Musk Tweet Tracker
           </h1>
           <p className="text-xs text-gray-600 font-mono">Polymarket bracket signals</p>
+        </div>
+
+        <div className="flex rounded-pill border border-slate-light p-0.5">
+          <button
+            type="button"
+            onClick={() => setActiveView('signals')}
+            className={`rounded-pill px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider transition-colors ${
+              activeView === 'signals'
+                ? 'bg-mint text-canvas'
+                : 'text-gray-500 hover:text-white'
+            }`}
+          >
+            Signals
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView('paper')}
+            className={`rounded-pill px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider transition-colors ${
+              activeView === 'paper'
+                ? 'bg-ultraviolet text-white'
+                : 'text-gray-500 hover:text-white'
+            }`}
+          >
+            Paper
+          </button>
         </div>
 
         {/* Bankroll control */}
@@ -57,7 +84,7 @@ function Dashboard() {
       {/* Two-panel body */}
       <div className="flex flex-1 overflow-hidden">
         {/* Left panel — event list */}
-        <div className="w-56 shrink-0 border-r border-slate-light overflow-y-auto">
+        <div className={`${activeView === 'paper' ? 'hidden' : 'block'} w-56 shrink-0 border-r border-slate-light overflow-y-auto`}>
           <p className="text-gray-600 font-mono text-xs uppercase tracking-widest px-4 pt-4 pb-2">
             Events
           </p>
@@ -69,7 +96,9 @@ function Dashboard() {
 
         {/* Right panel — event detail */}
         <div className="flex-1 overflow-hidden">
-          {selectedEvent ? (
+          {activeView === 'paper' ? (
+            <PaperTradingPanel />
+          ) : selectedEvent ? (
             <EventDetail
               key={selectedEvent.periodKey}
               periodLabel={selectedEvent.periodLabel}
