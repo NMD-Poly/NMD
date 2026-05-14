@@ -177,3 +177,82 @@ class DecisionSummary(BaseModel):
     total_pnl: float
     avg_ev_roi: float | None
     calibration_alert: bool  # True if win_rate < 0.55 over last 20 resolved
+
+
+# --- Paper Trading ---
+
+class PaperTradeDirection(str, Enum):
+    YES = "YES"
+    NO = "NO"
+
+
+class PaperTradeStatus(str, Enum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+
+
+class PaperTradeStatusFilter(str, Enum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+    ALL = "all"
+
+
+class PaperTradeCreate(BaseModel):
+    market_id: str
+    bracket: str
+    direction: PaperTradeDirection
+    entry_price: float
+    size: float
+    p_model: float
+    p_market: float
+    kelly: float | None = None
+
+    @field_validator("entry_price")
+    @classmethod
+    def entry_price_valid(cls, v: float) -> float:
+        if v <= 0 or v >= 1:
+            raise ValueError("entry_price must be between 0 and 1")
+        return v
+
+    @field_validator("size")
+    @classmethod
+    def size_valid(cls, v: float) -> float:
+        if v <= 0:
+            raise ValueError("size must be positive")
+        return v
+
+    @field_validator("p_model", "p_market")
+    @classmethod
+    def probability_valid(cls, v: float) -> float:
+        if v < 0 or v > 1:
+            raise ValueError("probability must be between 0 and 1")
+        return v
+
+
+class PaperTradeResolve(BaseModel):
+    resolved_yes: bool
+
+
+class PaperTradeRecord(BaseModel):
+    id: str
+    market_id: str
+    bracket: str
+    direction: PaperTradeDirection
+    entry_price: float
+    size: float
+    p_model: float
+    p_market: float
+    kelly: float | None
+    bankroll_before: float
+    created_at: str
+    status: PaperTradeStatus
+    resolved_yes: bool | None
+    pnl: float | None
+
+
+class PaperTradeSummary(BaseModel):
+    paper_bankroll: float
+    total_pnl: float
+    open_count: int
+    resolved_count: int
+    win_rate: float | None

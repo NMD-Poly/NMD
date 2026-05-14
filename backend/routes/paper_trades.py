@@ -1,0 +1,269 @@
+"""Paper trading endpoints for simulated position tracking."""
+
+import uuid
+from datetime import datetime, timezone
+
+import duckdb
+from fastapi import APIRouter, Depends, HTTPException
+
+from backend.db import get_db
+from backend.models.schemas import (
+    PaperTradeCreate,
+    PaperTradeDirection,
+    PaperTradeRecord,
+    PaperTradeResolve,
+    PaperTradeStatus,
+    PaperTradeStatusFilter,
+    PaperTradeSummary,
+)
+
+router = APIRouter()
+
+DEFAULT_BANKROLL = 1000.0
+BANKROLL_KEY = "paper_bankroll"
+
+
+def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS paper_trades (
+            id VARCHAR PRIMARY KEY,
+            market_id VARCHAR NOT NULL,
+            bracket VARCHAR NOT NULL,
+            direction VARCHAR NOT NULL CHECK (direction IN ('YES', 'NO')),
+            entry_price FLOAT NOT NULL,
+            size FLOAT NOT NULL,
+            p_model FLOAT NOT NULL,
+            p_market FLOAT NOT NULL,
+            kelly FLOAT,
+            bankroll_before FLOAT NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            status VARCHAR NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+            resolved_yes BOOLEAN,
+            pnl FLOAT
+        )
+        """
+    )
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS paper_config (
+            key VARCHAR PRIMARY KEY,
+            value VARCHAR NOT NULL
+        )
+        """
+    )
+    db.execute(
+        "INSERT OR IGNORE INTO paper_config (key, value) VALUES (?, ?)",
+        [BANKROLL_KEY, str(DEFAULT_BANKROLL)],
+    )
+
+
+def _get_bankroll(db: duckdb.DuckDBPyConnection) -> float:
+    row = db.execute(
+        "SELECT value FROM paper_config WHERE key = ?",
+        [BANKROLL_KEY],
+    ).fetchone()
+    if row is None:
+        db.execute(
+            "INSERT INTO paper_config (key, value) VALUES (?, ?)",
+            [BANKROLL_KEY, str(DEFAULT_BANKROLL)],
+        )
+        return DEFAULT_BANKROLL
+    return float(row[0])
+
+
+def _set_bankroll(db: duckdb.DuckDBPyConnection, bankroll: float) -> None:
+    db.execute(
+        "UPDATE paper_config SET value = ? WHERE key = ?",
+        [str(bankroll), BANKROLL_KEY],
+    )
+
+
+def _serialize_trade(row: tuple) -> PaperTradeRecord:
+    created_at = row[10].isoformat() if hasattr(row[10], "isoformat") else str(row[10])
+    return PaperTradeRecord(
+        id=row[0],
+        market_id=row[1],
+        bracket=row[2],
+        direction=row[3],
+        entry_price=float(row[4]),
+        size=float(row[5]),
+        p_model=float(row[6]),
+        p_market=float(row[7]),
+        kelly=float(row[8]) if row[8] is not None else None,
+        bankroll_before=float(row[9]),
+        created_at=created_at,
+        status=row[11],
+        resolved_yes=row[12],
+        pnl=float(row[13]) if row[13] is not None else None,
+    )
+
+
+def _calculate_pnl(
+    direction: PaperTradeDirection,
+    resolved_yes: bool,
+    entry_price: float,
+    size: float,
+) -> float:
+    if direction == PaperTradeDirection.YES:
+        if resolved_yes:
+            return size * (1.0 / entry_price - 1.0)
+        return -size
+
+    if not resolved_yes:
+        return size * (1.0 / (1.0 - entry_price) - 1.0)
+    return -size
+
+
+@router.post("/paper-trades", response_model=PaperTradeRecord)
+def create_paper_trade(
+    body: PaperTradeCreate,
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> PaperTradeRecord:
+    _ensure_tables(db)
+    bankroll = _get_bankroll(db)
+    if body.size > bankroll:
+        raise HTTPException(status_code=400, detail="paper bankroll is insufficient")
+
+    trade_id = str(uuid.uuid4())
+    created_at = datetime.now(timezone.utc).isoformat()
+    db.execute(
+        """
+        INSERT INTO paper_trades
+          (id, market_id, bracket, direction, entry_price, size, p_model,
+           p_market, kelly, bankroll_before, created_at, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            trade_id,
+            body.market_id,
+            body.bracket,
+            body.direction.value,
+            body.entry_price,
+            body.size,
+            body.p_model,
+            body.p_market,
+            body.kelly,
+            bankroll,
+            created_at,
+            PaperTradeStatus.OPEN.value,
+        ],
+    )
+    _set_bankroll(db, bankroll - body.size)
+
+    row = db.execute(
+        """
+        SELECT id, market_id, bracket, direction, entry_price, size, p_model,
+               p_market, kelly, bankroll_before, created_at, status,
+               resolved_yes, pnl
+        FROM paper_trades
+        WHERE id = ?
+        """,
+        [trade_id],
+    ).fetchone()
+    return _serialize_trade(row)
+
+
+@router.get("/paper-trades", response_model=list[PaperTradeRecord])
+def list_paper_trades(
+    status: PaperTradeStatusFilter = PaperTradeStatusFilter.ALL,
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> list[PaperTradeRecord]:
+    _ensure_tables(db)
+    query = """
+        SELECT id, market_id, bracket, direction, entry_price, size, p_model,
+               p_market, kelly, bankroll_before, created_at, status,
+               resolved_yes, pnl
+        FROM paper_trades
+    """
+    params: list[str] = []
+    if status != PaperTradeStatusFilter.ALL:
+        query += " WHERE status = ?"
+        params.append(status.value)
+    query += " ORDER BY created_at DESC"
+
+    rows = db.execute(query, params).fetchall()
+    return [_serialize_trade(row) for row in rows]
+
+
+@router.post("/paper-trades/{trade_id}/resolve", response_model=PaperTradeRecord)
+def resolve_paper_trade(
+    trade_id: str,
+    body: PaperTradeResolve,
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> PaperTradeRecord:
+    _ensure_tables(db)
+    row = db.execute(
+        """
+        SELECT id, market_id, bracket, direction, entry_price, size, p_model,
+               p_market, kelly, bankroll_before, created_at, status,
+               resolved_yes, pnl
+        FROM paper_trades
+        WHERE id = ?
+        """,
+        [trade_id],
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Paper trade {trade_id!r} not found")
+    if row[11] == PaperTradeStatus.RESOLVED.value:
+        raise HTTPException(status_code=400, detail="paper trade is already resolved")
+
+    direction = PaperTradeDirection(row[3])
+    entry_price = float(row[4])
+    size = float(row[5])
+    pnl = _calculate_pnl(direction, body.resolved_yes, entry_price, size)
+    bankroll = _get_bankroll(db)
+
+    db.execute(
+        """
+        UPDATE paper_trades
+        SET status = ?, resolved_yes = ?, pnl = ?
+        WHERE id = ?
+        """,
+        [PaperTradeStatus.RESOLVED.value, body.resolved_yes, pnl, trade_id],
+    )
+    _set_bankroll(db, bankroll + size + pnl)
+
+    updated = db.execute(
+        """
+        SELECT id, market_id, bracket, direction, entry_price, size, p_model,
+               p_market, kelly, bankroll_before, created_at, status,
+               resolved_yes, pnl
+        FROM paper_trades
+        WHERE id = ?
+        """,
+        [trade_id],
+    ).fetchone()
+    return _serialize_trade(updated)
+
+
+@router.get("/paper-trades/summary", response_model=PaperTradeSummary)
+def get_paper_trade_summary(
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> PaperTradeSummary:
+    _ensure_tables(db)
+    bankroll = _get_bankroll(db)
+    row = db.execute(
+        """
+        SELECT
+            COALESCE(SUM(COALESCE(pnl, 0)), 0) AS total_pnl,
+            SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open_count,
+            SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved_count,
+            SUM(CASE WHEN status = 'resolved' AND COALESCE(pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins
+        FROM paper_trades
+        """
+    ).fetchone()
+
+    total_pnl = float(row[0] or 0.0)
+    open_count = int(row[1] or 0)
+    resolved_count = int(row[2] or 0)
+    wins = int(row[3] or 0)
+    win_rate = (wins / resolved_count) if resolved_count > 0 else None
+
+    return PaperTradeSummary(
+        paper_bankroll=round(bankroll, 2),
+        total_pnl=round(total_pnl, 2),
+        open_count=open_count,
+        resolved_count=resolved_count,
+        win_rate=round(win_rate, 3) if win_rate is not None else None,
+    )

@@ -10,7 +10,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
-from backend.routes import markets, estimates, signals, tweets, decisions, count_signals
+from backend.routes import (
+    count_signals,
+    decisions,
+    estimates,
+    markets,
+    paper_trades,
+    signals,
+    tweets,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -46,6 +54,7 @@ app.include_router(signals.router, prefix="/api", tags=["Signals"])
 app.include_router(tweets.router, prefix="/api", tags=["Tweets"])
 app.include_router(decisions.router, prefix="/api", tags=["Decisions"])
 app.include_router(count_signals.router, prefix="/api", tags=["Count Signals"])
+app.include_router(paper_trades.router, prefix="/api", tags=["Paper Trades"])
 
 
 @app.get("/health")
