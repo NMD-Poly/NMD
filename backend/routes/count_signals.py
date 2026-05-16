@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from datetime import datetime, timezone
+from typing import Any
 
 from dateutil import parser as dateparser
 from fastapi import APIRouter, HTTPException
@@ -35,6 +37,20 @@ _BRACKET_OPEN_RE  = re.compile(r"post\s+(\d+)\+\s+tweets",          re.IGNORECAS
 _BRACKET_LT_RE    = re.compile(r"post\s+<(\d+)\s+tweets",           re.IGNORECASE)
 _PERIOD_FROM_RE   = re.compile(r"from\s+(.+?)\s+to\s+(.+?)(?:\?|$)", re.IGNORECASE)
 _PERIOD_IN_RE     = re.compile(r"in\s+([A-Za-z]+\s+\d{4})",          re.IGNORECASE)
+
+_COUNT_CACHE: dict[str, tuple[float, Any]] = {}
+_CACHE_TTL = 60.0
+
+
+def _cache_get(key: str) -> Any | None:
+    entry = _COUNT_CACHE.get(key)
+    if entry and time.monotonic() - entry[0] < _CACHE_TTL:
+        return entry[1]
+    return None
+
+
+def _cache_set(key: str, value: Any) -> None:
+    _COUNT_CACHE[key] = (time.monotonic(), value)
 
 
 def _parse_bracket(question: str) -> tuple[int, int | None]:
@@ -179,10 +195,16 @@ async def get_count_signal(body: CountSignalRequest):
     hours_elapsed   = max((now - period_start).total_seconds() / 3600, 0.1)
     hours_remaining = max((close_dt - now).total_seconds() / 3600, 0.0)
 
-    try:
-        tweets_so_far = await fetch_tweet_count(period_start, now)
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"XTracker unavailable: {exc}")
+    cache_key = f"{body.slug or ''}:{period_start.isoformat()}:{close_dt.isoformat()}"
+    cached_count = _cache_get(cache_key)
+    if cached_count is not None:
+        tweets_so_far = int(cached_count)
+    else:
+        try:
+            tweets_so_far = await fetch_tweet_count(period_start, now)
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail=f"XTracker unavailable: {exc}")
+        _cache_set(cache_key, tweets_so_far)
 
     count_result = compute_bracket_probability(
         tweets_so_far=tweets_so_far,
