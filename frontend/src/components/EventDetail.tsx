@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, Market } from '../api/client';
-import { useCountSignal } from '../hooks/useCountSignal';
+import { useCountSignals } from '../hooks/useCountSignal';
 import { LiveCountBar } from './LiveCountBar';
 import { BracketTable } from './BracketTable';
 import { AnalysisPanel } from './AnalysisPanel';
@@ -26,12 +26,7 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
   const [selectedMarketId, setSelectedMarketId] = useState<string | null>(null);
   const visibleMarkets = markets;
   const isClosed = isClosedMarket(visibleMarkets[0]);
-  const selectedMarket = selectedMarketId
-    ? markets.find((m) => m.id === selectedMarketId) ?? null
-    : null;
-  const selectedSignalQuery = useCountSignal(isClosed ? null : selectedMarket, bankroll);
-  const selectedSignal = selectedSignalQuery.data ?? null;
-  const isLoadingSelected = selectedSignalQuery.isLoading;
+  const signalResults = useCountSignals(isClosed ? [] : visibleMarkets, bankroll);
   const { data: decisionSummary } = useQuery({
     queryKey: ['pnl-summary'],
     queryFn: () => api.getPnLSummary(),
@@ -47,14 +42,23 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
   const periodPnl = periodDecisions.reduce((sum, d) => sum + (d.pnl ?? 0), 0);
   const resolvedCount = periodDecisions.filter((d) => d.resolved_yes !== null).length;
 
-  const liveSignal = selectedSignal;
+  const liveSignal = signalResults.find((r) => r.data)?.data ?? null;
+  const isLoadingLive = signalResults.some((r) => r.isLoading);
 
-  const rows = visibleMarkets.map((m) => ({
+  const rows = visibleMarkets.map((m, i) => ({
     market: m,
-    signal: selectedMarketId === m.id ? selectedSignal : null,
-    isLoading: selectedMarketId === m.id && isLoadingSelected,
-    error: selectedMarketId === m.id && !!selectedSignalQuery.error,
+    signal: signalResults[i]?.data ?? null,
+    isLoading: signalResults[i]?.isLoading ?? false,
+    error: !!signalResults[i]?.error,
   }));
+
+  const selectedIdx = selectedMarketId
+    ? visibleMarkets.findIndex((m) => m.id === selectedMarketId)
+    : -1;
+  const selectedSignal = selectedIdx >= 0 ? (signalResults[selectedIdx]?.data ?? null) : null;
+  const selectedMarket = selectedIdx >= 0 ? visibleMarkets[selectedIdx] : null;
+  const isLoadingSelected =
+    selectedIdx >= 0 ? (signalResults[selectedIdx]?.isLoading ?? false) : false;
 
   function handleSelect(market: Market) {
     setSelectedMarketId((prev) => (prev === market.id ? null : market.id));
@@ -122,9 +126,20 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
             </div>
           ) : (
             <div className="mt-3 h-10 flex items-center gap-2">
-              <span className="text-gray-600 font-mono text-xs">
-                Select a bracket to load signal
-              </span>
+              {isLoadingLive ? (
+                <>
+                  {[0, 1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className="w-1.5 h-1.5 rounded-full bg-mint animate-pulse"
+                      style={{ animationDelay: `${i * 200}ms` }}
+                    />
+                  ))}
+                  <span className="text-gray-600 font-mono text-xs">Loading live count...</span>
+                </>
+              ) : (
+                <span className="text-gray-600 font-mono text-xs">No live signal available</span>
+              )}
             </div>
           )}
         </div>
