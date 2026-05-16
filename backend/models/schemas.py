@@ -200,6 +200,8 @@ class PaperTradeStatusFilter(str, Enum):
 class PaperTradeCreate(BaseModel):
     market_id: str
     bracket: str
+    question: str = ""
+    period_label: str = ""
     direction: PaperTradeDirection
     entry_price: float
     size: float
@@ -237,6 +239,8 @@ class PaperTradeRecord(BaseModel):
     id: str
     market_id: str
     bracket: str
+    question: str = ""
+    period_label: str = ""
     direction: PaperTradeDirection
     entry_price: float
     size: float

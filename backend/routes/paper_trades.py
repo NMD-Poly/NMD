@@ -41,10 +41,14 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             status VARCHAR NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
             resolved_yes BOOLEAN,
-            pnl FLOAT
+            pnl FLOAT,
+            question VARCHAR DEFAULT '',
+            period_label VARCHAR DEFAULT ''
         )
         """
     )
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS question VARCHAR DEFAULT ''")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS period_label VARCHAR DEFAULT ''")
     db.execute(
         """
         CREATE TABLE IF NOT EXISTS paper_config (
@@ -80,12 +84,23 @@ def _set_bankroll(db: duckdb.DuckDBPyConnection, bankroll: float) -> None:
     )
 
 
+def _trade_select_sql() -> str:
+    return """
+        SELECT id, market_id, bracket, direction, entry_price, size, p_model,
+               p_market, kelly, bankroll_before, created_at, status,
+               resolved_yes, pnl, question, period_label
+        FROM paper_trades
+    """
+
+
 def _serialize_trade(row: tuple) -> PaperTradeRecord:
     created_at = row[10].isoformat() if hasattr(row[10], "isoformat") else str(row[10])
     return PaperTradeRecord(
         id=row[0],
         market_id=row[1],
         bracket=row[2],
+        question=row[14] or "",
+        period_label=row[15] or "",
         direction=row[3],
         entry_price=float(row[4]),
         size=float(row[5]),
@@ -145,8 +160,9 @@ def create_paper_trade(
         """
         INSERT INTO paper_trades
           (id, market_id, bracket, direction, entry_price, size, p_model,
-           p_market, kelly, bankroll_before, created_at, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           p_market, kelly, bankroll_before, created_at, status, question,
+           period_label)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         [
             trade_id,
@@ -161,18 +177,14 @@ def create_paper_trade(
             bankroll,
             created_at,
             PaperTradeStatus.OPEN.value,
+            body.question,
+            body.period_label,
         ],
     )
     _set_bankroll(db, bankroll - body.size)
 
     row = db.execute(
-        """
-        SELECT id, market_id, bracket, direction, entry_price, size, p_model,
-               p_market, kelly, bankroll_before, created_at, status,
-               resolved_yes, pnl
-        FROM paper_trades
-        WHERE id = ?
-        """,
+        _trade_select_sql() + " WHERE id = ?",
         [trade_id],
     ).fetchone()
     return _serialize_trade(row)
@@ -184,12 +196,7 @@ def list_paper_trades(
     db: duckdb.DuckDBPyConnection = Depends(get_db),
 ) -> list[PaperTradeRecord]:
     _ensure_tables(db)
-    query = """
-        SELECT id, market_id, bracket, direction, entry_price, size, p_model,
-               p_market, kelly, bankroll_before, created_at, status,
-               resolved_yes, pnl
-        FROM paper_trades
-    """
+    query = _trade_select_sql()
     params: list[str] = []
     if status != PaperTradeStatusFilter.ALL:
         query += " WHERE status = ?"
@@ -208,13 +215,7 @@ def resolve_paper_trade(
 ) -> PaperTradeRecord:
     _ensure_tables(db)
     row = db.execute(
-        """
-        SELECT id, market_id, bracket, direction, entry_price, size, p_model,
-               p_market, kelly, bankroll_before, created_at, status,
-               resolved_yes, pnl
-        FROM paper_trades
-        WHERE id = ?
-        """,
+        _trade_select_sql() + " WHERE id = ?",
         [trade_id],
     ).fetchone()
     if row is None:
@@ -239,13 +240,43 @@ def resolve_paper_trade(
     _set_bankroll(db, bankroll + size + pnl)
 
     updated = db.execute(
+        _trade_select_sql() + " WHERE id = ?",
+        [trade_id],
+    ).fetchone()
+    return _serialize_trade(updated)
+
+
+@router.post("/paper-trades/{trade_id}/unresolve", response_model=PaperTradeRecord)
+def unresolve_paper_trade(
+    trade_id: str,
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> PaperTradeRecord:
+    _ensure_tables(db)
+    row = db.execute(
+        _trade_select_sql() + " WHERE id = ?",
+        [trade_id],
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Paper trade {trade_id!r} not found")
+    if row[11] != PaperTradeStatus.RESOLVED.value:
+        raise HTTPException(status_code=400, detail="paper trade is not resolved")
+
+    size = float(row[5])
+    pnl = float(row[13]) if row[13] is not None else 0.0
+    bankroll = _get_bankroll(db)
+    _set_bankroll(db, bankroll - size - pnl)
+
+    db.execute(
         """
-        SELECT id, market_id, bracket, direction, entry_price, size, p_model,
-               p_market, kelly, bankroll_before, created_at, status,
-               resolved_yes, pnl
-        FROM paper_trades
+        UPDATE paper_trades
+        SET status = ?, resolved_yes = NULL, pnl = NULL
         WHERE id = ?
         """,
+        [PaperTradeStatus.OPEN.value, trade_id],
+    )
+
+    updated = db.execute(
+        _trade_select_sql() + " WHERE id = ?",
         [trade_id],
     ).fetchone()
     return _serialize_trade(updated)
