@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Market, CountSignal, api } from '../api/client';
-import { useCountSignals } from '../hooks/useCountSignal';
+import { useQuery } from '@tanstack/react-query';
+import { api, Market } from '../api/client';
+import { useCountSignal } from '../hooks/useCountSignal';
 import { LiveCountBar } from './LiveCountBar';
 import { BracketTable } from './BracketTable';
+import { AnalysisPanel } from './AnalysisPanel';
 
 interface Props {
   periodLabel: string;
@@ -10,187 +12,259 @@ interface Props {
   bankroll: number;
 }
 
-function CountSignalCard({ signal, onDecision }: { signal: CountSignal; onDecision?: (d: 'BUY' | 'SKIP') => void }) {
-  const [logged, setLogged] = useState<'BUY' | 'SKIP' | null>(null);
-  const [logging, setLogging] = useState(false);
+function isClosedMarket(market: Market | undefined): boolean {
+  if (!market) return false;
+  return new Date(market.close_date) < new Date();
+}
 
-  async function handleDecision(d: 'BUY' | 'SKIP') {
-    setLogging(true);
-    try {
-      await api.logDecision({
-        market_id: signal.market_id,
-        question: signal.question,
-        direction: signal.direction,
-        p_model: signal.p_model,
-        p_market: signal.p_market,
-        ev_roi: signal.ev_roi,
-        recommended_size: signal.recommended_size,
-        decision: d,
-      });
-      setLogged(d);
-      onDecision?.(d);
-    } catch {
-      setLogged(d);
-    } finally {
-      setLogging(false);
-    }
-  }
-
-  const max = signal.bracket_max === null ? '∞' : signal.bracket_max;
-  const directionColor = signal.direction === 'YES' ? 'text-mint' : signal.direction === 'NO' ? 'text-danger' : 'text-gray-500';
-
-  return (
-    <div className="border border-slate-light rounded-feature p-4 space-y-3 bg-slate">
-      <div className="flex items-center justify-between">
-        <span className="font-mono text-white font-bold">{signal.bracket_min}–{max} tweets</span>
-        <span className={`font-mono font-bold text-sm ${directionColor}`}>{signal.direction}</span>
-      </div>
-
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs font-mono">
-        <div className="flex justify-between text-gray-400">
-          <span>P_model</span>
-          <span className="text-white">{(signal.p_model * 100).toFixed(1)}%</span>
-        </div>
-        <div className="flex justify-between text-gray-400">
-          <span>P_market</span>
-          <span>{(signal.p_market * 100).toFixed(0)}¢</span>
-        </div>
-        <div className="flex justify-between text-gray-400">
-          <span>Edge</span>
-          <span className={signal.edge > 0 ? 'text-mint' : signal.edge < 0 ? 'text-danger' : 'text-gray-500'}>
-            {signal.edge > 0 ? '+' : ''}{(signal.edge * 100).toFixed(1)}%
-          </span>
-        </div>
-        <div className="flex justify-between text-gray-400">
-          <span>EV net</span>
-          <span>{(signal.ev_roi_net * 100).toFixed(1)}%</span>
-        </div>
-        <div className="flex justify-between text-gray-400">
-          <span>Fee</span>
-          <span>{(signal.fee * 100).toFixed(2)}%</span>
-        </div>
-        <div className="flex justify-between text-gray-400">
-          <span>γ factor</span>
-          <span>{signal.gamma_factor.toFixed(3)}</span>
-        </div>
-        <div className="flex justify-between text-gray-300 col-span-2 pt-1 border-t border-slate-light">
-          <span>Size (γ-reduced)</span>
-          <span className="text-mint">${signal.size_final.toFixed(2)}</span>
-        </div>
-      </div>
-
-      {signal.polymarket_url && (
-        <a
-          href={signal.polymarket_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block w-full py-1.5 text-center rounded-pill bg-slate border border-mint-dim text-mint font-mono text-xs uppercase tracking-wider hover:border-mint transition-colors"
-        >
-          Open in Polymarket ↗
-        </a>
-      )}
-
-      {logged ? (
-        <div className="text-center font-mono text-xs text-gray-400 uppercase tracking-wider">
-          Logged: <span className={logged === 'BUY' ? 'text-mint' : 'text-gray-500'}>{logged}</span>
-        </div>
-      ) : (
-        <div className="flex gap-2">
-          <button
-            onClick={() => handleDecision('BUY')}
-            disabled={logging || signal.direction === 'NONE'}
-            className="flex-1 py-2 rounded-pill bg-mint text-canvas font-bold font-mono uppercase tracking-wider text-xs disabled:opacity-40 hover:opacity-90 transition-opacity"
-          >
-            BUY
-          </button>
-          <button
-            onClick={() => handleDecision('SKIP')}
-            disabled={logging}
-            className="flex-1 py-2 rounded-pill bg-slate border border-slate-light text-gray-300 font-bold font-mono uppercase tracking-wider text-xs hover:border-gray-400 transition-colors"
-          >
-            SKIP
-          </button>
-        </div>
-      )}
-    </div>
-  );
+function formatMoney(value: number): string {
+  const sign = value > 0 ? '+' : '';
+  return `${sign}$${value.toFixed(2)}`;
 }
 
 export function EventDetail({ periodLabel, markets, bankroll }: Props) {
   const [selectedMarketId, setSelectedMarketId] = useState<string | null>(null);
-  const signalResults = useCountSignals(markets, bankroll);
-
-  // First successful signal provides the shared live-count context
-  const liveSignal = signalResults.find((r) => r.data)?.data ?? null;
-  const selectedSignal = selectedMarketId
-    ? signalResults[markets.findIndex((m) => m.id === selectedMarketId)]?.data ?? null
+  const visibleMarkets = markets;
+  const isClosed = isClosedMarket(visibleMarkets[0]);
+  const selectedMarket = selectedMarketId
+    ? markets.find((m) => m.id === selectedMarketId) ?? null
     : null;
+  const selectedSignalQuery = useCountSignal(isClosed ? null : selectedMarket, bankroll);
+  const selectedSignal = selectedSignalQuery.data ?? null;
+  const isLoadingSelected = selectedSignalQuery.isLoading;
+  const { data: decisionSummary } = useQuery({
+    queryKey: ['pnl-summary'],
+    queryFn: () => api.getPnLSummary(),
+    staleTime: 30_000,
+    enabled: isClosed,
+  });
+  const marketIds = new Set(visibleMarkets.map((m) => m.id));
+  const periodDecisions =
+    decisionSummary?.recent_decisions.filter((d) => marketIds.has(d.market_id)) ?? [];
+  const selectedDecision = selectedMarketId
+    ? periodDecisions.find((d) => d.market_id === selectedMarketId) ?? null
+    : null;
+  const periodPnl = periodDecisions.reduce((sum, d) => sum + (d.pnl ?? 0), 0);
+  const resolvedCount = periodDecisions.filter((d) => d.resolved_yes !== null).length;
 
-  const rows = markets.map((m, i) => ({
+  const liveSignal = selectedSignal;
+
+  const rows = visibleMarkets.map((m) => ({
     market: m,
-    signal: signalResults[i]?.data ?? null,
-    isLoading: signalResults[i]?.isLoading ?? false,
-    error: !!signalResults[i]?.error,
+    signal: selectedMarketId === m.id ? selectedSignal : null,
+    isLoading: selectedMarketId === m.id && isLoadingSelected,
+    error: selectedMarketId === m.id && !!selectedSignalQuery.error,
   }));
 
+  function handleSelect(market: Market) {
+    setSelectedMarketId((prev) => (prev === market.id ? null : market.id));
+  }
+
   return (
-    <div className="flex flex-col h-full overflow-hidden">
-      {/* Period header */}
-      <div className="px-5 pt-4 pb-3 border-b border-slate-light shrink-0">
-        <h2 className="text-white font-mono text-sm font-bold uppercase tracking-wide">
-          {periodLabel}
-        </h2>
-        {liveSignal ? (
-          <div className="mt-3">
-            <LiveCountBar
-              tweetsSoFar={liveSignal.tweets_so_far}
-              expectedTotal={liveSignal.expected_total}
-              ciLow={liveSignal.ci_low}
-              ciHigh={liveSignal.ci_high}
-              ratePerHour={liveSignal.rate_per_hour}
-              hoursRemaining={liveSignal.hours_remaining}
-              hoursElapsed={liveSignal.hours_elapsed}
-            />
+    <div className="flex h-full overflow-hidden">
+      {/* ── Center: live bar + bracket table ── */}
+      <div className="flex flex-col flex-1 min-w-0 overflow-hidden border-r border-slate-light">
+        {/* Period header */}
+        <div className="px-5 pt-4 pb-3 border-b border-slate-light shrink-0">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-white font-mono text-sm font-bold uppercase tracking-wide">
+              {periodLabel}
+            </h2>
+            {isClosed && (
+              <span className="rounded-pill bg-slate-light px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                Закрыт
+              </span>
+            )}
           </div>
-        ) : (
-          <div className="mt-3 h-8 flex items-center">
-            <div className="flex gap-1">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="w-1.5 h-1.5 rounded-full bg-mint animate-pulse" style={{ animationDelay: `${i * 200}ms` }} />
-              ))}
+
+          {isClosed ? (
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <div className="rounded-[12px] bg-slate px-3 py-2">
+                <p className="font-mono text-[9px] uppercase tracking-widest text-gray-600">
+                  PnL
+                </p>
+                <p className={`mt-1 font-mono text-sm font-bold ${
+                  periodPnl > 0 ? 'text-mint' : periodPnl < 0 ? 'text-danger' : 'text-gray-400'
+                }`}>
+                  {formatMoney(periodPnl)}
+                </p>
+              </div>
+              <div className="rounded-[12px] bg-slate px-3 py-2">
+                <p className="font-mono text-[9px] uppercase tracking-widest text-gray-600">
+                  Resolved
+                </p>
+                <p className="mt-1 font-mono text-sm font-bold text-gray-300">
+                  {resolvedCount}/{periodDecisions.length}
+                </p>
+              </div>
+              <div className="rounded-[12px] bg-slate px-3 py-2">
+                <p className="font-mono text-[9px] uppercase tracking-widest text-gray-600">
+                  Mode
+                </p>
+                <p className="mt-1 font-mono text-sm font-bold text-gray-400">
+                  Readonly
+                </p>
+              </div>
             </div>
-            <span className="text-gray-600 font-mono text-xs ml-2">Loading live count…</span>
+          ) : liveSignal ? (
+            <div className="mt-3">
+              <LiveCountBar
+                tweetsSoFar={liveSignal.tweets_so_far}
+                expectedTotal={liveSignal.expected_total}
+                ciLow={liveSignal.ci_low}
+                ciHigh={liveSignal.ci_high}
+                ratePerHour={liveSignal.rate_per_hour}
+                hoursRemaining={liveSignal.hours_remaining}
+                hoursElapsed={liveSignal.hours_elapsed}
+                bracketMin={selectedSignal?.bracket_min}
+                bracketMax={selectedSignal?.bracket_max}
+              />
+            </div>
+          ) : (
+            <div className="mt-3 h-10 flex items-center gap-2">
+              <span className="text-gray-600 font-mono text-xs">
+                Select a bracket to load signal
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Bracket table */}
+        <div className="flex-1 overflow-y-auto px-5 py-3">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-gray-600 font-mono text-[10px] uppercase tracking-widest">
+              Brackets
+            </p>
+            <p className="text-gray-600 font-mono text-[10px]">{markets.length} brackets</p>
           </div>
-        )}
+          <BracketTable
+            rows={rows}
+            selectedMarketId={selectedMarketId}
+            onSelect={handleSelect}
+          />
+        </div>
       </div>
 
-      {/* Bracket table — capped height with scroll so signal card stays visible */}
-      <div className="px-5 py-3 border-b border-slate-light shrink-0 max-h-[48vh] overflow-y-auto">
-        <p className="text-gray-600 font-mono text-xs uppercase tracking-wider mb-2">Brackets</p>
-        <BracketTable
-          rows={rows}
-          selectedMarketId={selectedMarketId}
-          onSelect={(m) => setSelectedMarketId(m.id === selectedMarketId ? null : m.id)}
-        />
-      </div>
-
-      {/* Signal card for selected bracket */}
-      <div className="flex-1 overflow-y-auto px-5 py-3">
-        {selectedMarketId && !selectedSignal && (
-          <div className="flex items-center gap-2 text-gray-600 font-mono text-xs">
-            <div className="w-3 h-3 border border-mint border-t-transparent rounded-full animate-spin" />
-            Computing signal…
-          </div>
-        )}
-        {selectedSignal && (
-          <CountSignalCard
-            signal={selectedSignal}
-            onDecision={() => {}}
+      {/* ── Right: analysis panel ── */}
+      <div className="w-72 shrink-0 overflow-hidden">
+        {isClosed ? (
+          <ClosedPeriodPanel
+            periodPnl={periodPnl}
+            resolvedCount={resolvedCount}
+            decisionCount={periodDecisions.length}
+            selectedMarket={selectedMarket}
+            selectedDecision={selectedDecision}
+          />
+        ) : (
+          <AnalysisPanel
+            selectedSignal={selectedSignal}
+            selectedMarket={selectedMarket}
+            allRows={rows}
+            bankroll={bankroll}
+            isLoading={isLoadingSelected}
           />
         )}
-        {!selectedMarketId && (
-          <p className="text-gray-600 font-mono text-xs text-center mt-4">
-            Click a bracket to see the full signal
+      </div>
+    </div>
+  );
+}
+
+function ClosedPeriodPanel({
+  periodPnl,
+  resolvedCount,
+  decisionCount,
+  selectedMarket,
+  selectedDecision,
+}: {
+  periodPnl: number;
+  resolvedCount: number;
+  decisionCount: number;
+  selectedMarket: Market | null;
+  selectedDecision: {
+    decision: 'BUY' | 'SKIP';
+    resolved_yes: boolean | null;
+    pnl: number | null;
+  } | null;
+}) {
+  const pnlColor = periodPnl > 0 ? 'text-mint' : periodPnl < 0 ? 'text-danger' : 'text-gray-400';
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <div className="shrink-0 border-b border-slate-light px-4 pb-3 pt-4">
+        <p className="mb-1 font-mono text-[10px] uppercase tracking-widest text-gray-600">
+          Period Result
+        </p>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-mono text-sm font-bold leading-tight text-white">
+            Итог
+          </h3>
+          <span className="shrink-0 rounded-pill bg-slate-light px-2.5 py-1 font-mono text-xs font-bold text-gray-400">
+            Закрыт
+          </span>
+        </div>
+      </div>
+
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        <div className="grid grid-cols-2 gap-1.5">
+          <div className="rounded-[12px] bg-slate px-3 py-2.5">
+            <p className="mb-1 font-mono text-[9px] uppercase tracking-widest text-gray-500">
+              PnL
+            </p>
+            <p className={`font-mono text-sm font-bold ${pnlColor}`}>
+              {formatMoney(periodPnl)}
+            </p>
+          </div>
+          <div className="rounded-[12px] bg-slate px-3 py-2.5">
+            <p className="mb-1 font-mono text-[9px] uppercase tracking-widest text-gray-500">
+              Resolved
+            </p>
+            <p className="font-mono text-sm font-bold text-gray-300">
+              {resolvedCount}/{decisionCount}
+            </p>
+          </div>
+        </div>
+
+        {selectedMarket ? (
+          <div className="space-y-2 rounded-[12px] border border-slate-light px-3 py-3">
+            <p className="font-mono text-[10px] uppercase tracking-widest text-gray-500">
+              Selected Bracket
+            </p>
+            <p className="text-xs leading-snug text-gray-300">
+              {selectedMarket.question}
+            </p>
+            <div className="grid grid-cols-2 gap-x-4 font-mono text-[11px]">
+              <div className="flex justify-between border-b border-slate-light py-1.5">
+                <span className="text-gray-500">Decision</span>
+                <span className="text-gray-300">{selectedDecision?.decision ?? '–'}</span>
+              </div>
+              <div className="flex justify-between border-b border-slate-light py-1.5">
+                <span className="text-gray-500">Resolved</span>
+                <span className="text-gray-300">
+                  {selectedDecision?.resolved_yes === null || !selectedDecision
+                    ? '–'
+                    : selectedDecision.resolved_yes
+                      ? 'YES'
+                      : 'NO'}
+                </span>
+              </div>
+              <div className="col-span-2 flex justify-between border-b border-slate-light py-1.5">
+                <span className="text-gray-500">PnL</span>
+                <span className={
+                  selectedDecision?.pnl && selectedDecision.pnl > 0
+                    ? 'text-mint'
+                    : selectedDecision?.pnl && selectedDecision.pnl < 0
+                      ? 'text-danger'
+                      : 'text-gray-300'
+                }>
+                  {selectedDecision?.pnl === null || !selectedDecision
+                    ? '–'
+                    : formatMoney(selectedDecision.pnl)}
+                </span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="pt-4 text-center font-mono text-xs uppercase tracking-widest text-gray-600">
+            Select a bracket
           </p>
         )}
       </div>
