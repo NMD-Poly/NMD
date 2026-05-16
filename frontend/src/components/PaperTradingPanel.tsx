@@ -8,6 +8,8 @@ interface PaperTrade {
   id: string;
   market_id: string;
   bracket: string;
+  question?: string;
+  period_label?: string;
   direction: PaperTradeDirection;
   entry_price: number;
   size: number;
@@ -79,6 +81,16 @@ async function resolvePaperTrade(id: string, resolvedYes: boolean): Promise<Pape
   return response.data;
 }
 
+async function unresolvePaperTrade(id: string): Promise<PaperTrade> {
+  const response = await apiClient.post<PaperTrade>(`/paper-trades/${id}/unresolve`);
+  return response.data;
+}
+
+async function autoResolvePaperTrades(): Promise<{ resolved_count: number }> {
+  const response = await apiClient.post<{ resolved_count: number }>('/paper-trades/auto-resolve');
+  return response.data;
+}
+
 export function PaperTradingPanel() {
   const queryClient = useQueryClient();
   const tradesQuery = useQuery({
@@ -101,6 +113,24 @@ export function PaperTradingPanel() {
       ]);
     },
   });
+  const unresolveMutation = useMutation({
+    mutationFn: (id: string) => unresolvePaperTrade(id),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['paper-trades'] }),
+        queryClient.invalidateQueries({ queryKey: ['paper-trades-summary'] }),
+      ]);
+    },
+  });
+  const autoResolveMutation = useMutation({
+    mutationFn: autoResolvePaperTrades,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['paper-trades'] }),
+        queryClient.invalidateQueries({ queryKey: ['paper-trades-summary'] }),
+      ]);
+    },
+  });
 
   const trades = tradesQuery.data ?? [];
   const openTrades = trades.filter((trade) => trade.status === 'open');
@@ -114,6 +144,11 @@ export function PaperTradingPanel() {
     resolveMutation.mutate({ id: trade.id, resolvedYes });
   }
 
+  function handleUnresolve(id: string) {
+    if (!window.confirm('Revert this trade to open?')) return;
+    unresolveMutation.mutate(id);
+  }
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="shrink-0 border-b border-slate-light px-5 py-4">
@@ -122,9 +157,19 @@ export function PaperTradingPanel() {
             <p className="font-mono text-[10px] uppercase tracking-widest text-gray-600">
               Paper Trading
             </p>
-            <h2 className="mt-1 font-mono text-sm font-bold uppercase tracking-wide text-white">
-              Simulated Positions
-            </h2>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <h2 className="font-mono text-sm font-bold uppercase tracking-wide text-white">
+                Simulated Positions
+              </h2>
+              <button
+                type="button"
+                onClick={() => autoResolveMutation.mutate()}
+                disabled={autoResolveMutation.isPending}
+                className="rounded-pill border border-mint-dim px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-mint transition-colors hover:border-mint disabled:opacity-40"
+              >
+                {autoResolveMutation.isPending ? 'Resolving...' : '🔄 Auto-Resolve All'}
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-3 gap-2">
             <Metric
@@ -173,7 +218,11 @@ export function PaperTradingPanel() {
             </TradeSection>
 
             <TradeSection title={`Resolved Positions (${resolvedTrades.length})`}>
-              <ResolvedTradesTable trades={resolvedTrades} />
+              <ResolvedTradesTable
+                trades={resolvedTrades}
+                unresolvingId={unresolveMutation.variables ?? null}
+                onUnresolve={handleUnresolve}
+              />
             </TradeSection>
           </>
         )}
@@ -228,6 +277,7 @@ function OpenTradesTable({
       <table className="w-full min-w-[720px] text-xs font-mono">
         <thead>
           <tr className="bg-slate text-gray-600 uppercase tracking-wider">
+            <th className="px-3 py-2 text-left">Market</th>
             <th className="px-3 py-2 text-left">Bracket</th>
             <th className="px-3 py-2 text-left">Direction</th>
             <th className="px-3 py-2 text-right">Entry</th>
@@ -239,7 +289,13 @@ function OpenTradesTable({
         <tbody>
           {trades.map((trade) => (
             <tr key={trade.id} className="border-t border-slate-light text-gray-300">
-              <td className="px-3 py-2 text-white">{trade.bracket}</td>
+              <td className="px-3 py-2 text-gray-400">{trade.period_label || '—'}</td>
+              <td className="px-3 py-2">
+                <div className="text-white">{trade.bracket}</div>
+                <div className="mt-0.5 max-w-[240px] truncate text-[10px] text-gray-500">
+                  {trade.question ? trade.question.slice(0, 40) : '—'}
+                </div>
+              </td>
               <td className="px-3 py-2">
                 <DirectionBadge direction={trade.direction} />
               </td>
@@ -264,27 +320,43 @@ function OpenTradesTable({
   );
 }
 
-function ResolvedTradesTable({ trades }: { trades: PaperTrade[] }) {
+function ResolvedTradesTable({
+  trades,
+  unresolvingId,
+  onUnresolve,
+}: {
+  trades: PaperTrade[];
+  unresolvingId: string | null;
+  onUnresolve: (id: string) => void;
+}) {
   if (trades.length === 0) {
     return <EmptyTable message="No resolved paper positions" />;
   }
 
   return (
     <div className="overflow-x-auto rounded-[12px] border border-slate-light">
-      <table className="w-full min-w-[640px] text-xs font-mono">
+      <table className="w-full min-w-[760px] text-xs font-mono">
         <thead>
           <tr className="bg-slate text-gray-600 uppercase tracking-wider">
+            <th className="px-3 py-2 text-left">Market</th>
             <th className="px-3 py-2 text-left">Bracket</th>
             <th className="px-3 py-2 text-left">Direction</th>
             <th className="px-3 py-2 text-right">Entry</th>
             <th className="px-3 py-2 text-right">P&L</th>
             <th className="px-3 py-2 text-right">Result</th>
+            <th className="px-3 py-2 text-right">Undo</th>
           </tr>
         </thead>
         <tbody>
           {trades.map((trade) => (
             <tr key={trade.id} className="border-t border-slate-light text-gray-300">
-              <td className="px-3 py-2 text-white">{trade.bracket}</td>
+              <td className="px-3 py-2 text-gray-400">{trade.period_label || '—'}</td>
+              <td className="px-3 py-2">
+                <div className="text-white">{trade.bracket}</div>
+                <div className="mt-0.5 max-w-[240px] truncate text-[10px] text-gray-500">
+                  {trade.question ? trade.question.slice(0, 40) : '—'}
+                </div>
+              </td>
               <td className="px-3 py-2">
                 <DirectionBadge direction={trade.direction} />
               </td>
@@ -294,6 +366,16 @@ function ResolvedTradesTable({ trades }: { trades: PaperTrade[] }) {
               </td>
               <td className="px-3 py-2 text-right text-base leading-none">
                 {trade.pnl !== null && trade.pnl > 0 ? '✓' : '✕'}
+              </td>
+              <td className="px-3 py-2 text-right">
+                <button
+                  type="button"
+                  onClick={() => onUnresolve(trade.id)}
+                  disabled={unresolvingId === trade.id}
+                  className="rounded-pill border border-slate-light px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-300 transition-colors hover:border-gray-400 hover:text-white disabled:opacity-40"
+                >
+                  {unresolvingId === trade.id ? 'Saving' : '↩ Undo'}
+                </button>
               </td>
             </tr>
           ))}

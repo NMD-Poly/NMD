@@ -15,6 +15,7 @@ interface Props {
   allRows: BracketRow[];
   bankroll: number;
   isLoading: boolean;
+  periodLabel: string;
 }
 
 function bracketLabel(s: CountSignal): string {
@@ -70,7 +71,7 @@ function MetricTile({
   );
 }
 
-function DecisionButtons({ signal }: { signal: CountSignal }) {
+function DecisionButtons({ signal, periodLabel }: { signal: CountSignal; periodLabel: string }) {
   const [logged, setLogged] = useState<'BUY' | 'SKIP' | null>(null);
   const [logging, setLogging] = useState(false);
   const [paperLogging, setPaperLogging] = useState(false);
@@ -117,6 +118,8 @@ function DecisionButtons({ signal }: { signal: CountSignal }) {
       await axios.post('/api/paper-trades', {
         market_id: signal.market_id,
         bracket: bracketLabel(signal),
+        question: signal.question,
+        period_label: periodLabel,
         direction: 'YES',
         entry_price: pMarket,
         size: paperSize,
@@ -190,7 +193,7 @@ function DecisionButtons({ signal }: { signal: CountSignal }) {
   );
 }
 
-export function AnalysisPanel({ selectedSignal, allRows, isLoading }: Props) {
+export function AnalysisPanel({ selectedSignal, allRows, isLoading, periodLabel }: Props) {
   const chartData = allRows
     .filter((r) => r.signal !== null)
     .map((r) => ({
@@ -375,7 +378,7 @@ export function AnalysisPanel({ selectedSignal, allRows, isLoading }: Props) {
         </div>
 
         {/* Action buttons */}
-        <DecisionButtons signal={s} />
+        <DecisionButtons signal={s} periodLabel={periodLabel} />
       </div>
     </div>
   );

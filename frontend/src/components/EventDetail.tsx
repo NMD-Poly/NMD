@@ -177,6 +177,7 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
             allRows={rows}
             bankroll={bankroll}
             isLoading={isLoadingSelected}
+            periodLabel={periodLabel}
           />
         )}
       </div>
