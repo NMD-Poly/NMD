@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import duckdb
 from fastapi import APIRouter, Depends, HTTPException
 
+from backend.data.polymarket import fetch_market_by_id
 from backend.db import get_db
 from backend.models.schemas import (
     PaperTradeCreate,
@@ -113,6 +114,19 @@ def _calculate_pnl(
     if not resolved_yes:
         return size * (1.0 / (1.0 - entry_price) - 1.0)
     return -size
+
+
+def _parse_market_close_date(close_date: str) -> datetime | None:
+    if not close_date:
+        return None
+    normalized = close_date.replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
 
 @router.post("/paper-trades", response_model=PaperTradeRecord)
@@ -235,6 +249,65 @@ def resolve_paper_trade(
         [trade_id],
     ).fetchone()
     return _serialize_trade(updated)
+
+
+@router.post("/paper-trades/auto-resolve")
+async def auto_resolve_paper_trades(
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> dict:
+    _ensure_tables(db)
+    rows = db.execute(
+        """
+        SELECT id, market_id, direction, entry_price, size
+        FROM paper_trades
+        WHERE status = ?
+        """,
+        [PaperTradeStatus.OPEN.value],
+    ).fetchall()
+
+    trades_by_market: dict[str, list[tuple]] = {}
+    for row in rows:
+        trades_by_market.setdefault(row[1], []).append(row)
+
+    results: list[dict] = []
+    now = datetime.now(timezone.utc)
+    bankroll = _get_bankroll(db)
+
+    for market_id, trades in trades_by_market.items():
+        market = await fetch_market_by_id(market_id)
+        if market is None:
+            continue
+
+        close_date = _parse_market_close_date(market.close_date)
+        if close_date is None or close_date > now:
+            continue
+
+        resolved_yes = market.yes_price >= 0.99
+        for trade_id, _, direction_raw, entry_price_raw, size_raw in trades:
+            direction = PaperTradeDirection(direction_raw)
+            entry_price = float(entry_price_raw)
+            size = float(size_raw)
+            pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
+
+            db.execute(
+                """
+                UPDATE paper_trades
+                SET status = ?, resolved_yes = ?, pnl = ?
+                WHERE id = ?
+                """,
+                [PaperTradeStatus.RESOLVED.value, resolved_yes, pnl, trade_id],
+            )
+            bankroll = bankroll + size + pnl
+            _set_bankroll(db, bankroll)
+            results.append(
+                {
+                    "trade_id": trade_id,
+                    "resolved_yes": resolved_yes,
+                    "pnl": pnl,
+                }
+            )
+
+    return {"resolved_count": len(results), "results": results}
 
 
 @router.get("/paper-trades/summary", response_model=PaperTradeSummary)
