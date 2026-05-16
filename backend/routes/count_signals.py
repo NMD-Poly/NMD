@@ -22,12 +22,16 @@ from dateutil import parser as dateparser
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, field_validator
 
+from backend.data.historical_rates import load_model
 from backend.data.xtracker_count import fetch_tweet_count
 from backend.engine.ev import compute_ev, horizon_label, kelly_safety_for_horizon
 from backend.engine.fees import apply_fees
 from backend.engine.gamma_reduction import gamma_factor, reduce_size
 from backend.engine.kelly import compute_kelly
 from backend.engine.tweet_count import compute_bracket_probability
+
+# Load once at import time — uses historical prior if data is available
+_RATE_MODEL = load_model()
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -132,22 +136,26 @@ class CountSignalResponse(BaseModel):
     tweets_so_far: int
     hours_elapsed: float
     hours_remaining: float
+    effective_elapsed: float      # activity-weighted elapsed hours
+    effective_remaining: float    # activity-weighted remaining hours
     rate_per_hour: float
     expected_total: float
     ci_low: float
     ci_high: float
+    model_alpha: float            # posterior α (Gamma-Poisson)
+    model_beta: float             # posterior β
     p_model: float
-    p_market: float
-    edge: float
+    p_market: float | None
+    edge: float | None
     direction: str
-    fee: float
-    net_edge: float
-    ev_roi: float
-    ev_roi_net: float
-    ev_threshold: float
-    kelly_fraction: float
-    recommended_size: float
-    size_final: float
+    fee: float | None
+    net_edge: float | None
+    ev_roi: float | None
+    ev_roi_net: float | None
+    ev_threshold: float | None
+    kelly_fraction: float | None
+    recommended_size: float | None
+    size_final: float | None
     gamma_factor: float
     horizon_hours: float
     horizon_label: str
@@ -208,23 +216,48 @@ async def get_count_signal(body: CountSignalRequest):
 
     count_result = compute_bracket_probability(
         tweets_so_far=tweets_so_far,
-        hours_elapsed=hours_elapsed,
-        hours_remaining=hours_remaining,
         bracket_min=bracket_min,
         bracket_max=bracket_max,
+        period_start=period_start,
+        now=now,
+        period_end=close_dt,
+        model=_RATE_MODEL,
     )
 
-    p_model  = count_result.p_model
-    p_market = max(0.001, min(0.999, body.p_market))
-    edge     = round(p_model - p_market, 4)
-    direction = "YES" if edge > 0.01 else ("NO" if edge < -0.01 else "NONE")
-
-    fee_block = apply_fees(p_model, p_market)
-    safety    = kelly_safety_for_horizon(hours_remaining)
-    kelly     = compute_kelly(p_model, p_market, body.bankroll, safety)
-    ev        = compute_ev(p_model, p_market, hours_remaining)
     g_factor  = gamma_factor(hours_remaining, total_hours)
-    size_fin  = reduce_size(kelly.recommended_size, hours_remaining, total_hours)
+
+    p_model = count_result.p_model
+    p_market: float | None = None
+    edge: float | None = None
+    direction = "NONE"
+    fee: float | None = None
+    net_edge: float | None = None
+    ev_roi: float | None = None
+    ev_roi_net: float | None = None
+    ev_threshold: float | None = None
+    kelly_fraction: float | None = None
+    recommended_size: float | None = None
+    size_final: float | None = None
+
+    if body.p_market > 0.0:
+        p_market = min(0.999, body.p_market)
+        edge = round(p_model - p_market, 4)
+        direction = "YES" if edge > 0.01 else ("NO" if edge < -0.01 else "NONE")
+
+        fee_block = apply_fees(p_model, p_market)
+        safety = kelly_safety_for_horizon(hours_remaining)
+        kelly = compute_kelly(p_model, p_market, body.bankroll, safety)
+        ev = compute_ev(p_model, p_market, hours_remaining)
+        size_fin = reduce_size(kelly.recommended_size, hours_remaining, total_hours)
+
+        fee = fee_block.fee
+        net_edge = fee_block.net_edge
+        ev_roi = round(ev.ev_roi, 4)
+        ev_roi_net = fee_block.net_ev_roi
+        ev_threshold = ev.ev_threshold
+        kelly_fraction = kelly.kelly_fraction
+        recommended_size = kelly.recommended_size
+        size_final = round(size_fin, 2)
 
     return CountSignalResponse(
         market_id=body.market_id,
@@ -234,22 +267,26 @@ async def get_count_signal(body: CountSignalRequest):
         tweets_so_far=count_result.tweets_so_far,
         hours_elapsed=count_result.hours_elapsed,
         hours_remaining=count_result.hours_remaining,
+        effective_elapsed=count_result.effective_elapsed,
+        effective_remaining=count_result.effective_remaining,
         rate_per_hour=count_result.rate_per_hour,
         expected_total=count_result.expected_total,
         ci_low=count_result.ci_low,
         ci_high=count_result.ci_high,
+        model_alpha=count_result.model_alpha,
+        model_beta=count_result.model_beta,
         p_model=round(p_model, 4),
-        p_market=round(p_market, 4),
+        p_market=round(p_market, 4) if p_market is not None else None,
         edge=edge,
         direction=direction,
-        fee=fee_block.fee,
-        net_edge=fee_block.net_edge,
-        ev_roi=round(ev.ev_roi, 4),
-        ev_roi_net=fee_block.net_ev_roi,
-        ev_threshold=ev.ev_threshold,
-        kelly_fraction=kelly.kelly_fraction,
-        recommended_size=kelly.recommended_size,
-        size_final=round(size_fin, 2),
+        fee=fee,
+        net_edge=net_edge,
+        ev_roi=ev_roi,
+        ev_roi_net=ev_roi_net,
+        ev_threshold=ev_threshold,
+        kelly_fraction=kelly_fraction,
+        recommended_size=recommended_size,
+        size_final=size_final,
         gamma_factor=round(g_factor, 6),
         horizon_hours=round(hours_remaining, 1),
         horizon_label=horizon_label(hours_remaining),
