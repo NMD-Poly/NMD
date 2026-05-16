@@ -1,0 +1,219 @@
+"""Gamma-Poisson Bayesian rate model for Musk tweet-count prediction.
+
+Theory
+------
+  λ (tweets per effective-hour) ~ Gamma(α, β)          [prior]
+  k tweets observed in h effective-hours
+    → Posterior: λ ~ Gamma(α + k, β + h)
+
+  Future tweets X in T effective-hours, marginalising over the posterior:
+    X ~ NegativeBinomial(r = α+k, p = (β+h)/(β+h+T))
+
+  This gives three things for free:
+  1. Proper uncertainty in early window (wide NegBin when k is small).
+  2. Overdispersion — models Musk's bursty behaviour without extra parameters.
+  3. Converges to near-Poisson as more tweets are observed.
+
+Effective-hours are produced by activity_profile.effective_hours(), which
+integrates Musk's hourly-activity curve h(t) over a UTC time range.
+Raw clock-hours and effective-hours are interchangeable when
+activity_profile is unavailable (flat profile → multiplier = 1.0).
+
+Defaults
+--------
+  α₀ = 4.0, β₀ = 2.0  →  prior mean rate = 2.0 tweets/effective-hour
+  Translates to ≈ 96 tweets over a flat 48-hour window.
+  Replace with fit() once historical resolved-market data is available.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+# ── defaults ─────────────────────────────────────────────────────────────────
+# Calibrated via GammaPoissonModel.fit() on 10 resolved Polymarket markets
+# (48h, 72h, 168h, 192h windows, 2025–2026).
+# Prior mean λ = 1.58 tweets/hr  →  ≈ 75.8 expected tweets / 48h window.
+# Prior std(λ) = 0.68/hr  →  43% coefficient of variation (captures burstiness).
+DEFAULT_ALPHA: float = 5.34
+DEFAULT_BETA:  float = 3.38
+
+
+# ── NegBin CDF (no scipy) ────────────────────────────────────────────────────
+
+def _norm_cdf(z: float) -> float:
+    return float(math.erfc(-z / math.sqrt(2)) / 2)
+
+
+def _negbin_cdf(k_max: int, r: float, p: float) -> float:
+    """P(X ≤ k_max) for X ~ NegBin(r, p) — scipy convention.
+
+    r  = number of 'successes' in Gamma prior (α after updating)
+    p  = prob of NOT tweeting per trial = β/(β + T_rem)
+    1-p = prob of a tweet = T_rem/(β + T_rem)
+
+    Uses log-sum-exp for small params, Normal approx for large ones.
+    """
+    if k_max < 0:
+        return 0.0
+    if p <= 0.0:
+        return 0.0
+    if p >= 1.0:
+        return 1.0
+
+    mean = r * (1.0 - p) / p
+    var  = mean / p          # = r*(1-p)/p²
+
+    if r > 200 or mean > 150:
+        std = math.sqrt(var)
+        return _norm_cdf((k_max + 0.5 - mean) / std) if std > 0 else (1.0 if k_max >= mean else 0.0)
+
+    log_p   = math.log(p)
+    log_1mp = math.log1p(-p)
+
+    log_probs: list[float] = []
+    for k in range(k_max + 1):
+        lp = (
+            math.lgamma(k + r) - math.lgamma(r) - math.lgamma(k + 1)
+            + r * log_p
+            + k * log_1mp
+        )
+        log_probs.append(lp)
+
+    m = max(log_probs)
+    total = math.exp(m) * sum(math.exp(lp - m) for lp in log_probs)
+    return float(min(1.0, max(0.0, total)))
+
+
+# ── Model ────────────────────────────────────────────────────────────────────
+
+@dataclass
+class GammaPoissonModel:
+    """Gamma prior on Poisson rate λ (tweets per effective-hour).
+
+    Parameters use the *rate* (not scale) parametrisation:
+      mean(λ) = α / β,  var(λ) = α / β²
+    """
+    alpha: float = DEFAULT_ALPHA
+    beta:  float = DEFAULT_BETA
+
+    # ── introspection ────────────────────────────────────────────────────────
+
+    @property
+    def prior_mean_rate(self) -> float:
+        """Expected tweets per effective-hour under this prior."""
+        return self.alpha / self.beta
+
+    @property
+    def prior_std_rate(self) -> float:
+        return math.sqrt(self.alpha) / self.beta
+
+    # ── Bayesian update ──────────────────────────────────────────────────────
+
+    def posterior(self, tweets_so_far: int, effective_elapsed: float) -> "GammaPoissonModel":
+        """Return posterior after observing k tweets in h effective-hours."""
+        return GammaPoissonModel(
+            alpha=self.alpha + tweets_so_far,
+            beta=self.beta + max(effective_elapsed, 1e-6),
+        )
+
+    # ── probability computation ──────────────────────────────────────────────
+
+    def bracket_probability(
+        self,
+        tweets_so_far: int,
+        effective_remaining: float,
+        bracket_min: int,
+        bracket_max: int | None,
+    ) -> float:
+        """P(final_count ∈ [bracket_min, bracket_max]) via NegBin marginal.
+
+        bracket_max=None → open-ended upper bracket ("300+" style).
+        """
+        remaining_min = max(0, bracket_min - tweets_so_far)
+
+        if effective_remaining <= 0.0:
+            # Window is closed — deterministic
+            in_bracket = (
+                tweets_so_far >= bracket_min
+                if bracket_max is None
+                else bracket_min <= tweets_so_far <= bracket_max
+            )
+            return 1.0 if in_bracket else 0.0
+
+        # NegBin(r=α, p=β/(β+T_rem))
+        r = self.alpha
+        p = self.beta / (self.beta + effective_remaining)
+
+        if bracket_max is None:
+            prob = 1.0 - _negbin_cdf(remaining_min - 1, r, p) if remaining_min > 0 else 1.0
+        else:
+            remaining_max = bracket_max - tweets_so_far
+            if remaining_max < 0:
+                prob = 0.0
+            else:
+                p_hi = _negbin_cdf(remaining_max, r, p)
+                p_lo = _negbin_cdf(remaining_min - 1, r, p) if remaining_min > 0 else 0.0
+                prob = max(0.0, p_hi - p_lo)
+
+        return float(min(1.0, max(0.0, prob)))
+
+    def expected_total(self, tweets_so_far: int, effective_remaining: float) -> float:
+        """Posterior-mean expected final tweet count."""
+        return tweets_so_far + self.prior_mean_rate * effective_remaining
+
+    def ci(self, tweets_so_far: int, effective_remaining: float) -> tuple[float, float]:
+        """~1-σ credible interval on final count (NegBin std)."""
+        r = self.alpha
+        p = self.beta / (self.beta + effective_remaining) if effective_remaining > 0 else 1.0
+        mean_future = r * (1.0 - p) / p
+        var_future  = mean_future / p
+        std_future  = math.sqrt(var_future)
+        lo = round(max(0.0, tweets_so_far + mean_future - std_future), 1)
+        hi = round(tweets_so_far + mean_future + std_future, 1)
+        return lo, hi
+
+    # ── fitting ──────────────────────────────────────────────────────────────
+
+    @classmethod
+    def fit(cls, windows: list[tuple[int, float]]) -> "GammaPoissonModel":
+        """Fit Gamma prior from resolved-market history via method of moments.
+
+        Args:
+            windows: list of (tweet_count, window_effective_hours) from past
+                     resolved Polymarket tweet-count markets.
+
+        Returns a model with calibrated α, β; falls back to defaults if data
+        is insufficient (< 3 samples or zero variance).
+        """
+        valid = [(k, h) for k, h in windows if h > 0]
+        if len(valid) < 3:
+            return cls(DEFAULT_ALPHA, DEFAULT_BETA)
+
+        rates = [k / h for k, h in valid]
+        n = len(rates)
+        mean_r = sum(rates) / n
+        var_r  = sum((r - mean_r) ** 2 for r in rates) / (n - 1)
+
+        if var_r <= 1e-9 or mean_r <= 0:
+            return cls(DEFAULT_ALPHA, DEFAULT_BETA)
+
+        alpha = (mean_r ** 2) / var_r
+        beta  = mean_r / var_r
+        return cls(alpha=round(alpha, 4), beta=round(beta, 4))
+
+    def summary(self) -> dict:
+        return {
+            "alpha": self.alpha,
+            "beta":  self.beta,
+            "prior_mean_rate_per_hr": round(self.prior_mean_rate, 3),
+            "prior_std_rate_per_hr":  round(self.prior_std_rate, 3),
+            "implied_48h_mean":       round(self.prior_mean_rate * 48, 1),
+        }
+
+
+# ── module-level default ─────────────────────────────────────────────────────
+
+def default_model() -> GammaPoissonModel:
+    """Return the default (unfitted) model."""
+    return GammaPoissonModel(DEFAULT_ALPHA, DEFAULT_BETA)

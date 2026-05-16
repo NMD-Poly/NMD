@@ -1,82 +1,134 @@
-"""Poisson probability engine for Musk tweet-count bracket markets.
+"""Bayesian tweet-count probability engine for Musk bracket markets.
 
-Model: tweets_so_far is observed; additional tweets X ~ Poisson(rate × hours_remaining).
-P(bracket) = P(tweets_so_far + X ∈ [bracket_min, bracket_max]).
+Replaces the previous naive MLE Poisson model with a Gamma-Poisson
+conjugate model that:
+
+  1. Starts from a calibrated historical prior (GammaPoissonModel).
+  2. Updates with observed tweets in elapsed *effective* hours
+     (activity-weighted, not raw clock-hours).
+  3. Projects via NegativeBinomial marginal over the remaining
+     effective hours — correctly capturing Musk's burst behaviour.
+
+Usage
+-----
+    result = compute_bracket_probability(
+        tweets_so_far=42,
+        period_start=datetime(2026, 5, 7, 16, tzinfo=timezone.utc),
+        now=datetime.now(timezone.utc),
+        period_end=datetime(2026, 5, 9, 16, tzinfo=timezone.utc),
+        bracket_min=40,
+        bracket_max=70,
+    )
+
+The legacy signature (hours_elapsed / hours_remaining) is still accepted
+for backward compatibility but uses a flat activity profile (no timezone
+correction).
 """
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Optional
+
+from backend.engine.activity_profile import effective_hours
+from backend.engine.rate_model import GammaPoissonModel, default_model
 
 
-def _norm_cdf(z: float) -> float:
-    return float(math.erfc(-z / math.sqrt(2)) / 2)
-
-
-def _poisson_cdf(k: int, lam: float) -> float:
-    """P(X <= k) for X ~ Poisson(lam). Uses Normal approximation for large lam."""
-    if k < 0:
-        return 0.0
-    if lam <= 0.0:
-        return 1.0
-    if lam > 150:
-        return _norm_cdf((k + 0.5 - lam) / math.sqrt(lam))
-    log_pmfs = [i * math.log(lam) - lam - math.lgamma(i + 1) for i in range(k + 1)]
-    m = max(log_pmfs)
-    total = math.exp(m) * sum(math.exp(l - m) for l in log_pmfs)
-    return float(min(1.0, max(0.0, total)))
-
+# ── Result dataclass ──────────────────────────────────────────────────────────
 
 @dataclass
 class TweetCountResult:
     tweets_so_far: int
-    hours_elapsed: float
-    hours_remaining: float
-    rate_per_hour: float
-    expected_total: float
+    hours_elapsed: float          # raw clock hours
+    hours_remaining: float        # raw clock hours
+    effective_elapsed: float      # activity-weighted elapsed hours
+    effective_remaining: float    # activity-weighted remaining hours
+    rate_per_hour: float          # posterior-mean rate (tweets / effective-hr)
+    expected_total: float         # tweets_so_far + rate × eff_remaining
     p_model: float
     ci_low: float
     ci_high: float
+    model_alpha: float            # posterior α — for diagnostics
+    model_beta: float             # posterior β
 
+
+# ── Main computation ──────────────────────────────────────────────────────────
 
 def compute_bracket_probability(
     tweets_so_far: int,
-    hours_elapsed: float,
-    hours_remaining: float,
     bracket_min: int,
-    bracket_max: int | None,
+    bracket_max: Optional[int],
+    # --- Preferred: pass absolute datetimes ---
+    period_start: Optional[datetime] = None,
+    now: Optional[datetime] = None,
+    period_end: Optional[datetime] = None,
+    # --- Legacy fallback: raw hours ---
+    hours_elapsed: float = 0.0,
+    hours_remaining: float = 0.0,
+    # --- Model override ---
+    model: Optional[GammaPoissonModel] = None,
 ) -> TweetCountResult:
-    """P(final tweet count ∈ [bracket_min, bracket_max]) via Poisson model.
+    """P(final_count ∈ [bracket_min, bracket_max]) via Bayesian NegBin model.
 
-    bracket_max=None means open-ended (e.g. '500+' bracket): P(count >= bracket_min).
+    Preferred call: provide period_start, now, period_end (datetime objects).
+    Legacy call: provide hours_elapsed and hours_remaining (flat profile).
+
+    bracket_max=None → open-ended upper bracket ("300+" style).
     """
-    rate = tweets_so_far / max(hours_elapsed, 0.1)
-    lam = rate * max(hours_remaining, 0.0)
-    expected_total = tweets_so_far + lam
+    if model is None:
+        model = default_model()
 
-    remaining_min = max(0, bracket_min - tweets_so_far)
+    # ── Compute effective hours ───────────────────────────────────────────────
+    if period_start is not None and now is not None:
+        _now = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
+        _start = period_start if period_start.tzinfo else period_start.replace(tzinfo=timezone.utc)
 
-    if bracket_max is None:
-        p_model = (1.0 - _poisson_cdf(remaining_min - 1, lam)) if remaining_min > 0 else 1.0
-    else:
-        remaining_max = bracket_max - tweets_so_far
-        if remaining_max < 0:
-            p_model = 0.0
+        eff_elapsed = effective_hours(_start, _now)
+        raw_elapsed = max((_now - _start).total_seconds() / 3600.0, 0.0)
+
+        if period_end is not None:
+            _end = period_end if period_end.tzinfo else period_end.replace(tzinfo=timezone.utc)
+            eff_remaining = effective_hours(_now, _end)
+            raw_remaining = max((_end - _now).total_seconds() / 3600.0, 0.0)
         else:
-            p_hi = _poisson_cdf(remaining_max, lam)
-            p_lo = _poisson_cdf(remaining_min - 1, lam) if remaining_min > 0 else 0.0
-            p_model = max(0.0, p_hi - p_lo)
+            eff_remaining = max(hours_remaining, 0.0)
+            raw_remaining = max(hours_remaining, 0.0)
+    else:
+        # Legacy flat-profile fallback
+        eff_elapsed   = max(hours_elapsed, 0.1)
+        eff_remaining = max(hours_remaining, 0.0)
+        raw_elapsed   = eff_elapsed
+        raw_remaining = eff_remaining
 
-    p_model = float(min(1.0, max(0.0, p_model)))
-    std = math.sqrt(lam) if lam > 0 else 0.0
+    eff_elapsed = max(eff_elapsed, 1e-6)
+
+    # ── Bayesian update ───────────────────────────────────────────────────────
+    posterior = model.posterior(tweets_so_far, eff_elapsed)
+
+    # ── Compute probability ───────────────────────────────────────────────────
+    p_model = posterior.bracket_probability(
+        tweets_so_far=tweets_so_far,
+        effective_remaining=eff_remaining,
+        bracket_min=bracket_min,
+        bracket_max=bracket_max,
+    )
+
+    expected_total = posterior.expected_total(tweets_so_far, eff_remaining)
+    ci_low, ci_high = posterior.ci(tweets_so_far, eff_remaining)
+    rate = posterior.prior_mean_rate  # posterior mean rate
 
     return TweetCountResult(
         tweets_so_far=tweets_so_far,
-        hours_elapsed=round(hours_elapsed, 2),
-        hours_remaining=round(hours_remaining, 2),
+        hours_elapsed=round(raw_elapsed, 2),
+        hours_remaining=round(raw_remaining, 2),
+        effective_elapsed=round(eff_elapsed, 2),
+        effective_remaining=round(eff_remaining, 2),
         rate_per_hour=round(rate, 3),
         expected_total=round(expected_total, 1),
         p_model=round(p_model, 4),
-        ci_low=round(max(0.0, expected_total - std), 1),
-        ci_high=round(expected_total + std, 1),
+        ci_low=ci_low,
+        ci_high=ci_high,
+        model_alpha=round(posterior.alpha, 3),
+        model_beta=round(posterior.beta, 3),
     )
