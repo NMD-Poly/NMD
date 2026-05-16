@@ -91,17 +91,17 @@ export interface CountSignal {
   ci_low: number;
   ci_high: number;
   p_model: number;
-  p_market: number;
-  edge: number;
+  p_market: number | null;
+  edge: number | null;
   direction: 'YES' | 'NO' | 'NONE';
-  fee: number;
-  net_edge: number;
-  ev_roi: number;
-  ev_roi_net: number;
+  fee: number | null;
+  net_edge: number | null;
+  ev_roi: number | null;
+  ev_roi_net: number | null;
   ev_threshold: number | null;  // null means infinity (< 6h markets — don't trade)
-  kelly_fraction: number;
-  recommended_size: number;
-  size_final: number;
+  kelly_fraction: number | null;
+  recommended_size: number | null;
+  size_final: number | null;
   gamma_factor: number;
   horizon_hours: number;
   horizon_label: string;
@@ -115,10 +115,27 @@ export interface Decision {
   decided_at: string;
 }
 
+export interface DecisionRecord {
+  id: string;
+  market_id: string;
+  question: string | null;
+  direction: 'BUY' | 'SKIP';
+  p_model: number;
+  p_market: number;
+  ev_roi: number | null;
+  recommended_size: number | null;
+  actual_size: number | null;
+  decision: 'BUY' | 'SKIP';
+  decided_at: string;
+  resolved_yes: boolean | null;
+  pnl: number | null;
+  notes: string | null;
+}
+
 export interface DecisionRequest {
   market_id: string;
   question?: string;
-  direction: string;
+  direction: 'BUY' | 'SKIP';
   p_model: number;
   p_market: number;
   ev_roi?: number;
@@ -137,6 +154,7 @@ export interface PnLSummary {
   total_pnl: number;
   avg_ev_roi: number | null;
   calibration_alert: boolean;
+  recent_decisions: DecisionRecord[];
 }
 
 export interface PnLHistory {
@@ -150,14 +168,16 @@ export class PolymarketAPI {
   private rootClient: AxiosInstance;
 
   constructor() {
-    const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+    // Use Vite proxy (/api → http://localhost:8000/api) to avoid CORS preflight issues.
+    // VITE_API_URL can override for production deployments.
+    const baseURL = import.meta.env.VITE_API_URL || '/api';
     const timeout = parseInt(import.meta.env.VITE_API_TIMEOUT || '30000');
     const headers = { 'Content-Type': 'application/json' };
     const API_KEY = import.meta.env.VITE_API_KEY ?? '';
 
     this.client = axios.create({ baseURL, timeout, headers });
     this.rootClient = axios.create({
-      baseURL: baseURL.replace(/\/api$/, ''),
+      baseURL: baseURL === '/api' ? '/' : baseURL.replace(/\/api$/, ''),
       timeout,
       headers,
     });
@@ -174,7 +194,8 @@ export class PolymarketAPI {
   }
 
   async getMarkets(params?: { musk_only?: boolean; q?: string; limit?: number }): Promise<Market[]> {
-    const response = await this.client.get('/markets', { params });
+    const mergedParams = params?.musk_only ? { limit: 200, ...params } : params;
+    const response = await this.client.get('/markets', { params: mergedParams });
     return response.data;
   }
 
@@ -259,6 +280,16 @@ export class PolymarketAPI {
       slug: market.slug,
       bankroll,
     });
+    return response.data;
+  }
+
+  async get<T = unknown>(url: string, params?: Record<string, unknown>): Promise<T> {
+    const response = await this.client.get<T>(url, { params });
+    return response.data;
+  }
+
+  async post<T = unknown>(url: string, data?: unknown): Promise<T> {
+    const response = await this.client.post<T>(url, data);
     return response.data;
   }
 

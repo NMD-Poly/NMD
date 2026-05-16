@@ -1,5 +1,5 @@
-import axios from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../api/client';
 
 type PaperTradeDirection = 'YES' | 'NO';
 type PaperTradeStatus = 'open' | 'resolved';
@@ -31,12 +31,6 @@ interface PaperSummary {
   win_rate: number | null;
 }
 
-const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
-  timeout: parseInt(import.meta.env.VITE_API_TIMEOUT || '30000'),
-  headers: { 'Content-Type': 'application/json' },
-});
-
 function money(value: number): string {
   const sign = value > 0 ? '+' : value < 0 ? '-' : '';
   return `${sign}$${Math.abs(value).toFixed(2)}`;
@@ -63,32 +57,23 @@ function pnlClass(value: number | null): string {
 }
 
 async function getPaperTrades(): Promise<PaperTrade[]> {
-  const response = await apiClient.get<PaperTrade[]>('/paper-trades', {
-    params: { status: 'all' },
-  });
-  return response.data;
+  return api.get<PaperTrade[]>('/paper-trades', { status: 'all' });
 }
 
 async function getPaperSummary(): Promise<PaperSummary> {
-  const response = await apiClient.get<PaperSummary>('/paper-trades/summary');
-  return response.data;
+  return api.get<PaperSummary>('/paper-trades/summary');
 }
 
 async function resolvePaperTrade(id: string, resolvedYes: boolean): Promise<PaperTrade> {
-  const response = await apiClient.post<PaperTrade>(`/paper-trades/${id}/resolve`, {
-    resolved_yes: resolvedYes,
-  });
-  return response.data;
+  return api.post<PaperTrade>(`/paper-trades/${id}/resolve`, { resolved_yes: resolvedYes });
 }
 
 async function unresolvePaperTrade(id: string): Promise<PaperTrade> {
-  const response = await apiClient.post<PaperTrade>(`/paper-trades/${id}/unresolve`);
-  return response.data;
+  return api.post<PaperTrade>(`/paper-trades/${id}/unresolve`);
 }
 
 async function autoResolvePaperTrades(): Promise<{ resolved_count: number }> {
-  const response = await apiClient.post<{ resolved_count: number }>('/paper-trades/auto-resolve');
-  return response.data;
+  return api.post<{ resolved_count: number }>('/paper-trades/auto-resolve');
 }
 
 export function PaperTradingPanel() {

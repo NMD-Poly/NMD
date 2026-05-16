@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import axios from 'axios';
 import { BarChart, Bar, Cell, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import { CountSignal, Market, api } from '../api/client';
 
@@ -115,7 +114,7 @@ function DecisionButtons({ signal, periodLabel }: { signal: CountSignal; periodL
     setPaperToast(null);
     setError(null);
     try {
-      await axios.post('/api/paper-trades', {
+      await api.post('/paper-trades', {
         market_id: signal.market_id,
         bracket: bracketLabel(signal),
         question: signal.question,
