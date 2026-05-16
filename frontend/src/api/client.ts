@@ -153,6 +153,7 @@ export class PolymarketAPI {
     const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
     const timeout = parseInt(import.meta.env.VITE_API_TIMEOUT || '30000');
     const headers = { 'Content-Type': 'application/json' };
+    const API_KEY = import.meta.env.VITE_API_KEY ?? '';
 
     this.client = axios.create({ baseURL, timeout, headers });
     this.rootClient = axios.create({
@@ -160,6 +161,9 @@ export class PolymarketAPI {
       timeout,
       headers,
     });
+    if (API_KEY) {
+      this.client.defaults.headers.common['Authorization'] = `Bearer ${API_KEY}`;
+    }
 
     const errorHandler = (error: AxiosError) => {
       console.error('API Error:', error.message);
