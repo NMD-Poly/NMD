@@ -1,6 +1,6 @@
 # ADR-006: Accuracy Improvement Architecture
 
-**Status:** Proposed
+**Status:** Partially implemented
 **Date:** 2026-05-13
 **Deciders:** Максым (владелец)
 **Ветка:** `feature/accuracy-improvements`
@@ -9,9 +9,9 @@
 
 ## Context
 
-Система в Mode B работает и даёт Brier 0.017–0.083, win rate 63.8%. Это уже выше цели (≤ 0.20 Brier). Следующая цель — повысить точность p_model чтобы захватывать больше edge на рынках и увеличить прибыльность.
+Система в Mode B работает и даёт backtest Brier 0.0161–0.0748 на ключевых elapsed checkpoints, positive-edge hit rate 64.4%. Это выше цели (≤ 0.20 Brier). Следующая цель — повысить точность p_model чтобы захватывать больше edge на рынках и увеличить прибыльность.
 
-Основная проблема: prior (α₀, β₀) в GammaPoissonModel откалиброван вручную на 10 разрешённых рынках. Это мало для устойчивой оценки. Activity profile тоже не оптимизирован из данных.
+Основная проблема на момент ADR: prior (α₀, β₀) в GammaPoissonModel был откалиброван вручную на 10 разрешённых рынках. После HT-01 prior calibration расширен до 41 исторического окна; Activity profile также откалиброван из данных.
 
 Второй вопрос: нужен ли Hawkes Process, чтобы моделировать burst-поведение Маска (он часто твитит кластерами)?
 
@@ -189,8 +189,8 @@ Adams Gap (уже реализован в `anomaly.py`) подключается
 
 ## Action Items
 
-1. [ ] **HT-01** — Реализовать `historical_tweet_collector.py` — добрать до 20+ точек
-2. [ ] **ACC-01** — Реализовать `prior_calibration.py` — MLE-фит α₀/β₀
-3. [ ] **ACC-02** — Реализовать `activity_profile_fit.py` — fitted hourly weights
-4. [ ] Прогнать backtest до/после и зафиксировать Brier delta в STATE.md
+1. [x] **HT-01** — CSV importer + 41 historical windows in `historical_rates.py`
+2. [x] **ACC-01/02** — α₀/β₀ логируются из fitted `GammaPoissonModel`
+3. [x] **ACC-02 profile work** — fitted activity profile scripts committed
+4. [x] Backtest command runs; latest headline is recorded in `STATE.md`
 5. [ ] После 30+ точек — проверить доступность timestamp API в XTracker → решить по Hawkes

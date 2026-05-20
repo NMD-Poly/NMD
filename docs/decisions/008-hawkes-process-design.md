@@ -1,9 +1,9 @@
 # Hawkes Process System Design (HAWK-01)
 
-**Status:** Design approved → implement after 20+ historical data points
+**Status:** Design approved; implementation not started
 **Date:** 2026-05-13
 **Branch:** `feature/accuracy-improvements`
-**Prerequisite:** HT-01 (исторические данные), ACC-01/02 (откалиброванный prior)
+**Prerequisite:** HT-01 and ACC-01/02 are complete; next blocker is deciding whether Hawkes improves held-out Brier enough to justify production complexity.
 
 ---
 
@@ -380,7 +380,7 @@ tm set-status HAWK-01a done
   - Если hawkes_result is None: поля остаются null в ответе
 ОЖИДАЕМЫЙ РЕЗУЛЬТАТ: POST /api/count-signals возвращает p_hawkes поле если XTracker отдал posts
 ТЕСТ:
-  1. pytest backend/tests/unit/ -v (все 221 теста проходят)
+  1. pytest backend/tests/unit/ -v (unit suite passes)
   2. Проверить вручную: curl localhost:8000/api/count-signals и убедиться что p_hawkes не None
 ```
 

@@ -2,7 +2,7 @@
 
 ## Meta
 
-- Last updated: 2026-05-11
+- Last updated: 2026-05-20
 - Owner: Maksym
 - Status: active
 - Current strategy: Gamma-Poisson tweet-count bracket markets
@@ -30,8 +30,9 @@ A code bug can break the app. A calibration bug can lose money. Tests must cover
 
 Current baseline from local verification:
 
-- `212 passed` across backend unit and integration tests.
-- Backtest runs on 10 historical markets.
+- `239 passed` across backend unit and integration tests.
+- Backtest fixture runs on 10 market scenarios; model prior calibration uses 41 `HISTORICAL_WINDOWS`.
+- Latest backtest headline: Brier `0.0748 / 0.0388 / 0.0161` at 25% / 50% / 75% elapsed.
 
 ## 3. Core Regression Requirements
 
@@ -60,6 +61,8 @@ Current baseline from local verification:
 - `POST /api/count-signals` accepts frontend market data and returns all dashboard fields.
 - `POST /api/decisions` logs BUY/SKIP decisions.
 - Decision resolution updates outcome and PnL summary.
+- `GET /api/signal-history` returns the latest p_model/p_market samples for a bracket.
+- Paper-trade routes open, resolve, unresolve, delete, summarize, and auto-resolve virtual positions.
 - External API failures return clear errors or fallback states.
 
 ### Frontend Behavior
@@ -68,6 +71,8 @@ Current baseline from local verification:
 - Event detail requests count signals for each bracket.
 - Bracket table displays probability, edge, direction, Kelly, and final size.
 - Analysis panel can log BUY/SKIP decisions.
+- Analysis panel hides the p_model vs p_market chart until at least two history points exist.
+- Paper trading table allows deleting open/resolved rows with confirmation.
 - Closed or expired periods are visible with clear final/disabled state.
 
 ## 4. Calibration And Profitability Gates

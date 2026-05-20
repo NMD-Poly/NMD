@@ -51,11 +51,11 @@ Claude НЕ пишет boilerplate-код. Claude НЕ принимает арх
 
 ---
 
-## Task Master — рабочие команды (только эти!)
+## Task Master — рабочие команды
 
 ```bash
-tm set-status 26 in-progress        # начать задачу  (позиционные аргументы!)
-tm set-status 26 done               # завершить задачу
+tm set-status --id=26 --status=in-progress  # начать задачу
+tm set-status --id=26 --status=done         # завершить задачу
 tm next                             # следующая задача
 tm list                             # список задач
 tm show 26                          # детали задачи
@@ -63,11 +63,10 @@ tm add-task --prompt="..." --priority=high  # создать задачу (ну�
 ```
 
 ❌ НЕ РАБОТАЮТ — никогда не писать в тикетах:
-- `tm set-status --id=X --status=Y` — неверный синтаксис, флаги не работают
 - `tm add` / `task-master add` — команды не существует
 
 Новые задачи: если ANTHROPIC_API_KEY задан в .env → `tm add-task --prompt="..."`.
-Если не задан → Claude добавляет напрямую в `.taskmaster/tasks/tasks.json`.
+Если `add-task` недоступен из-за provider/API-key, сначала искать существующий ID через `tm list --with-subtasks` или `tm show <id>`. Не редактировать `.taskmaster/tasks/tasks.json` вручную; выполнить кодовую часть и явно сообщить, что задача в Task Master не создана.
 
 ---
 

@@ -1,7 +1,7 @@
 # CONTEXT.md — Архитектура системы
 
 ## Мета
-- Последнее обновление: 2026-05-11
+- Последнее обновление: 2026-05-20
 - Владелец: Максым
 - Статус: активен
 
@@ -14,11 +14,13 @@
   - `backend/data/polymarket.py` — Gamma API + XTracker: обнаружение tweet-count рынков
   - `backend/data/xtracker_count.py` — XTracker: live tweet count для периода
   - `backend/data/historical_rates.py` — разрешённые рынки для калибровки Gamma prior
+  - `backend/data/import_historical.py` — CSV importer, печатает строки для `HISTORICAL_WINDOWS`
   - `backend/engine/rate_model.py` — GammaPoissonModel (ядро модели)
   - `backend/engine/tweet_count.py` — compute_bracket_probability()
   - `backend/engine/activity_profile.py` — часовые веса активности Маска
   - `backend/engine/fees.py`, `kelly.py`, `ev.py`, `gamma_reduction.py` — сигнальный пайплайн
   - `backend/routes/count_signals.py` — POST /api/count-signals (главный эндпоинт)
+  - `backend/routes/paper_trades.py` — paper trading API + auto-resolve/delete
   - `frontend/src/components/` — EventPicker, BracketTable, LiveCountBar, AnalysisPanel
 
 ---
@@ -55,6 +57,7 @@
 │   │   ├── polymarket.py       ← Gamma API + XTracker: обнаружение рынков
 │   │   ├── xtracker_count.py   ← live tweet count для периода
 │   │   ├── historical_rates.py ← разрешённые рынки для prior calibration
+│   │   ├── import_historical.py← CSV → HISTORICAL_WINDOWS stdout
 │   │   └── llm.py              ← Claude Sonnet (legacy, не в count pipeline)
 │   ├── engine/
 │   │   ├── rate_model.py       ← GammaPoissonModel (NegBin CDF, fit, posterior)
@@ -75,12 +78,14 @@
 │   │   ├── count_signals.py    ← POST /api/count-signals  ← ГЛАВНЫЙ
 │   │   ├── markets.py          ← GET /api/markets (limit=200 для musk_only)
 │   │   ├── decisions.py        ← POST /api/decisions, PATCH /resolve
+│   │   ├── paper_trades.py     ← paper trading, summary, auto-resolve, delete
 │   │   ├── signals.py          ← POST /api/signals (legacy)
 │   │   ├── estimates.py        ← POST /api/estimates (legacy LLM)
 │   │   └── tweets.py           ← GET /api/tweets/latest
 │   └── tests/
 │       ├── unit/               ← test_edge.py, test_kelly.py, test_fees.py, …
-│       └── backtest/           ← backtest_count_signals.py
+│       ├── integration/        ← API flow tests
+│       └── backtest/           ← backtest_count_signals.py + fixtures
 ├── frontend/
 │   ├── vite.config.ts          ← Vite proxy /api → :8000
 │   └── src/
@@ -90,7 +95,8 @@
 │       │   ├── EventDetail.tsx     ← LiveCountBar + BracketTable + AnalysisPanel
 │       │   ├── BracketTable.tsx    ← таблица брекетов с p_model/edge/Kelly
 │       │   ├── LiveCountBar.tsx    ← прогресс счётчика + CI + time bar
-│       │   └── AnalysisPanel.tsx   ← анализ брекета + Recharts + BUY/SKIP
+│       │   ├── AnalysisPanel.tsx   ← анализ брекета + Recharts + BUY/SKIP
+│       │   └── PaperTradingPanel.tsx ← paper portfolio + resolve/delete
 │       ├── hooks/
 │       │   └── useCountSignal.ts   ← useQueries → POST /api/count-signals
 │       └── api/
@@ -121,6 +127,8 @@
 - **Tweet** — пост Маска: `id, text, timestamp, url, fetched_at`
 - **Estimate** — оценка вероятности: `market_id, tweet_id (опционально), P_model, confidence_low, confidence_high, factors[], adversarial_counterpoint, created_at`
 - **Signal** — торговый сигнал: `estimate_id, edge, direction (YES/NO/NONE), kelly_fraction, bankroll_input, recommended_size`
+- **PaperTrade** — виртуальная позиция: `id, market_id, direction, size, status, resolved_yes, pnl, created_at`
+- **SignalHistory** — временной ряд для графика: `market_id, bracket, recorded_at, p_model, p_market, tweets_so_far`
 
 ### Связи
 - Один Market → много Estimates (история калибровки)
@@ -144,9 +152,18 @@
 |---|---|---|---|
 | GET | `/api/markets` | `?musk_only=true&limit=200` | `[Market]` — tweet-count рынки Маска |
 | POST | `/api/count-signals` | `CountSignalRequest` | `CountSignalResponse` ← **ГЛАВНЫЙ** |
+| GET | `/api/signal-history` | `?market_id=X&bracket=Y` | последние 200 `{recorded_at, p_model, p_market, tweets_so_far}` |
 | POST | `/api/decisions` | `{market_id, direction, p_model, p_market, decision}` | `Decision` |
 | PATCH | `/api/decisions/{id}/resolve` | `{resolved_yes, pnl}` | — |
 | GET | `/api/decisions/summary` | — | `PnLSummary` |
+| GET | `/api/decisions/history` | — | история решений |
+| GET | `/api/paper-trades` | — | список paper trades |
+| POST | `/api/paper-trades` | `PaperTradeCreate` | `PaperTradeRecord` |
+| POST | `/api/paper-trades/{id}/resolve` | `{resolved_yes}` | `PaperTradeRecord` |
+| POST | `/api/paper-trades/{id}/unresolve` | — | `PaperTradeRecord` |
+| DELETE | `/api/paper-trades/{id}` | — | `{deleted: true, trade_id}` |
+| POST | `/api/paper-trades/auto-resolve` | — | `{resolved_count, skipped_count, voided_count, results}` |
+| GET | `/api/paper-trades/summary` | — | `PaperTradeSummary` |
 | POST | `/api/signals` | `{p_model, p_market, bankroll}` | `SignalResponse` (legacy) |
 | GET | `/health` | — | `{status, version}` |
 
@@ -169,7 +186,7 @@
 {
   "bracket_min": 40, "bracket_max": 65,
   "tweets_so_far": 28,
-  "rate_per_hour": 1.58, "expected_total": 52.3,
+  "rate_per_hour": 1.34, "expected_total": 52.3,
   "ci_low": 36.1, "ci_high": 70.8,
   "p_model": 0.41, "p_market": 0.32,
   "edge": 0.09, "direction": "YES",
@@ -232,11 +249,35 @@ CREATE TABLE estimates (
   created_at TIMESTAMP,
   resolved_yes BOOLEAN  -- заполняется после закрытия рынка
 );
+
+-- signal_history: p_model/p_market time series for charting
+CREATE TABLE signal_history (
+  market_id TEXT,
+  bracket TEXT,
+  recorded_at TIMESTAMP,
+  p_model FLOAT,
+  p_market FLOAT,
+  tweets_so_far INTEGER
+);
+
+-- paper_trades: virtual positions for paper validation
+CREATE TABLE paper_trades (
+  id TEXT PRIMARY KEY,
+  market_id TEXT,
+  status TEXT,
+  size FLOAT,
+  bankroll_before FLOAT,
+  resolved_yes BOOLEAN,
+  pnl FLOAT,
+  created_at TIMESTAMP,
+  resolved_at TIMESTAMP
+);
 ```
 
 ### TTL кешей
 - Цены рынков: 2 минуты
-- Count-signals: будущий in-memory TTL 30 секунд (см. `STATE.md` PERF-01)
+- Count-signals: in-memory TTL 60 секунд (PERF-01)
+- Signal history: 14 дней; cleanup примерно раз в 100 запросов
 - Лента твитов: 15 минут (legacy tweet-feed modules)
 
 ### Политика миграций

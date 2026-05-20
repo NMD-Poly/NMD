@@ -1,5 +1,8 @@
 # Design System Inspired by The Verge
 
+> Status: visual reference, not a strict implementation contract.
+> The current product is an operational trading dashboard. Use this document for palette/typography inspiration only when it does not conflict with dense dashboard usability, current React components, or `AGENTS.md` frontend guidance.
+
 ## 1. Visual Theme & Atmosphere
 
 The Verge's 2024 redesign feels like somebody wired a Conde Nast magazine to a chiptune soundboard. The canvas is almost-black (`#131313`), the headlines are built from a brutally heavy display face (Manuka) that runs up to 107px, and the whole page is peppered with acid-mint `#3cffd0` and ultraviolet `#5200ff` that behave less like brand colors and more like hazard tape. Story tiles are not quiet gray cards - they're saturated, full-bleed color blocks (yellow, pink, orange, blue, purple) that feel like pasted-up rave flyers arranged into a timeline. The mood is "developer console meets club night meets tech tabloid": serious enough to cover a congressional hearing, loud enough to review a synthesizer.
@@ -337,5 +340,4 @@ When refining existing screens generated with this design system:
 5. **Audit accent usage.** Mint and ultraviolet should appear as hazard accents - buttons, 1px borders, active underlines, saturated tile fills. If they're appearing as background washes or gradient fades, correct to solid blocks.
 6. **Audit labels.** Every kicker, timestamp, category tag, and button label should be ALL CAPS with 1.1-1.9px letter-spacing. Missing tracking = missing voice.
 7. **Audit link hover.** Every link, regardless of its base color, should hover to `#3860be` deep link blue with no underline. Any other hover color is drift.
-
 

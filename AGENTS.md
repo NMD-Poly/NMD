@@ -264,13 +264,13 @@ Web application for predicting event probabilities on Polymarket, comparing esti
 
 ## Current Status
 
-See `STATE.md` for the source of truth. As of 2026-05-09:
+See `STATE.md` for the source of truth. As of 2026-05-20:
 
 - System is live in Mode B (manual execution).
 - Current priorities:
-  - BT-01: run backtest and verify Brier ≤ 0.20
-  - LOG-01: log all BUY/SKIP decisions through `AnalysisPanel`
-  - BT-02: add resolved markets to `historical_rates.py`
+  - LOG-01: accumulate and resolve ≥50 BUY/SKIP decisions through `AnalysisPanel`
+  - HAWK-01: evaluate whether Hawkes Process improves held-out Brier enough to justify production complexity
+  - DEPLOY-01: prepare Docker/Cloudflare Tunnel deployment path
 - When in doubt about priorities, read `STATE.md` first.
 
 ---

@@ -1,8 +1,8 @@
 # Paper Trading System Design (PT-01 → PT-04)
 
-**Status:** Design approved → ready to implement
+**Status:** Implemented; design kept as historical reference
 **Date:** 2026-05-13
-**Tasks:** PT-01, PT-02, PT-03, PT-04
+**Tasks:** PT-01 through PT-10
 **Branch:** `feature/paper-trading`
 
 ---
@@ -12,6 +12,8 @@
 Дать возможность симулировать торговлю без реальных денег. Пользователь нажимает "Paper BUY"
 вместо перехода на Polymarket — система записывает виртуальную позицию, отслеживает P&L и
 накапливает данные для Brier α-коррекции (RISK-02).
+
+> Implementation note (2026-05-20): paper trading is live with backend routes, dashboard, manual resolve, unresolve, auto-resolve, stale-missing-market void fallback, and `DELETE /api/paper-trades/{id}`. Some endpoint names below reflect the original PT-01..PT-04 design and are superseded by `backend/routes/paper_trades.py` as source of truth.
 
 ---
 

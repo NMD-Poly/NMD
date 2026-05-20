@@ -54,11 +54,11 @@
 λ ~ Gamma(α₀, β₀)
 ```
 
-Гиперпараметры откалиброваны методом моментов по 10+ разрешённым рынкам:
+Гиперпараметры откалиброваны методом моментов по 41 историческому окну:
 ```
-α₀ = 5.34,  β₀ = 3.38
-→ E[λ] = 1.58 твит/эфф-час,  std(λ) = 0.68/эфф-час
-→ ~75.8 ожидаемых твитов за плоское 48h окно
+α₀ = 6.353,  β₀ = 4.747
+→ E[λ] = 1.338 твит/эфф-час
+→ параметры логируются при загрузке модели
 ```
 
 Файл: `backend/engine/rate_model.py`, `backend/data/historical_rates.py`.
@@ -270,6 +270,8 @@ brier = mean((p_model − outcome)²)
 - Размещает сделку вручную, возвращается, нажимает **BUY** или **SKIP**.
 - `POST /api/decisions` фиксирует решение в DuckDB.
 - После разрешения рынка: `PATCH /api/decisions/{id}/resolve` фиксирует исход.
+- Для dry-run validation пользователь может открыть **Paper BUY**: сделка пишется в `paper_trades`, bankroll уменьшается на размер позиции, затем возвращается при resolve/delete/void.
+- `GET /api/signal-history` и LineChart в `AnalysisPanel` показывают историю `p_model` против `p_market`.
 
 **Почему:** нулевой риск авто-исполнения; полный аудит каждого решения; ошибка в коде никогда не опустошит кошелёк.
 
@@ -298,7 +300,8 @@ Polymarket Gamma API ──────┤  маркет-данные + брек
                            ▼
                   ┌─────────────────────┐
                   │  FastAPI Backend     │
-                  │  POST /count-signals │
+│  POST /count-signals │
+│  GET /signal-history │
                   │  ─────────────────── │
                   │  Gamma-Poisson model │
                   │  fees · kelly · gamma│
@@ -309,7 +312,8 @@ Polymarket Gamma API ──────┤  маркет-данные + брек
                   │  EventPicker        │
                   │  BracketTable       │
                   │  LiveCountBar       │
-                  │  AnalysisPanel      │
+│  AnalysisPanel      │
+│  PaperTradingPanel  │
                   └──────────┬──────────┘
                              │ Режим B
                              ▼
@@ -323,7 +327,8 @@ backend/
 ├── data/
 │   ├── polymarket.py           ← Gamma API: обнаружение рынков
 │   ├── xtracker_count.py       ← XTracker: live tweet count
-│   └── historical_rates.py     ← Разрешённые рынки: данные для prior
+│   ├── historical_rates.py     ← Разрешённые окна: данные для prior
+│   └── import_historical.py    ← CSV → строки HISTORICAL_WINDOWS
 ├── engine/
 │   ├── rate_model.py           ← GammaPoissonModel (ядро)
 │   ├── tweet_count.py          ← compute_bracket_probability()
@@ -338,6 +343,7 @@ backend/
 │   ├── count_signals.py        ← POST /api/count-signals  ← ГЛАВНЫЙ
 │   ├── markets.py              ← GET /api/markets
 │   ├── decisions.py            ← POST/PATCH /api/decisions
+│   ├── paper_trades.py         ← paper trading + auto-resolve/delete
 │   └── ...
 └── models/
     └── schemas.py
@@ -352,7 +358,8 @@ frontend/src/
 │   ├── EventDetail.tsx      ← Центр: LiveCountBar + BracketTable
 │   ├── BracketTable.tsx     ← Все брекеты: p_model, edge, Kelly, direction
 │   ├── LiveCountBar.tsx     ← Прогресс-бар твитов + CI + гамма
-│   └── AnalysisPanel.tsx    ← Выбранный брекет: pробы + Recharts chart + BUY/SKIP
+│   ├── AnalysisPanel.tsx    ← Выбранный брекет: probability bars + p_model/p_market chart + BUY/SKIP
+│   └── PaperTradingPanel.tsx← Paper portfolio + resolve/delete/auto-resolve
 ├── hooks/
 │   └── useCountSignal.ts    ← useQueries → POST /api/count-signals
 └── api/
@@ -374,15 +381,16 @@ frontend/src/
    f. Return `CountSignalResponse` с полным payload.
 4. **BracketTable** отображает все брекеты параллельно (useQueries).
 5. **LiveCountBar** показывает текущий счёт, проекцию и CI.
-6. **AnalysisPanel** — выбранный брекет: probability bars, chart по всем брекетам, метрики, BUY/SKIP.
+6. **AnalysisPanel** — выбранный брекет: probability bars, p_model vs p_market history chart, метрики, BUY/SKIP.
 7. **Решение** — пользователь нажимает BUY/SKIP → `POST /api/decisions`.
 8. **Разрешение** — `PATCH /api/decisions/{id}/resolve` после закрытия рынка.
+9. **Paper validation** — `POST /api/paper-trades`, manual/auto resolve, delete open/resolved trades.
 
 ---
 
 ## 7. Калибровка и аудит модели
 
-**Дата аудита:** 2026-05-09. Сравнение кода с данным документом.
+**Дата аудита:** 2026-05-20. Сравнение кода с данным документом.
 
 | Раздел | Компонент | Статус | Файл |
 |--------|-----------|--------|------|
@@ -402,6 +410,8 @@ frontend/src/
 | 5 Обнаружение рынков | Gamma tag + XTracker | ✅ | `data/polymarket.py` |
 | 5 XTracker count | live tweet count | ✅ | `data/xtracker_count.py` |
 | 6 Пайплайн | сквозное исполнение | ✅ | `routes/count_signals.py` |
+| Signal history | p_model/p_market chart data | ✅ | `routes/count_signals.py` |
+| Paper trading | виртуальные позиции + auto-resolve/delete | ✅ | `routes/paper_trades.py` |
 | Фронтенд | EventPicker/BracketTable/AnalysisPanel | ✅ | `frontend/src/components/` |
 
 ### Топ приоритеты до следующей версии

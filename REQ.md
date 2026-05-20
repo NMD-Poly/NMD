@@ -2,7 +2,7 @@
 
 ## Meta
 
-- Last updated: 2026-05-11
+- Last updated: 2026-05-20
 - Owner: Maksym
 - Status: active
 - Current mode: Mode B, manual execution
@@ -42,6 +42,8 @@ This product no longer centers on general LLM interpretation of tweet content. T
 - Apply fee, EV threshold, horizon safety, Kelly, and gamma-reduction rules.
 - Display bracket-level analysis in the React dashboard.
 - Log BUY/SKIP decisions and resolved outcomes in DuckDB.
+- Track paper trades and paper bankroll for dry-run validation.
+- Store recent `p_model`/`p_market` samples for bracket history charts.
 - Run historical backtests and weekly calibration checks.
 
 ### Out Of Scope
@@ -80,12 +82,20 @@ This product no longer centers on general LLM interpretation of tweet content. T
 7. **FR-007 Calibration Loop**
    Support adding resolved markets to historical calibration data and reviewing Brier score, hit rate, and PnL.
 
+8. **FR-008 Paper Trading**
+   Open, resolve, auto-resolve, void, delete, and summarize virtual positions without changing exchange state.
+
+9. **FR-009 Signal History**
+   Persist recent `p_model`, `p_market`, and tweet-count samples per `(market_id, bracket)` and expose them for charting.
+
 ## 6. Acceptance Criteria
 
 - Active tweet-count events load in the dashboard without CORS issues.
 - For a selected event, each bracket returns a `CountSignalResponse` with `p_model`, `p_market`, edge, direction, EV, Kelly, and final size.
 - Input probabilities stay within valid bounds and Kelly sizing stays capped.
 - Decisions can be logged and later resolved.
+- Paper trades can be opened, resolved, auto-resolved, voided when stale/missing, and deleted with correct bankroll handling.
+- Signal history can be queried through `GET /api/signal-history` and charted when at least two points exist.
 - Backtest can run from the repository root with `PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py`.
 - Backend unit/integration tests pass.
 - The system never places orders automatically.
@@ -101,7 +111,7 @@ This product no longer centers on general LLM interpretation of tweet content. T
 
 ### Trading Validation
 
-- At least 20 resolved markets in `historical_rates.py`.
+- At least 20 historical windows in `historical_rates.py` for prior calibration.
 - At least 50 resolved BUY decisions logged.
 - Out-of-sample Brier score `≤ 0.20`.
 - BUY hit rate `≥ 58%`.

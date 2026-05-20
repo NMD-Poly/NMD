@@ -16,6 +16,7 @@ The project estimates the true probability of Elon Musk post-count brackets usin
 - Applies fees, EV thresholds, horizon safety, Kelly sizing, and gamma reduction.
 - Shows bracket-level signals in a React dashboard.
 - Logs BUY/SKIP decisions for calibration and PnL tracking.
+- Supports paper trading with manual/automatic resolution and a p_model vs p_market history chart.
 
 ## Read First
 
@@ -35,18 +36,18 @@ Last local verification:
 
 ```bash
 python3 -m pytest backend/tests/unit backend/tests/integration -q
-# 212 passed
+# 239 passed
 
 PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py
-# Backtest ran on 10 historical markets
+# Backtest fixture currently runs on 10 market scenarios
 ```
 
 Backtest headline results from the current dataset:
 
-- Brier at 25% elapsed: `0.0749`
-- Brier at 50% elapsed: `0.0395`
-- Brier at 75% elapsed: `0.0165`
-- Positive-edge historical hit rate: `37/58 = 63.8%`
+- Brier at 25% elapsed: `0.0748`
+- Brier at 50% elapsed: `0.0388`
+- Brier at 75% elapsed: `0.0161`
+- Positive-edge historical hit rate: `38/59 = 64.4%`
 
 These results are promising but not enough to claim stable profitability. The live validation target is at least 50 resolved BUY decisions with positive net PnL after fees, spread, slippage, and manual execution delay.
 
@@ -121,7 +122,7 @@ docs/
 
 The project becomes investable only after live validation:
 
-- 20+ resolved markets added to `historical_rates.py`
+- 20+ historical windows added to `historical_rates.py` (current: 41)
 - 50+ resolved BUY decisions logged through `AnalysisPanel`
 - Brier score stays `≤ 0.20` out of sample
 - BUY win rate stays `≥ 58%`
@@ -129,4 +130,3 @@ The project becomes investable only after live validation:
 - drawdown stays acceptable under the current bankroll cap
 
 Until those conditions are met, use small-size or paper/live-micro decisions only.
-

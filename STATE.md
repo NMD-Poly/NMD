@@ -9,9 +9,10 @@
 
 ## 1. Текущая цель
 
-Система работает в Режиме B. Фокус сместился на **повышение точности**:
-- ~~🔴 **ACC-01/02/03**~~: ✅ Activity profile + α₀/β₀ лог + h_eff в live предсказаниях
-- 🟡 **HT-01**: Найти датасет твитов Musk 2025 → расширить HISTORICAL_WINDOWS
+Система работает в Режиме B. Последний блок работ закрыл paper trading cleanup, historical import, расширение prior data и chart history. Текущий фокус:
+- ✅ **ACC-01/02/03**: Activity profile + α₀/β₀ лог + h_eff в live предсказаниях
+- ✅ **HT-01**: Kaggle CSV importer + 2024 Q4 / 2025 Q1 окна в `HISTORICAL_WINDOWS`
+- ✅ **CHART-01a/b**: `signal_history` backend + LineChart p_model vs p_market
 - 🟡 **HAWK-01**: Исследовать Hawkes Process через Gemini (burst-моделирование)
 - 🔜 **DEPLOY-01**: Docker + хост
 - Ветка разработки: `feature/accuracy-improvements`
@@ -22,7 +23,7 @@
 
 | Слой | Статус | Примечания |
 |------|--------|-----------|
-| Gamma-Poisson модель | ✅ Обновлено | 14 рынков; α₀=5.807 β₀=3.848 E[λ]=1.509 т/ч — параметры логируются при старте (ACC-02 ✅) |
+| Gamma-Poisson модель | ✅ Обновлено | 41 окно; α₀=6.353 β₀=4.747 E[λ]=1.338 твит/эфф-час — параметры логируются при старте |
 | XTracker tweet count | ✅ Исправлено | RT включены, 113 vs 99 Polymarket (~14% delta, API не отдаёт reply metadata) |
 | Activity profile | ✅ Обновлено | EMA blend η=0.15 из 781 постов; mean=1.0 min=0.067 max=1.798 |
 | Fees, Kelly, EV, Gamma | ✅ Готово | Все модули реализованы и протестированы |
@@ -36,9 +37,10 @@
 | Paper Trading | ✅ Готово | DuckDB + API + Dashboard + Paper BUY кнопка |
 | Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
 | Brier α-коррекция | ⚠️ Структурно готово | Ждёт ≥ 50 разрешённых BUY |
-| Backtesting | ✅ Верифицировано | Brier 0.0165–0.083 (цель ≤ 0.20 ✅), ROI +404.7% |
-| historical_rates.py helper | ✅ Готово | add_resolved_market() + валидация + 8 unit-тестов |
-| BUG-02: MARKET=0¢ / ложные YES | ✅ Исправлено | p_market=null → "—" в UI; 221 тест ✅; TS чистый |
+| Backtesting | ✅ Верифицировано | 10 market scenarios; Brier 0.0161–0.0748 на 25/50/75%; ROI +412.4% |
+| historical_rates.py helper | ✅ Готово | 41 окно в prior; add_resolved_market() + валидация + 8 unit-тестов |
+| Signal history chart | ✅ Готово | `GET /api/signal-history` + LineChart p_model vs p_market |
+| BUG-02: MARKET=0¢ / ложные YES | ✅ Исправлено | p_market=null → "—" в UI; 239 тестов ✅; TS чистый |
 
 ---
 
@@ -80,7 +82,7 @@
 | Activity profile (activity_profile.py) | ✅ |
 | compute_bracket_probability() | ✅ |
 | POST /api/count-signals | ✅ |
-| Historical resolved markets (historical_rates.py) | ✅ 10 записей |
+| Historical resolved windows (historical_rates.py) | ✅ 41 окно |
 | XTracker tweet count (xtracker_count.py) | ✅ |
 | Market discovery: Gamma tag + XTracker slugs | ✅ |
 | Параллельный fetch (asyncio.gather) | ✅ |
@@ -98,7 +100,7 @@
 | ~~BUG-02~~ | ~~MARKET=0¢ / ложные YES сигналы~~ | ✅ Готово | nullable p_market → "—" в UI |
 | ~~BUG-03~~ | ~~Auto-resolve: логировать market_removed, использовать Gamma resolved/winner~~ | ✅ Готово | skipped_count в ответе; 5 тестов ✅ |
 | ~~PT-09~~ | ~~Auto-resolve void: трейды старше 7 дней без рынка → pnl=0, bankroll возврат~~ | ✅ Готово | voided_count в ответе; resolved_yes=NULL; 5 тестов ✅ |
-| LOG-01 | Начать логировать все BUY/SKIP через кнопки в AnalysisPanel | 🔴 Высокий | База для Brier α-коррекции |
+| LOG-01 | Накопить ≥50 разрешённых BUY/SKIP решений через AnalysisPanel | 🔴 Высокий | База для Brier α-коррекции |
 | UX-01 | Error detail in EventPicker — показывать текст ошибки (уже добавлен) | ✅ Готово | |
 | ~~UX-02~~ | ~~Автоматический выбор первого события при загрузке~~ | ✅ Готово | EventPicker.tsx:135 useEffect уже реализован |
 | ~~UX-03~~ | ~~Период "закрыт" — показывать итог, не скрывать~~ | ✅ Готово | EventDetail.tsx:isClosed → PnL + Resolved + Readonly |
@@ -115,12 +117,12 @@
 | ~~PT-05~~ | ~~Авторезолв paper trades через Polymarket API (backend)~~ | ✅ Готово | 0baf585 |
 | ~~PT-06~~ | ~~Кнопка "Auto-Resolve All" в PaperTradingPanel~~ | ✅ Готово | UI кнопка реализована |
 | ~~PT-10~~ | ~~Удаление paper trade: DELETE /api/paper-trades/{id} + кнопка в UI~~ | ✅ Готово | 8 тестов ✅; bankroll возврат для open; 404 для missing |
-| **ACC-03** | **h_eff (activity-weighted hours) в live предсказаниях** | ✅ Готово | pending commit |
+| ~~ACC-03~~ | ~~h_eff (activity-weighted hours) в live предсказаниях~~ | ✅ Готово | committed |
 | ~~SECURITY-01~~ | ~~Bearer token auth для всех API endpoints~~ | ✅ Готово | f19ca26 |
 | ~~HT-01a~~ | ~~Скрипт import_historical.py из Kaggle CSV~~ | ✅ Готово | backend/data/import_historical.py; 38 окон рассчитаны |
 | ~~HT-01b~~ | ~~Вставить 26 окон (Q4 2024 + Q1 2025) в HISTORICAL_WINDOWS~~ | ✅ Готово | 41 окно; E[λ]=1.338 т/ч (было 1.509) |
-| **CHART-01a** | **Backend: signal_history таблица + логирование + GET endpoint** | 🟡 Средний | p_model vs p_market во времени |
-| **CHART-01b** | **Frontend: LineChart p_model vs p_market в AnalysisPanel** | 🟡 Средний | визуализация точности модели |
+| ~~CHART-01a~~ | ~~Backend: signal_history таблица + логирование + GET endpoint~~ | ✅ Готово | p_model vs p_market во времени |
+| ~~CHART-01b~~ | ~~Frontend: LineChart p_model vs p_market в AnalysisPanel~~ | ✅ Готово | визуализация точности модели |
 | DEPLOY-01 | Docker Compose + Cloudflare Tunnel (хост найден) | 🟡 Средний | Продакшн |
 
 ---
@@ -145,7 +147,7 @@
 ```bash
 # Бэкенд
 cd "Prediction system for Polymarket"
-python -m uvicorn backend.main:app --reload --port 8000
+python3 -m uvicorn backend.main:app --reload --port 8000
 
 # Фронтенд
 cd frontend
@@ -166,10 +168,10 @@ LOG_LEVEL=INFO
 
 | Метрика | Цель | Текущее |
 |---------|------|---------|
-| Разрешённых рынков в historical_rates.py | ≥ 20 | 10 |
+| Окон в historical_rates.py | ≥ 20 | 41 ✅ |
 | Разрешённых BUY-решений | ≥ 50 (для Brier α) | 0 (начало) |
-| Brier score (backtest, held-out) | ≤ 0.20 | **0.000–0.075 ✅** (n=14, пересчитан) |
-| Процент побед на BUY | ≥ 58% | **63.8% ✅** |
+| Brier score (backtest, held-out) | ≤ 0.20 | **0.0161–0.0748 ✅** на 25/50/75% |
+| Процент побед на BUY | ≥ 58% | **64.4% ✅** |
 | % active событий с signal NONE | < 40% | TBD (бага в XTracker) |
 | XTracker / Polymarket ratio | 1.0 (точность) | **~1.14x ✅** (113 vs 99, API-ограничение) |
 
