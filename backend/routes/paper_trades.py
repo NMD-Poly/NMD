@@ -1,5 +1,6 @@
 """Paper trading endpoints for simulated position tracking."""
 
+import logging
 import uuid
 from datetime import datetime, timezone
 
@@ -19,6 +20,7 @@ from backend.models.schemas import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 DEFAULT_BANKROLL = 1000.0
 BANKROLL_KEY = "paper_bankroll"
@@ -301,19 +303,31 @@ async def auto_resolve_paper_trades(
         trades_by_market.setdefault(row[1], []).append(row)
 
     results: list[dict] = []
+    skipped_count = 0
     now = datetime.now(timezone.utc)
     bankroll = _get_bankroll(db)
 
     for market_id, trades in trades_by_market.items():
         market = await fetch_market_by_id(market_id)
         if market is None:
+            skipped_count += len(trades)
+            logger.warning("market not found: %s", market_id)
             continue
 
-        close_date = _parse_market_close_date(market.close_date)
-        if close_date is None or close_date > now:
-            continue
+        if market.resolved:
+            resolved_yes = market.winner == "YES"
+        else:
+            close_date = _parse_market_close_date(market.close_date)
+            if close_date is None or close_date > now:
+                continue
+            resolved_yes = market.yes_price >= 0.95
+            logger.info(
+                "fallback paper trade resolution by close date: market_id=%s yes_price=%.4f resolved_yes=%s",
+                market_id,
+                market.yes_price,
+                resolved_yes,
+            )
 
-        resolved_yes = market.yes_price >= 0.99
         for trade_id, _, direction_raw, entry_price_raw, size_raw in trades:
             direction = PaperTradeDirection(direction_raw)
             entry_price = float(entry_price_raw)
@@ -338,7 +352,11 @@ async def auto_resolve_paper_trades(
                 }
             )
 
-    return {"resolved_count": len(results), "results": results}
+    return {
+        "resolved_count": len(results),
+        "skipped_count": skipped_count,
+        "results": results,
+    }
 
 
 @router.get("/paper-trades/summary", response_model=PaperTradeSummary)

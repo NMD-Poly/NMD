@@ -45,6 +45,8 @@ class PolymarketMarket:
     polymarket_url: str | None = None
     last_trade_price: float | None = None
     start_date: str | None = None   # event startTime (e.g. "2026-05-07T16:00:00Z")
+    resolved: bool = False
+    winner: str | None = None
 
 
 def _parse_outcome_prices(raw: object) -> tuple[float, float]:
@@ -98,6 +100,17 @@ def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket 
     except (ValueError, TypeError):
         last_trade_price = None
 
+    resolved_raw = raw.get("resolved", False)
+    if isinstance(resolved_raw, str):
+        resolved = resolved_raw.strip().lower() == "true"
+    else:
+        resolved = bool(resolved_raw)
+
+    winner_raw = raw.get("winner")
+    winner = winner_raw.strip().upper() if isinstance(winner_raw, str) else None
+    if winner == "":
+        winner = None
+
     return PolymarketMarket(
         id=condition_id,
         question=question,
@@ -110,6 +123,8 @@ def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket 
         token_id=token_id,
         polymarket_url=polymarket_url,
         last_trade_price=last_trade_price,
+        resolved=resolved,
+        winner=winner,
     )
 
 
