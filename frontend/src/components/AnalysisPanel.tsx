@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { BarChart, Bar, Cell, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
+import { useQuery } from '@tanstack/react-query';
+import { BarChart, Bar, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CountSignal, Market, api } from '../api/client';
 
 interface BracketRow {
@@ -17,8 +18,36 @@ interface Props {
   periodLabel: string;
 }
 
+interface SignalHistoryPoint {
+  recorded_at: string;
+  p_model: number;
+  p_market: number | null;
+  tweets_so_far: number;
+}
+
 function bracketLabel(s: CountSignal): string {
   return s.bracket_max === null ? `${s.bracket_min}+` : `${s.bracket_min}–${s.bracket_max}`;
+}
+
+function historyBracketParam(s: CountSignal): string {
+  return bracketLabel(s).replace('–', '-');
+}
+
+function formatHistoryTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+async function getSignalHistory(signal: CountSignal): Promise<SignalHistoryPoint[]> {
+  return api.get<SignalHistoryPoint[]>('/signal-history', {
+    market_id: signal.market_id,
+    bracket: historyBracketParam(signal),
+  });
 }
 
 function ProbBar({
@@ -193,6 +222,17 @@ function DecisionButtons({ signal, periodLabel }: { signal: CountSignal; periodL
 }
 
 export function AnalysisPanel({ selectedSignal, allRows, isLoading, periodLabel }: Props) {
+  const historyQuery = useQuery({
+    queryKey: [
+      'signal-history',
+      selectedSignal?.market_id ?? '',
+      selectedSignal ? historyBracketParam(selectedSignal) : '',
+    ],
+    queryFn: () => getSignalHistory(selectedSignal!),
+    enabled: selectedSignal !== null,
+    staleTime: 30_000,
+    retry: false,
+  });
   const chartData = allRows
     .filter((r) => r.signal !== null)
     .map((r) => ({
@@ -244,6 +284,14 @@ export function AnalysisPanel({ selectedSignal, allRows, isLoading, periodLabel 
       : s.direction === 'NO'
         ? 'bg-danger text-white'
         : 'bg-slate-light text-gray-400';
+  const historyData = (historyQuery.data ?? [])
+    .filter((point) => Number.isFinite(point.p_model))
+    .map((point) => ({
+      time: formatHistoryTime(point.recorded_at),
+      p_model: point.p_model,
+      p_market: point.p_market,
+    }));
+  const showHistoryChart = !historyQuery.isError && historyData.length >= 2;
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -278,6 +326,67 @@ export function AnalysisPanel({ selectedSignal, allRows, isLoading, periodLabel 
             </span>
           </div>
         </div>
+
+        {/* Probability history */}
+        {showHistoryChart && (
+          <div>
+            <p className="font-mono text-[10px] text-gray-500 uppercase tracking-widest mb-2">
+              Model vs Market
+            </p>
+            <div className="h-[120px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={historyData} margin={{ top: 6, right: 4, left: -16, bottom: 0 }}>
+                  <XAxis
+                    dataKey="time"
+                    tick={{ fill: '#6b7280', fontSize: 9, fontFamily: 'monospace' }}
+                    axisLine={false}
+                    tickLine={false}
+                    minTickGap={16}
+                  />
+                  <YAxis
+                    domain={[0, 1]}
+                    tick={{ fill: '#6b7280', fontSize: 9, fontFamily: 'monospace' }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={30}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      background: '#2d2d2d',
+                      border: '1px solid #3d3d3d',
+                      borderRadius: 8,
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                      padding: '6px 10px',
+                    }}
+                    labelStyle={{ color: '#fff', marginBottom: 4 }}
+                    formatter={(val: number, name: string) => [
+                      `${((val as number) * 100).toFixed(1)}%`,
+                      name === 'p_model' ? 'Model' : 'Market',
+                    ]}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="p_model"
+                    stroke="#00ff9d"
+                    strokeWidth={2}
+                    dot={false}
+                    isAnimationActive={false}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="p_market"
+                    stroke="#6b7280"
+                    strokeWidth={2}
+                    dot={false}
+                    connectNulls
+                    isAnimationActive={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
 
         {/* Distribution chart across all brackets */}
         {chartData.length > 1 && (
