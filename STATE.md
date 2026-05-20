@@ -1,158 +1,186 @@
-# STATE.md
+# STATE.md — Текущее состояние проекта
 
-## Meta
-- Last updated: 2026-04-30
-- Owner: Maksym
-- Current phase: Phase 2 — Frontend Dashboard
-
----
-
-## 1. Current Objective
-- **Sprint/iteration goal:** Build the React frontend components (MarketList, ProbabilityGauge, EdgeBadge, KellyOutput) wired to the Phase 1 backend. Fix the known signals endpoint mismatch in `client.ts` before building UI against it.
-- **Deadline:** No fixed deadline — personal project
-- **Definition of done:** Dashboard loads a live Polymarket market list, user can click a market to trigger a tweet-contextual estimate, see edge badge and Kelly output.
+## Мета
+- Последнее обновление: 2026-05-20
+- Владелец: Максым
+- Текущая фаза: **Активная торговля / Режим B**
 
 ---
 
-## 2. Status Snapshot
-- **Overall:** on-track
-- **Completion:** 55% (backend core done; frontend todo; tweet feed module todo)
-- **Main blocker:** None — next is Phase 2 (frontend) + tweet feed module
+## 1. Текущая цель
+
+Система работает в Режиме B. Фокус сместился на **повышение точности**:
+- ~~🔴 **ACC-01/02/03**~~: ✅ Activity profile + α₀/β₀ лог + h_eff в live предсказаниях
+- 🟡 **HT-01**: Найти датасет твитов Musk 2025 → расширить HISTORICAL_WINDOWS
+- 🟡 **HAWK-01**: Исследовать Hawkes Process через Gemini (burst-моделирование)
+- 🔜 **DEPLOY-01**: Docker + хост
+- Ветка разработки: `feature/accuracy-improvements`
 
 ---
 
-## 3. Strategic Pivot (decided 2026-04-30)
+## 2. Снапшот статуса
 
-### From → To
-**Before:** General LLM probability estimation. Claude is asked to estimate market probability from the question text alone, with no real-time context. This produces poorly calibrated P_model because Claude's knowledge is frozen (cutoff August 2025) and current events drive Polymarket markets.
-
-**After:** Musk tweet parsing as the primary signal source. Public websites aggregate @elonmusk posts and display them without login. Scrape those with `httpx` + `BeautifulSoup` (no X API cost). Feed the tweet text + market question to Claude Sonnet for structured adversarial analysis. The LLM now has a specific real-time anchor, not a vague prior.
-
-### Why this is better
-- Musk's posts have a documented track record of moving prediction market odds
-- Gives the LLM a concrete real-time fact to reason from, not just training knowledge
-- Eliminates the need for paid X API access ($0 vs $100+/month)
-- Sonnet adversarial step (argue both sides) filters noise and documents reasoning
-
-### Cost reduction applied (2026-04-30)
-- **Model switched:** `claude-opus-4-7` → `claude-sonnet-4-6` in `backend/data/llm.py`
-- **Savings:** 5× cheaper. Opus costs ~$0.04/estimate; Sonnet costs ~$0.008/estimate
-- **Monthly at 20 estimates/day:** Opus = ~$24/mo → Sonnet = ~$5/mo
-- No quality loss for this task — structured JSON generation from a short prompt does not require Opus
+| Слой | Статус | Примечания |
+|------|--------|-----------|
+| Gamma-Poisson модель | ✅ Обновлено | 14 рынков; α₀=5.807 β₀=3.848 E[λ]=1.509 т/ч — параметры логируются при старте (ACC-02 ✅) |
+| XTracker tweet count | ✅ Исправлено | RT включены, 113 vs 99 Polymarket (~14% delta, API не отдаёт reply metadata) |
+| Activity profile | ✅ Обновлено | EMA blend η=0.15 из 781 постов; mean=1.0 min=0.067 max=1.798 |
+| Fees, Kelly, EV, Gamma | ✅ Готово | Все модули реализованы и протестированы |
+| POST /api/count-signals | ✅ Готово | Полный пайплайн: count → p_model → signal |
+| GET /api/markets | ✅ Готово | musk_only=true, limit=200, Vite proxy |
+| POST /api/decisions | ✅ Исправлено | BUY/SKIP → DuckDB; p_market=null блокирует лог; summary возвращает записи |
+| Фронтенд: EventPicker | ✅ Готово | Периоды + фильтр 2d/7d/8d/monthly |
+| Фронтенд: BracketTable | ✅ Готово | p_model, edge, Kelly, direction |
+| Фронтенд: LiveCountBar | ✅ Готово | Прогресс + CI + time bar |
+| Фронтенд: AnalysisPanel | ✅ Готово | Probability bars + Recharts + BUY/SKIP |
+| Paper Trading | ✅ Готово | DuckDB + API + Dashboard + Paper BUY кнопка |
+| Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
+| Brier α-коррекция | ⚠️ Структурно готово | Ждёт ≥ 50 разрешённых BUY |
+| Backtesting | ✅ Верифицировано | Brier 0.0165–0.083 (цель ≤ 0.20 ✅), ROI +404.7% |
+| historical_rates.py helper | ✅ Готово | add_resolved_market() + валидация + 8 unit-тестов |
+| BUG-02: MARKET=0¢ / ложные YES | ✅ Исправлено | p_market=null → "—" в UI; 221 тест ✅; TS чистый |
 
 ---
 
-## 4. Phases
+## 3. Завершённые фазы
 
-### Phase 1 — Backend Core ✅ DONE (2026-04-30)
+### Фаза 1 — Ядро бэкенда ✅
 
-| ID | Task | Status | Notes |
-|---|---|---|---|
-| TASK-001 | FastAPI scaffold (main.py, docker-compose, Dockerfile) | ✅ done | |
-| TASK-002 | Polymarket connector (`backend/data/polymarket.py`) | ✅ done | Gamma API via httpx; no auth needed |
-| TASK-003 | LLM estimation (`backend/data/llm.py`) | ✅ done | Model switched to `claude-sonnet-4-6` |
-| TASK-004 | Edge engine (`backend/engine/edge.py`) | ✅ done | Pure math; unit-tested |
-| TASK-005 | Kelly engine (`backend/engine/kelly.py`) | ✅ done | Pure math; unit-tested |
-| TASK-008 | Pydantic schemas (`backend/models/schemas.py`) | ✅ done | |
-| TASK-009 | FastAPI routes (`backend/routes/`) | ✅ done | /markets, /estimates, /signals |
-| TASK-010 | Unit tests (`backend/tests/unit/`) | ✅ done | test_edge.py + test_kelly.py |
+| Задача | Статус |
+|--------|--------|
+| FastAPI scaffold | ✅ |
+| Polymarket Gamma коннектор | ✅ |
+| Движок Kelly | ✅ |
+| Движок EV / fees / gamma | ✅ |
+| Pydantic схемы | ✅ |
+| DuckDB + схема | ✅ |
+| Unit-тесты | ✅ |
 
-**How to run:**
+### Фаза 2 — Фронтенд ✅
+
+| Задача | Статус |
+|--------|--------|
+| React + Vite scaffold | ✅ |
+| TanStack Query | ✅ |
+| EventPicker + период-группировка | ✅ |
+| BracketTable | ✅ |
+| LiveCountBar + CI визуализация | ✅ |
+| AnalysisPanel + Recharts | ✅ |
+| Vite proxy (нет CORS) | ✅ |
+| Bankroll input | ✅ |
+
+### Фаза 3 — Gamma-Poisson модель ✅ (Пивот от сентимент-Байеса)
+
+**Пивот (2026-05-07):** Вместо сентимент-анализа твитов (BF × sentiment × entity_match × recency) — прямой Gamma-Poisson учёт количества твитов для bracket markets.
+
+| Задача | Статус |
+|--------|--------|
+| GammaPoissonModel (rate_model.py) | ✅ |
+| NegBin CDF без scipy | ✅ |
+| Activity profile (activity_profile.py) | ✅ |
+| compute_bracket_probability() | ✅ |
+| POST /api/count-signals | ✅ |
+| Historical resolved markets (historical_rates.py) | ✅ 10 записей |
+| XTracker tweet count (xtracker_count.py) | ✅ |
+| Market discovery: Gamma tag + XTracker slugs | ✅ |
+| Параллельный fetch (asyncio.gather) | ✅ |
+| token_id parsing fix | ✅ |
+
+---
+
+## 4. Активный бэклог (приоритет ↓)
+
+| ID | Задача | Приоритет | Влияние |
+|----|--------|-----------|---------|
+| ~~BT-01~~ | ~~Запустить backtest_count_signals.py~~ | ✅ Готово | Brier 0.017–0.083, ROI +404.7% |
+| ~~BT-02~~ | ~~Helper add_resolved_market()~~ | ✅ Готово | 8 тестов пройдено |
+| ~~BUG-01~~ | ~~XTracker: исправить _is_countable_post()~~ | ✅ Готово | 46→113 твитов; delta 14% — API не отдаёт reply metadata |
+| ~~BUG-02~~ | ~~MARKET=0¢ / ложные YES сигналы~~ | ✅ Готово | nullable p_market → "—" в UI |
+| ~~BUG-03~~ | ~~Auto-resolve: логировать market_removed, использовать Gamma resolved/winner~~ | ✅ Готово | skipped_count в ответе; 5 тестов ✅ |
+| ~~PT-09~~ | ~~Auto-resolve void: трейды старше 7 дней без рынка → pnl=0, bankroll возврат~~ | ✅ Готово | voided_count в ответе; resolved_yes=NULL; 5 тестов ✅ |
+| LOG-01 | Начать логировать все BUY/SKIP через кнопки в AnalysisPanel | 🔴 Высокий | База для Brier α-коррекции |
+| UX-01 | Error detail in EventPicker — показывать текст ошибки (уже добавлен) | ✅ Готово | |
+| ~~UX-02~~ | ~~Автоматический выбор первого события при загрузке~~ | ✅ Готово | EventPicker.tsx:135 useEffect уже реализован |
+| ~~UX-03~~ | ~~Период "закрыт" — показывать итог, не скрывать~~ | ✅ Готово | EventDetail.tsx:isClosed → PnL + Resolved + Readonly |
+| ~~UX-04~~ | ~~Показывать все brackets, eager загрузка сигналов без cap~~ | ✅ Готово | 9eaff3f |
+| RISK-01 | Подключить Adams Gap к /count-signals (нужен volume feed) | 🟡 Средний | Риск |
+| RISK-02 | Brier α-коррекция Kelly при ≥ 50 BUY | 🟡 Средний | Риск |
+| ~~PERF-01~~ | ~~Кеш count-signals в памяти (60с TTL) — избежать лишних XTracker запросов~~ | ✅ Готово | 595a3aa |
+| AUTO-01 | Режим A: MetaMask подпись EIP-712 | 🟢 Низкий | Удобство |
+| ~~PT-01~~ | ~~DuckDB схема paper_trades + paper_bankroll~~ | ✅ Готово | 329a12e |
+| ~~PT-02~~ | ~~Backend API /api/paper-trades~~ | ✅ Готово | 6b7a5cf |
+| ~~PT-03~~ | ~~Frontend Paper Trading Dashboard~~ | ✅ Готово | b98d75c |
+| ~~PT-04~~ | ~~AnalysisPanel — кнопка Paper BUY~~ | ✅ Готово | 2fafefa |
+| ~~ACC-02~~ | ~~Логировать α₀/β₀/E[λ] при старте модели~~ | ✅ Готово | 601e3b1 |
+| ~~PT-05~~ | ~~Авторезолв paper trades через Polymarket API (backend)~~ | ✅ Готово | 0baf585 |
+| ~~PT-06~~ | ~~Кнопка "Auto-Resolve All" в PaperTradingPanel~~ | ✅ Готово | UI кнопка реализована |
+| ~~PT-10~~ | ~~Удаление paper trade: DELETE /api/paper-trades/{id} + кнопка в UI~~ | ✅ Готово | 8 тестов ✅; bankroll возврат для open; 404 для missing |
+| **ACC-03** | **h_eff (activity-weighted hours) в live предсказаниях** | ✅ Готово | pending commit |
+| ~~SECURITY-01~~ | ~~Bearer token auth для всех API endpoints~~ | ✅ Готово | f19ca26 |
+| ~~HT-01a~~ | ~~Скрипт import_historical.py из Kaggle CSV~~ | ✅ Готово | backend/data/import_historical.py; 38 окон рассчитаны |
+| ~~HT-01b~~ | ~~Вставить 26 окон (Q4 2024 + Q1 2025) в HISTORICAL_WINDOWS~~ | ✅ Готово | 41 окно; E[λ]=1.338 т/ч (было 1.509) |
+| **CHART-01a** | **Backend: signal_history таблица + логирование + GET endpoint** | 🟡 Средний | p_model vs p_market во времени |
+| **CHART-01b** | **Frontend: LineChart p_model vs p_market в AnalysisPanel** | 🟡 Средний | визуализация точности модели |
+| DEPLOY-01 | Docker Compose + Cloudflare Tunnel (хост найден) | 🟡 Средний | Продакшн |
+
+---
+
+## 5. Ключевые технические решения
+
+| Дата | Решение | Причина |
+|------|---------|---------|
+| 2026-04-26 | Стек: React + FastAPI | ML-friendly бэкенд + реактивный фронтенд |
+| 2026-04-30 | Пивот: Sonnet → не в основном пайплайне | Счётная модель не требует LLM |
+| 2026-05-07 | **Пивот: сентимент BF → Gamma-Poisson tweet count** | Сигнал наблюдаем напрямую; модель не требует суждения о намерении |
+| 2026-05-07 | Цель: только tweet-count bracket markets | Наибольшая информационная асимметрия при известном live count |
+| 2026-05-09 | Vite proxy вместо прямых CORS-запросов | Убирает CORS-проблемы; cleanер архитектура |
+| 2026-05-09 | limit=200 для musk_only markets | 164 рынка не влезали в старый лимит 50 |
+| 2026-05-09 | token_id: json.loads(clobTokenIds) | clobTokenIds была JSON-строкой, не списком |
+| 2026-05-09 | asyncio.gather для 35 XTracker slug-запросов | Снизил latency с ~350s до ~3s |
+
+---
+
+## 6. Запуск (dev)
+
 ```bash
-cd backend
-pip install -r requirements.txt
-# Set ANTHROPIC_API_KEY in .env
-uvicorn main:app --reload --port 8000
-# Open http://localhost:8000/docs
+# Бэкенд
+cd "Prediction system for Polymarket"
+python -m uvicorn backend.main:app --reload --port 8000
+
+# Фронтенд
+cd frontend
+npm run dev          # http://localhost:5173
+```
+
+### Переменные окружения (.env в корне проекта)
+```
+ANTHROPIC_API_KEY=sk-ant-...   # нужен только для legacy /estimates
+BACKEND_HOST=127.0.0.1
+BACKEND_PORT=8000
+LOG_LEVEL=INFO
 ```
 
 ---
 
-### Phase 2 — Frontend Dashboard (current)
+## 7. Метрики прогресса
 
-| ID | Task | Status | Notes |
-|---|---|---|---|
-| TASK-005 | React + Vite scaffold | ✅ done | TanStack Query, Tailwind |
-| TASK-FIX-01 | Fix signals endpoint mismatch in `client.ts` | **todo — do first** | `calculateSignal` calls wrong endpoint; backend uses `POST /api/signals` not `GET /signals/:id` |
-| TASK-006 | MarketList component | todo | Calls `GET /api/markets`; show question, yes_price, volume |
-| TASK-007 | ProbabilityGauge component | todo | Visual gauge: P_model vs P_market |
-| TASK-011 | EdgeBadge component | todo | YES / NO / NONE badge with edge magnitude |
-| TASK-012 | KellyOutput component | todo | Shows kelly_fraction + recommended_size |
-| TASK-013 | Market detail page + Estimate button | todo | Triggers `POST /api/estimates` → `POST /api/signals` |
-| TASK-014 | Fix Docker VITE_API_URL | todo | Change to `http://localhost:8000/api` |
-
-**Rule: fix TASK-FIX-01 before building any UI component that calls signals.**
+| Метрика | Цель | Текущее |
+|---------|------|---------|
+| Разрешённых рынков в historical_rates.py | ≥ 20 | 10 |
+| Разрешённых BUY-решений | ≥ 50 (для Brier α) | 0 (начало) |
+| Brier score (backtest, held-out) | ≤ 0.20 | **0.000–0.075 ✅** (n=14, пересчитан) |
+| Процент побед на BUY | ≥ 58% | **63.8% ✅** |
+| % active событий с signal NONE | < 40% | TBD (бага в XTracker) |
+| XTracker / Polymarket ratio | 1.0 (точность) | **~1.14x ✅** (113 vs 99, API-ограничение) |
 
 ---
 
-### Phase 3 — Tweet Feed Module (new, follows Phase 2)
+## 8. Риски
 
-The core pivot: replace blind LLM estimation with Musk-tweet-contextual analysis.
-
-| ID | Task | Status | Notes |
-|---|---|---|---|
-| TASK-T01 | `backend/data/musk_feed.py` — scrape aggregator site | todo | httpx + BeautifulSoup; 15-min cache in DuckDB; return `[{text, timestamp, url}]` |
-| TASK-T02 | `backend/models/thesis.py` — match tweet to market | todo | Keyword/entity matching; build context string for LLM prompt |
-| TASK-T03 | Update `llm.py` prompt — inject tweet context | todo | Prompt: "Musk posted: [tweet]. Does this shift the probability that [market question] resolves YES?" |
-| TASK-T04 | Sonnet adversarial step | todo | Second LLM call: "argue the strongest counterpoint to this thesis" |
-| TASK-T05 | Update `/estimates` endpoint | todo | Accept optional `tweet_id`; attach tweet context when available |
-| TASK-T06 | DuckDB storage for tweets + estimates | todo | Cache tweets 15 min; store estimates indefinitely for calibration |
-| TASK-T07 | "Latest Signal" card in dashboard | todo | Show which tweet triggered the signal |
-
----
-
-### Phase 4 — Post-MVP Backlog
-
-| Priority | Item | Impact | Effort |
-|---|---|---|---|
-| P1 | DuckDB calibration history — track P_model vs actual outcomes | High | Low |
-| P1 | WebSocket live price stream (`/api/markets/live`) | Medium | Medium |
-| P2 | Additional tweet sources (broader political/crypto influencer set) | High | Medium |
-| P2 | ML / Bayesian model layer (scipy, PyMC) — replaces LLM in hot path | High | High |
-| P3 | Team integration — merge with teammates' backend + frontend | High | TBD |
-| P3 | Order book microstructure (OBI, VWAP) for entry timing | Low | High |
-
----
-
-## 5. API Notes (important for teammates)
-- **Signals endpoint is `POST /api/signals`** — body: `{p_model, p_market, bankroll}` — not a GET with estimate ID
-- **Estimates endpoint is `POST /api/estimates`** — body: `{market_id}` — calls LLM, returns inline (no DB yet)
-- **ANTHROPIC_API_KEY** required in `.env` for `/estimates`; `/markets` and `/signals` work without it
-- **No automated order execution** — ever. Read-only Polymarket API in all phases.
-
----
-
-## 6. Risks
-
-| Risk | Probability | Impact | Mitigation |
-|---|---|---|---|
-| Aggregator site changes HTML structure → scraper breaks | High | High | Abstract parser; monitor with a daily smoke test; have 2 fallback sources |
-| LLM misreads tweet intent (sarcasm, context-dependent) | High | Medium | Sonnet adversarial step catches obvious misreadings; log all mismatches |
-| Polymarket market matching is wrong (wrong market for tweet) | Medium | High | Manual review of matched pairs during Phase 3; add confidence score |
-| Poor signal calibration despite tweet context | Medium | High | Track outcomes in DuckDB; measure hit rate; halt if <55% on YES signals |
-| Claude API cost spikes | Low | Low | Estimate caching by market+tweet hash (TTL 1h); current Sonnet cost ~$5/mo |
-| Team integration friction | Medium | Medium | Share and lock API contract (CONTEXT.md §6) with teammates before Phase 4 |
-| Polymarket account restrictions for pattern trading | Low | Medium | Read-only API in MVP; manual order entry only; no bot signature |
-
----
-
-## 7. Key Decisions Log
-
-| Date | Decision | Reason |
-|---|---|---|
-| 2026-04-26 | Stack: React + FastAPI | ML-friendly backend + reactive frontend |
-| 2026-04-26 | Database: DuckDB for MVP | No separate DB server; fast analytical queries |
-| 2026-04-26 | No automated execution | Compliance + safety; EIP-712 signing deferred |
-| 2026-04-26 | LLM-only estimator for MVP | Faster path; ML layer added in Phase 4 |
-| 2026-04-30 | **Pivot: Musk tweet feed as primary signal source** | LLM alone has stale knowledge; tweet gives real-time anchor; no X API cost needed |
-| 2026-04-30 | **Model: Opus → Sonnet** | 5× cost reduction; no quality loss for this task |
-
----
-
-## 8. Next Actions (Phase 2 start)
-1. Fix `client.ts:73` — `calculateSignal` must call `POST /api/signals` with `{p_model, p_market, bankroll}`
-2. Run `pytest backend/tests/unit/ -v` to verify unit tests still pass
-3. Start backend: `uvicorn main:app --reload` → test at `http://localhost:8000/docs`
-4. Build `frontend/src/components/MarketList.tsx` (TASK-006)
-5. Build ProbabilityGauge, EdgeBadge, KellyOutput (TASK-007/011/012)
-6. After Phase 2: begin `backend/data/musk_feed.py` (TASK-T01)
+| Риск | Вероятность | Митигация |
+|------|-------------|-----------|
+| XTracker geo-blocking | Средняя | Gamma tag search — основной путь; XTracker — дополнение |
+| XTracker считает посты иначе чем Polymarket | Средняя | Бэктест на разрешённых рынках выявит систематическую ошибку |
+| Периоды с аномальной активностью Маска | Высокая | ANOMALY-метка в historical_rates.py; prior учитывает дисперсию |
+| Медленный XTracker count (>15s) | Низкая | Кеш с TTL; fallback на prior-прогноз |
+| Polymarket меняет структуру bracket-вопросов | Низкая | Регексы в _parse_bracket() покрывают форматы 2025-2026 |

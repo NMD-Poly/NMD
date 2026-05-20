@@ -1,0 +1,4746 @@
+{
+  "apr4-11-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-04-04T00:00:00Z",
+    "window_end": "2025-04-11T00:00:00Z"
+  },
+  "apr11-18-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-04-11T00:00:00Z",
+    "window_end": "2025-04-18T00:00:00Z"
+  },
+  "apr18-25-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-04-18T00:00:00Z",
+    "window_end": "2025-04-25T00:00:00Z"
+  },
+  "apr25-may2-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-04-25T00:00:00Z",
+    "window_end": "2025-05-02T00:00:00Z"
+  },
+  "may2-9-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-05-02T00:00:00Z",
+    "window_end": "2025-05-09T00:00:00Z"
+  },
+  "may9-16-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-05-09T00:00:00Z",
+    "window_end": "2025-05-16T00:00:00Z"
+  },
+  "may16-23-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-05-16T00:00:00Z",
+    "window_end": "2025-05-23T00:00:00Z"
+  },
+  "may23-30-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-05-23T00:00:00Z",
+    "window_end": "2025-05-30T00:00:00Z"
+  },
+  "may30-jun6-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-05-30T00:00:00Z",
+    "window_end": "2025-06-06T00:00:00Z"
+  },
+  "jun6-13-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-06-06T00:00:00Z",
+    "window_end": "2025-06-13T00:00:00Z"
+  },
+  "jun13-20-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-06-13T00:00:00Z",
+    "window_end": "2025-06-20T00:00:00Z"
+  },
+  "jun20-27-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-06-20T00:00:00Z",
+    "window_end": "2025-06-27T00:00:00Z"
+  },
+  "jun27-jul4-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-06-27T00:00:00Z",
+    "window_end": "2025-07-04T00:00:00Z"
+  },
+  "jul4-11-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-07-04T00:00:00Z",
+    "window_end": "2025-07-11T00:00:00Z"
+  },
+  "jul11-18-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-07-11T00:00:00Z",
+    "window_end": "2025-07-18T00:00:00Z"
+  },
+  "jul18-25-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-07-18T00:00:00Z",
+    "window_end": "2025-07-25T00:00:00Z"
+  },
+  "jul25-aug1-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-07-25T00:00:00Z",
+    "window_end": "2025-08-01T00:00:00Z"
+  },
+  "aug1-8-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-08-01T00:00:00Z",
+    "window_end": "2025-08-08T00:00:00Z"
+  },
+  "aug8-15-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-08-08T00:00:00Z",
+    "window_end": "2025-08-15T00:00:00Z"
+  },
+  "aug15-22-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-08-15T00:00:00Z",
+    "window_end": "2025-08-22T00:00:00Z"
+  },
+  "aug22-29-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-08-22T00:00:00Z",
+    "window_end": "2025-08-29T00:00:00Z"
+  },
+  "aug29-sep5-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-08-29T00:00:00Z",
+    "window_end": "2025-09-05T00:00:00Z"
+  },
+  "sep5-12-2025": {
+    "countable": [],
+    "excluded": 0,
+    "no_timestamp": 0,
+    "total_raw": 0,
+    "window_start": "2025-09-05T00:00:00Z",
+    "window_end": "2025-09-12T00:00:00Z"
+  },
+  "jan19-21-2026": {
+    "countable": [
+      {
+        "id": "cmklhkacd0000l504jywxhcoy",
+        "ts": "2026-01-19T18:10:39+00:00",
+        "utc_hour": 18,
+        "text_prefix": "You are right https://t.co/d3RogaeiyP"
+      },
+      {
+        "id": "cmklhqpwv0001l5049gj06ee6",
+        "ts": "2026-01-19T18:20:21+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Buy Ryan Air and restore Ryan as their rightful ruler"
+      },
+      {
+        "id": "cmkljvvza0000l1047awn4x8j",
+        "ts": "2026-01-19T19:19:18+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Without voter ID, democracy is a lie https://t.co/xUDVwKrIaz"
+      },
+      {
+        "id": "cmklk2b940001l104qv4fobj5",
+        "ts": "2026-01-19T19:22:34+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Two things are necessary to stop fraud in elections:\n\n1. Vis"
+      },
+      {
+        "id": "cmklkf6630003l104azitkuep",
+        "ts": "2026-01-19T19:32:44+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Truth bombs https://t.co/pQe5U1LOkY"
+      },
+      {
+        "id": "cmklkf6630002l104okidsylo",
+        "ts": "2026-01-19T19:33:56+00:00",
+        "utc_hour": 19,
+        "text_prefix": "The left has always been the party of violence https://t.co/"
+      },
+      {
+        "id": "cmklks15q0004l1043dlmhgij",
+        "ts": "2026-01-19T19:42:52+00:00",
+        "utc_hour": 19,
+        "text_prefix": "It is pure evil for people to stop the arrest of child preda"
+      },
+      {
+        "id": "cmkll4vzv0006l10449opur2z",
+        "ts": "2026-01-19T19:52:46+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Yup https://t.co/CAFJrpMBN6"
+      },
+      {
+        "id": "cmkllbbww0007l104u8qhzcyi",
+        "ts": "2026-01-19T19:55:49+00:00",
+        "utc_hour": 19,
+        "text_prefix": "https://t.co/d1TWLLQaG1"
+      },
+      {
+        "id": "cmklo67b20000l804dl0iuunn",
+        "ts": "2026-01-19T21:17:05+00:00",
+        "utc_hour": 21,
+        "text_prefix": "https://t.co/wGoTy8sSpQ"
+      },
+      {
+        "id": "cmklq4xkc0000l704l5059mcn",
+        "ts": "2026-01-19T22:11:30+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Anti-ICE protestors protecting convicted child molesters is "
+      },
+      {
+        "id": "cmklqhsj60001l7045d2n5qkg",
+        "ts": "2026-01-19T22:24:09+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Seems to be everywhere https://t.co/f4j963Zh1u"
+      },
+      {
+        "id": "cmkluf9420000l804pnwalkcd",
+        "ts": "2026-01-20T00:11:02+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Wow https://t.co/Run63OF7qA"
+      },
+      {
+        "id": "cmklus3z40002l804wgdef1hn",
+        "ts": "2026-01-20T00:25:33+00:00",
+        "utc_hour": 0,
+        "text_prefix": "\ud83d\ude02 https://t.co/gxbw6TxSuf"
+      },
+      {
+        "id": "cmklypknb0001ky04loj5579x",
+        "ts": "2026-01-20T02:12:59+00:00",
+        "utc_hour": 2,
+        "text_prefix": "Bingo https://t.co/OLho4r3vtw"
+      },
+      {
+        "id": "cmkm5hx0b0002jv043j4ejarm",
+        "ts": "2026-01-20T05:24:42+00:00",
+        "utc_hour": 5,
+        "text_prefix": "We know the algorithm is dumb and needs massive improvements"
+      },
+      {
+        "id": "cmkm5och20005jv04s00jag5j",
+        "ts": "2026-01-20T05:28:03+00:00",
+        "utc_hour": 5,
+        "text_prefix": "One of the dumbest things ever https://t.co/rJtmbnwHLJ"
+      },
+      {
+        "id": "cmkm617fh0007jv04qvkz0bww",
+        "ts": "2026-01-20T05:40:09+00:00",
+        "utc_hour": 5,
+        "text_prefix": "\ud83d\udcaf https://t.co/r6JvKxd06q"
+      },
+      {
+        "id": "cmkm6qx5f000djv04o3j89k2t",
+        "ts": "2026-01-20T05:56:15+00:00",
+        "utc_hour": 5,
+        "text_prefix": "And the fraudsters always have amazingly good fake sob stori"
+      },
+      {
+        "id": "cmkm6qx5f000cjv04ui5idvic",
+        "ts": "2026-01-20T05:57:16+00:00",
+        "utc_hour": 5,
+        "text_prefix": "They will do this nationally as soon as they gain power and "
+      },
+      {
+        "id": "cmkm7a7p10002l404d487tgas",
+        "ts": "2026-01-20T06:11:16+00:00",
+        "utc_hour": 6,
+        "text_prefix": "In some cases, all your kids are getting propaganda and at v"
+      },
+      {
+        "id": "cmkm7gnbz0004l404m1d1n8rn",
+        "ts": "2026-01-20T06:17:38+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Sometimes, I miss the sheer entertaining idiocy of pronouns "
+      },
+      {
+        "id": "cmkm7n2km0005l404f119sggw",
+        "ts": "2026-01-20T06:24:41+00:00",
+        "utc_hour": 6,
+        "text_prefix": "True https://t.co/caeBj5Pxzw"
+      },
+      {
+        "id": "cmkm7ti4y0007l404n3nl6jy9",
+        "ts": "2026-01-20T06:29:00+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Pretty much (sigh) https://t.co/JDlrYEUuph"
+      },
+      {
+        "id": "cmkm7zxqv0008l404uc9ps2e5",
+        "ts": "2026-01-20T06:34:38+00:00",
+        "utc_hour": 6,
+        "text_prefix": "https://t.co/B6SVhTIbXT"
+      },
+      {
+        "id": "cmkm86d7a000al404xxsj8hzn",
+        "ts": "2026-01-20T06:38:01+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Correct on all points https://t.co/LeEkgqFa5i"
+      },
+      {
+        "id": "cmkm9fdhr000cl40407cilgvu",
+        "ts": "2026-01-20T07:11:09+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Join @xAI and build the best AI-based content recommendation"
+      },
+      {
+        "id": "cmkma53ii0002lc044sxjnj32",
+        "ts": "2026-01-20T07:32:57+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Troubling https://t.co/oLisonCUgj"
+      },
+      {
+        "id": "cmkma53ii0000lc043u6ffgc9",
+        "ts": "2026-01-20T07:33:53+00:00",
+        "utc_hour": 7,
+        "text_prefix": "True https://t.co/wQk4tk0pzT"
+      },
+      {
+        "id": "cmkmabix30003lc04wdm4soeg",
+        "ts": "2026-01-20T07:38:22+00:00",
+        "utc_hour": 7,
+        "text_prefix": "To be clear, I think we should only waive the filibuster to "
+      },
+      {
+        "id": "cmkmahyd70005lc04gzh7bg9y",
+        "ts": "2026-01-20T07:41:35+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Hmm https://t.co/KjGOolO4JC"
+      },
+      {
+        "id": "cmkmahyd70004lc04md90gala",
+        "ts": "2026-01-20T07:42:20+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Yes https://t.co/X3JLNM1B7e"
+      },
+      {
+        "id": "cmkmczz4f0006lc048tfdxw65",
+        "ts": "2026-01-20T08:51:08+00:00",
+        "utc_hour": 8,
+        "text_prefix": "This is the way https://t.co/gNzsgfTFY7"
+      },
+      {
+        "id": "cmkmsptub0000k104lr9kozsp",
+        "ts": "2026-01-20T16:11:28+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Same person https://t.co/q3okgoRfs5"
+      },
+      {
+        "id": "cmkmsw9au0001k104h9bfb76f",
+        "ts": "2026-01-20T16:16:30+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Don\u2019t let your loved ones use ChatGPT https://t.co/730gz9XTJ"
+      },
+      {
+        "id": "cmkmt948x0002k104nnlmbi2l",
+        "ts": "2026-01-20T16:27:03+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Terrible https://t.co/jDvCHwL9uh"
+      },
+      {
+        "id": "cmkn1n9hy0000ky04f4tiavsn",
+        "ts": "2026-01-20T20:25:17+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Reality is hard to accept sometimes https://t.co/67Ll2t28TD"
+      },
+      {
+        "id": "cmkn394mw0001ky04qz61321c",
+        "ts": "2026-01-20T21:06:52+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Anyone who prevents fraud investigations is in on the fraud "
+      },
+      {
+        "id": "cmkn3fk870002ky04nfjzqhkv",
+        "ts": "2026-01-20T21:12:36+00:00",
+        "utc_hour": 21,
+        "text_prefix": "True https://t.co/ap8xBaueA6"
+      },
+      {
+        "id": "cmkn5kpxv0000jl04qf0if3rw",
+        "ts": "2026-01-20T22:11:13+00:00",
+        "utc_hour": 22,
+        "text_prefix": "True https://t.co/roUTyQWi7I"
+      },
+      {
+        "id": "cmkn7d0v70001jl04fs6bfhzx",
+        "ts": "2026-01-20T23:05:02+00:00",
+        "utc_hour": 23,
+        "text_prefix": "1000% https://t.co/4XpX1ey6XX"
+      },
+      {
+        "id": "cmkn7pvqf0002jl04uv69tf83",
+        "ts": "2026-01-20T23:14:19+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Universal high income https://t.co/gsk0GEy4ll"
+      },
+      {
+        "id": "cmknr6r7p0001k004tyi0b6ky",
+        "ts": "2026-01-21T08:18:19+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Yes https://t.co/W5UPKcYF1X"
+      },
+      {
+        "id": "cmknslalz0001l104c569kp6o",
+        "ts": "2026-01-21T08:57:00+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Finding someone \u201cnot guilty by reason of insanity\u201d and then "
+      },
+      {
+        "id": "cmknuk12l0002l104jtgeakmi",
+        "ts": "2026-01-21T09:51:49+00:00",
+        "utc_hour": 9,
+        "text_prefix": "AI is a supersonic tsunami"
+      },
+      {
+        "id": "cmknzdmw40003ju04w77tospj",
+        "ts": "2026-01-21T12:07:42+00:00",
+        "utc_hour": 12,
+        "text_prefix": "https://t.co/FMkxIilaCX"
+      }
+    ],
+    "excluded": 44,
+    "no_timestamp": 0,
+    "total_raw": 90,
+    "window_start": "2026-01-19T16:00:00Z",
+    "window_end": "2026-01-21T16:00:00Z"
+  },
+  "jan31-feb2-2026": {
+    "countable": [
+      {
+        "id": "cml2m3uep000ekw04bavpg0wf",
+        "ts": "2026-01-31T17:54:08+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Yes https://t.co/bpds98MGOg"
+      },
+      {
+        "id": "cml2ma9vx000hkw04shwmv70h",
+        "ts": "2026-01-31T17:56:33+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Still remains true https://t.co/tB95lHKX2E"
+      },
+      {
+        "id": "cml2ma9vx000gkw04yeldmh5j",
+        "ts": "2026-01-31T17:57:47+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Space is huge https://t.co/9eu7eRyNLZ"
+      },
+      {
+        "id": "cml2mgpg4000ikw04s58y7ci7",
+        "ts": "2026-01-31T18:03:42+00:00",
+        "utc_hour": 18,
+        "text_prefix": "China electricity generation is still growing super fast, wi"
+      },
+      {
+        "id": "cml2mn4xt000kkw04iifvgz7h",
+        "ts": "2026-01-31T18:06:10+00:00",
+        "utc_hour": 18,
+        "text_prefix": "\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80 https://t.co/QAZsJmFCJO"
+      },
+      {
+        "id": "cml2mn4xt000jkw04gph4j8du",
+        "ts": "2026-01-31T18:08:33+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Delaware Supreme is saving the state https://t.co/dSvgv7xi3D"
+      },
+      {
+        "id": "cml2mtkf2000lkw04rt852sjg",
+        "ts": "2026-01-31T18:14:45+00:00",
+        "utc_hour": 18,
+        "text_prefix": "It has indeed somehow become even worse https://t.co/oTiJlVo"
+      },
+      {
+        "id": "cml2ncuq90001ld04pvndzapg",
+        "ts": "2026-01-31T18:29:40+00:00",
+        "utc_hour": 18,
+        "text_prefix": "This is why https://t.co/OZ9dkk72uN"
+      },
+      {
+        "id": "cml2s6gwc0000l7042j17f7x4",
+        "ts": "2026-01-31T20:44:04+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Definitely https://t.co/AmL3s2RKsl"
+      },
+      {
+        "id": "cml2t91sj0002l7042of1akz0",
+        "ts": "2026-01-31T21:10:13+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Just the very early stages of the singularity. \n\nWe are curr"
+      },
+      {
+        "id": "cml34uzta0000jr042hft868g",
+        "ts": "2026-02-01T02:36:42+00:00",
+        "utc_hour": 2,
+        "text_prefix": "There need to be prosecutions https://t.co/Gma0gRcN5W"
+      },
+      {
+        "id": "cml35eaew0001jr04p63qn6sw",
+        "ts": "2026-02-01T02:52:04+00:00",
+        "utc_hour": 2,
+        "text_prefix": "https://t.co/hY53Ib5AEB"
+      },
+      {
+        "id": "cml3cwcq60000le04nrcul3ci",
+        "ts": "2026-02-01T06:20:45+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Accurate https://t.co/HaiUNEcX6c"
+      },
+      {
+        "id": "cml3e5d610000i304jryifw2o",
+        "ts": "2026-02-01T06:55:50+00:00",
+        "utc_hour": 6,
+        "text_prefix": "I worked most of the weekend too. Still do. Only left the Te"
+      },
+      {
+        "id": "cml3fxnqw0003i304sst9ztlq",
+        "ts": "2026-02-01T07:46:26+00:00",
+        "utc_hour": 7,
+        "text_prefix": "True https://t.co/exP33HtWiC"
+      },
+      {
+        "id": "cml3gaiya0004i3041luaxp54",
+        "ts": "2026-02-01T07:57:42+00:00",
+        "utc_hour": 7,
+        "text_prefix": "\ud83d\udd25\ud83d\udd25 https://t.co/IGBMYKWYl0"
+      },
+      {
+        "id": "cml3hd5n40007i304utd3nmqf",
+        "ts": "2026-02-01T08:26:14+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Yes https://t.co/DZvKgRaoIB"
+      },
+      {
+        "id": "cml3nz0ou0000ju04p9s9pooz",
+        "ts": "2026-02-01T11:31:32+00:00",
+        "utc_hour": 11,
+        "text_prefix": "True https://t.co/dg8kkUtFwx"
+      },
+      {
+        "id": "cml3obviu0001ju04okpkgrhy",
+        "ts": "2026-02-01T11:44:06+00:00",
+        "utc_hour": 11,
+        "text_prefix": "Yup https://t.co/E1SC0D5olH"
+      },
+      {
+        "id": "cml3oib2l0004ju04oks30c9t",
+        "ts": "2026-02-01T11:46:34+00:00",
+        "utc_hour": 11,
+        "text_prefix": "Well said https://t.co/uBTXYDJgFM"
+      },
+      {
+        "id": "cml3oib2l0003ju04983zs5x2",
+        "ts": "2026-02-01T11:49:23+00:00",
+        "utc_hour": 11,
+        "text_prefix": "Electricity is proxy for industrial might.\n\nIt is the founda"
+      },
+      {
+        "id": "cml3ov5wk0005ju04qb7fn7x2",
+        "ts": "2026-02-01T11:57:55+00:00",
+        "utc_hour": 11,
+        "text_prefix": "Legacy media lies relentlessly https://t.co/jYRVtI3XOp"
+      },
+      {
+        "id": "cml47mbnw000gl2041odiv2jz",
+        "ts": "2026-02-01T20:40:07+00:00",
+        "utc_hour": 20,
+        "text_prefix": "\ud83c\uddfa\ud83c\uddf8 https://t.co/9py6znDtWK"
+      },
+      {
+        "id": "cml47sr9m000il204tu7hhyxq",
+        "ts": "2026-02-01T20:47:03+00:00",
+        "utc_hour": 20,
+        "text_prefix": "This is how I knew so long ago that Reid Hoffman went to Eps"
+      },
+      {
+        "id": "cml48ih5o0000l104um6axdsp",
+        "ts": "2026-02-01T21:08:17+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Nobody has fought harder for full release of the Epstein fil"
+      },
+      {
+        "id": "cml48vbvk0002l104jzvnra5k",
+        "ts": "2026-02-01T21:17:58+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Because they are guilty https://t.co/p1QVuIqUqa"
+      },
+      {
+        "id": "cml4a4d7r000al104n5laqp56",
+        "ts": "2026-02-01T21:50:11+00:00",
+        "utc_hour": 21,
+        "text_prefix": "We are in the beginning of the Singularity https://t.co/Jt4I"
+      },
+      {
+        "id": "cml4n5rr90001jy04e2qdmqgw",
+        "ts": "2026-02-02T03:55:43+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Grok Imagine version 1.0 is now in wide release https://t.co"
+      },
+      {
+        "id": "cml4n5uif0002jy04yzsi3q5g",
+        "ts": "2026-02-02T03:59:53+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Truly insane levels of fraud!\n\n18% of home healthcare billin"
+      },
+      {
+        "id": "cml4ol8jw0000ic04k64g5ul0",
+        "ts": "2026-02-02T04:38:13+00:00",
+        "utc_hour": 4,
+        "text_prefix": "Reid bringing \u201cgifts\u201d to Epstein https://t.co/45IvaUeEgF"
+      },
+      {
+        "id": "cml4r9nd20005ic042430w6eb",
+        "ts": "2026-02-02T05:54:18+00:00",
+        "utc_hour": 5,
+        "text_prefix": "\ud83c\uddfa\ud83c\uddf8\ud83c\uddfa\ud83c\uddf8 https://t.co/Tc2gbFrjuw"
+      },
+      {
+        "id": "cml4sp3tt0001ji04iwq4rwhq",
+        "ts": "2026-02-02T06:31:50+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Wow, it\u2019s so crazy the Epstein \u201ckilled himself\u201d before reali"
+      },
+      {
+        "id": "cml4t8e3a0008ji04z08pddbp",
+        "ts": "2026-02-02T06:48:02+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Starbase has come a long way https://t.co/9mfGdNqQ8E"
+      },
+      {
+        "id": "cml4t8e3a0007ji04ebjmjbwo",
+        "ts": "2026-02-02T06:49:07+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Grok Imagine is generating more videos than all others combi"
+      },
+      {
+        "id": "cml4trod0000cji043c6g04t8",
+        "ts": "2026-02-02T07:01:47+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Try https://t.co/Ui0vr66BL1 https://t.co/RKUxo0MW4t"
+      }
+    ],
+    "excluded": 44,
+    "no_timestamp": 0,
+    "total_raw": 79,
+    "window_start": "2026-01-31T16:00:00Z",
+    "window_end": "2026-02-02T16:00:00Z"
+  },
+  "feb2-4-2026": {
+    "countable": [
+      {
+        "id": "cml5k0w860002la047ikeulka",
+        "ts": "2026-02-02T19:17:02+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Short film made with @Grok Imagine https://t.co/MTXuI32cZ2"
+      },
+      {
+        "id": "cml5k0w860001la04ezflykju",
+        "ts": "2026-02-02T19:18:26+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Starship V3 rocket booster https://t.co/7zHGxAmEWX"
+      },
+      {
+        "id": "cml5k0w860000la04n3kl50ed",
+        "ts": "2026-02-02T19:18:58+00:00",
+        "utc_hour": 19,
+        "text_prefix": "\ud83d\udcaf https://t.co/vC6hDyGZO3"
+      },
+      {
+        "id": "cml5mvt560000l804w6hekb5h",
+        "ts": "2026-02-02T20:38:04+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Great point https://t.co/PwpvohQy4P"
+      },
+      {
+        "id": "cml5nf2fc0001kt04qqdxbn9s",
+        "ts": "2026-02-02T20:53:53+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Traveling to the stars is inspiring https://t.co/6wx6hj4mdi"
+      },
+      {
+        "id": "cml5v9zri0000il04wq29591u",
+        "ts": "2026-02-03T00:34:00+00:00",
+        "utc_hour": 0,
+        "text_prefix": "To the stars!\n\n@SpaceX &amp; @xAI are now one company https:"
+      },
+      {
+        "id": "cml5vgfdw0002il047gh0igfg",
+        "ts": "2026-02-03T00:36:31+00:00",
+        "utc_hour": 0,
+        "text_prefix": "K2 or you\u2019re not even trying! https://t.co/rj3oXp9RdD"
+      },
+      {
+        "id": "cml5vzpla0004il04p0m88s72",
+        "ts": "2026-02-03T00:53:04+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Try https://t.co/op5s4ZikGJ! \n\nWe are striving to make this "
+      },
+      {
+        "id": "cml5x8q4f0000ju04nizhssyi",
+        "ts": "2026-02-03T01:27:10+00:00",
+        "utc_hour": 1,
+        "text_prefix": "And then the galaxy https://t.co/Bwut0K7zh0"
+      },
+      {
+        "id": "cml5z10oi0001ju046v5eur99",
+        "ts": "2026-02-03T02:19:05+00:00",
+        "utc_hour": 2,
+        "text_prefix": "Some days be like https://t.co/jg62poqcWs"
+      },
+      {
+        "id": "cml61cm5u0000l5042exazwbn",
+        "ts": "2026-02-03T03:20:53+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Download the latest @Grok app https://t.co/a7EJS1hxln"
+      },
+      {
+        "id": "cml68uo1d0003kz040xg6y44n",
+        "ts": "2026-02-03T06:52:28+00:00",
+        "utc_hour": 6,
+        "text_prefix": "The older seasons of Star Trek were a positive view of the f"
+      },
+      {
+        "id": "cml6913vz0004kz041pauov6q",
+        "ts": "2026-02-03T06:58:22+00:00",
+        "utc_hour": 6,
+        "text_prefix": "True https://t.co/8PKIPFyiNQ"
+      },
+      {
+        "id": "cml69dymg0005kz049rm6f486",
+        "ts": "2026-02-03T07:06:48+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Anything less than K2 is feeble https://t.co/wZjg0NfzZE"
+      },
+      {
+        "id": "cml6tqzqy0005kz04vgon63z6",
+        "ts": "2026-02-03T16:36:56+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Boring Company to build Dubai Loop! https://t.co/qMSc0Rhqsb"
+      },
+      {
+        "id": "cml6txf5s0008kz0489cm8hay",
+        "ts": "2026-02-03T16:40:01+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Massive scam https://t.co/D2bgxoeTqz"
+      },
+      {
+        "id": "cml6txf5s0007kz040vgluwtj",
+        "ts": "2026-02-03T16:41:22+00:00",
+        "utc_hour": 16,
+        "text_prefix": "This is crucial to save democracy in America https://t.co/KA"
+      },
+      {
+        "id": "cml6utkq50002kw04ts7fk4pq",
+        "ts": "2026-02-03T17:05:06+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Tyrants love censorship https://t.co/BeYMrAeZKt"
+      },
+      {
+        "id": "cml6vcv2y0004kw04hiz2z0vv",
+        "ts": "2026-02-03T17:24:21+00:00",
+        "utc_hour": 17,
+        "text_prefix": "EU Censorship files https://t.co/LX5Psr1RQT"
+      },
+      {
+        "id": "cml6vcv2y0003kw04x8p2qc3m",
+        "ts": "2026-02-03T17:24:39+00:00",
+        "utc_hour": 17,
+        "text_prefix": "https://t.co/XjEZkVSxAq"
+      },
+      {
+        "id": "cml6wsaup0007kw04d3n3p975",
+        "ts": "2026-02-03T18:02:14+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Dirty S\u00e1nchez is a tyrant and traitor to the people of Spain"
+      },
+      {
+        "id": "cml6xblbr0008kw0414ud889q",
+        "ts": "2026-02-03T18:18:36+00:00",
+        "utc_hour": 18,
+        "text_prefix": "\ud83d\udcaf https://t.co/BgPgFlAxUy"
+      },
+      {
+        "id": "cml6y1b46000bkw04r4tg795i",
+        "ts": "2026-02-03T18:37:21+00:00",
+        "utc_hour": 18,
+        "text_prefix": "\u2764\ufe0f https://t.co/1tXzIIr5Di"
+      },
+      {
+        "id": "cml6z3w57000dkw04emlq917i",
+        "ts": "2026-02-03T19:07:48+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Wow https://t.co/GSzfirkhZJ"
+      },
+      {
+        "id": "cml7001t30000l4042sy8wrbc",
+        "ts": "2026-02-03T19:33:56+00:00",
+        "utc_hour": 19,
+        "text_prefix": "This will be super cool! https://t.co/CbmAln38c6"
+      },
+      {
+        "id": "cml70jce00002l404vg4y0k5p",
+        "ts": "2026-02-03T19:49:42+00:00",
+        "utc_hour": 19,
+        "text_prefix": "S\u00e1nchez is the true fascist totalitarian https://t.co/b2U17f"
+      },
+      {
+        "id": "cml71fhcr000al4045zsqlq56",
+        "ts": "2026-02-03T20:10:17+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Wow https://t.co/hnvFRr6y2q"
+      },
+      {
+        "id": "cml71scce000bl404eksej5ac",
+        "ts": "2026-02-03T20:22:04+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Wow https://t.co/LyPozogHLI"
+      },
+      {
+        "id": "cml71yrnw000cl404xne4juy6",
+        "ts": "2026-02-03T20:29:02+00:00",
+        "utc_hour": 20,
+        "text_prefix": "This is what authorities in France should be focused on http"
+      },
+      {
+        "id": "cml72576q000dl404031qqwrv",
+        "ts": "2026-02-03T20:33:04+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Building an interstellar civilization\nhttps://t.co/jccDcLG7e"
+      },
+      {
+        "id": "cml72bmps000el404kqj640ep",
+        "ts": "2026-02-03T20:35:40+00:00",
+        "utc_hour": 20,
+        "text_prefix": "This is a political attack https://t.co/Z204wJuQIr"
+      },
+      {
+        "id": "cml731cp6000hl4047s44nyzh",
+        "ts": "2026-02-03T20:59:40+00:00",
+        "utc_hour": 20,
+        "text_prefix": "https://t.co/Ui0vr66BL1 https://t.co/LWs5iEjpCJ"
+      },
+      {
+        "id": "cml7egvdo0002ie04jvl49gvn",
+        "ts": "2026-02-04T02:15:51+00:00",
+        "utc_hour": 2,
+        "text_prefix": "Starlink now available in Senegal https://t.co/rZXdx2nwry"
+      },
+      {
+        "id": "cml7mi8w30001l804yol2xljh",
+        "ts": "2026-02-04T06:02:48+00:00",
+        "utc_hour": 6,
+        "text_prefix": "\ud83d\ude02 https://t.co/j8ZNh7tg8k"
+      },
+      {
+        "id": "cml7otu920000jr04gvmyjxq1",
+        "ts": "2026-02-04T07:09:47+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Grok Imagine https://t.co/LHjA3dRZCn"
+      },
+      {
+        "id": "cml7p09sd0001jr04m5iy3w10",
+        "ts": "2026-02-04T07:12:58+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Because it guarantees a failed state https://t.co/2YyqL0sQso"
+      },
+      {
+        "id": "cml7pd4nj0003jr040a6z5sgk",
+        "ts": "2026-02-04T07:21:43+00:00",
+        "utc_hour": 7,
+        "text_prefix": "\ud83d\udcaf https://t.co/GJqNBZ16d2"
+      },
+      {
+        "id": "cml7qm56h0006jr04gvtj58t7",
+        "ts": "2026-02-04T07:59:23+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Needs to be above zero https://t.co/NzF2OKNwPn"
+      },
+      {
+        "id": "cml85fueo0001l2047irn5chm",
+        "ts": "2026-02-04T14:50:26+00:00",
+        "utc_hour": 14,
+        "text_prefix": "The bureaucracy corrupted democracy https://t.co/iYvTb8xzvF"
+      },
+      {
+        "id": "cml85z54n0003l204lphx2m44",
+        "ts": "2026-02-04T15:07:43+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Standard Tesla policy is to make Supercharging free during t"
+      },
+      {
+        "id": "cml85z54n0002l204qirm80ky",
+        "ts": "2026-02-04T15:09:31+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Sounds very bad https://t.co/VUoD2QP5fe"
+      },
+      {
+        "id": "cml865k420007l2040wrccknl",
+        "ts": "2026-02-04T15:10:06+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Grok is growing https://t.co/waHqs7UNh8"
+      },
+      {
+        "id": "cml865k420006l204rl8ti42q",
+        "ts": "2026-02-04T15:11:12+00:00",
+        "utc_hour": 15,
+        "text_prefix": "The tide has finally turned https://t.co/eReMf9Sbsg"
+      },
+      {
+        "id": "cml865k410004l204gp25l2w6",
+        "ts": "2026-02-04T15:12:50+00:00",
+        "utc_hour": 15,
+        "text_prefix": "It must be done or democracy is dead https://t.co/KdUALd9ykQ"
+      },
+      {
+        "id": "cml871pu2000el204shh4yjx9",
+        "ts": "2026-02-04T15:34:58+00:00",
+        "utc_hour": 15,
+        "text_prefix": "He makes a good point. Saying this about any other race woul"
+      },
+      {
+        "id": "cml871pu2000dl204e3ghunln",
+        "ts": "2026-02-04T15:38:52+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Major crime scene https://t.co/qVIEXxwLDv"
+      }
+    ],
+    "excluded": 55,
+    "no_timestamp": 0,
+    "total_raw": 101,
+    "window_start": "2026-02-02T16:00:00Z",
+    "window_end": "2026-02-04T16:00:00Z"
+  },
+  "jan30-feb6-2026": {
+    "countable": [
+      {
+        "id": "cml1bo1910003ju04hdmufju7",
+        "ts": "2026-01-30T20:11:29+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Yes https://t.co/3LbczntXj8"
+      },
+      {
+        "id": "cml1bo1910002ju04xh583ikp",
+        "ts": "2026-01-30T20:12:10+00:00",
+        "utc_hour": 20,
+        "text_prefix": "They tried to hide their crimes https://t.co/blZ3POYrqH"
+      },
+      {
+        "id": "cml1bo1910000ju04ta4xcs1a",
+        "ts": "2026-01-30T20:13:54+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Suuure \ud83d\ude11 https://t.co/glJoELIGpS"
+      },
+      {
+        "id": "cml1e61tj0009ju040y5e9fu0",
+        "ts": "2026-01-30T21:21:51+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Try the new @Grok Imagine image &amp; video generation. Supe"
+      },
+      {
+        "id": "cml1echao000aju04lb41kdfu",
+        "ts": "2026-01-30T21:26:48+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Not AI\n https://t.co/sA5WmXrW2p"
+      },
+      {
+        "id": "cml1epcev000bju04cucz9dq8",
+        "ts": "2026-01-30T21:37:29+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Only with extreme adherence to truth is it possible to Grok "
+      },
+      {
+        "id": "cml1evt5z000cju04wr151neq",
+        "ts": "2026-01-30T21:44:40+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Once of the best memes ever https://t.co/OxkaUdcOvy"
+      },
+      {
+        "id": "cml1f8mnd000dju042e3dpjg7",
+        "ts": "2026-01-30T21:50:53+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Always worth remembering that fate loves irony. \n\nThe most i"
+      },
+      {
+        "id": "cml1gui2v0000jv04cb2h19h0",
+        "ts": "2026-01-30T22:39:21+00:00",
+        "utc_hour": 22,
+        "text_prefix": "US taxpayers should not be forced to fund corrupt organizati"
+      },
+      {
+        "id": "cml1h7cx00001jv04w9rd63rs",
+        "ts": "2026-01-30T22:45:28+00:00",
+        "utc_hour": 22,
+        "text_prefix": "These are actually my goals! https://t.co/ctOHia5u7t"
+      },
+      {
+        "id": "cml1hqnde0003jv04n47q0ton",
+        "ts": "2026-01-30T23:03:36+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Grok Imagine is improving super fast!\n\nWhat are the highest "
+      },
+      {
+        "id": "cml1oizy80000la04etj24hqu",
+        "ts": "2026-01-31T02:10:34+00:00",
+        "utc_hour": 2,
+        "text_prefix": "Exactly https://t.co/HMkTIcG42c"
+      },
+      {
+        "id": "cml1v4wme0002kz04llsjp0l7",
+        "ts": "2026-01-31T05:16:35+00:00",
+        "utc_hour": 5,
+        "text_prefix": "It really is that good https://t.co/c9zHKSSbe3"
+      },
+      {
+        "id": "cml1vhrof0005kz0458w60k2r",
+        "ts": "2026-01-31T05:29:05+00:00",
+        "utc_hour": 5,
+        "text_prefix": "That\u2019s my favorite part https://t.co/hjXHjAiqVt"
+      },
+      {
+        "id": "cml1w7hdq0006kz04c8n0nj3x",
+        "ts": "2026-01-31T05:49:13+00:00",
+        "utc_hour": 5,
+        "text_prefix": "The satellites will actually be so far apart that it will be"
+      },
+      {
+        "id": "cml1xmxlv0000ld04v6hbx575",
+        "ts": "2026-01-31T06:29:32+00:00",
+        "utc_hour": 6,
+        "text_prefix": "The balance of power is changing https://t.co/mzk1KRHkcg"
+      },
+      {
+        "id": "cml1xzs9a0001ld04qf56sdnv",
+        "ts": "2026-01-31T06:36:01+00:00",
+        "utc_hour": 6,
+        "text_prefix": "100GW/year of solar-powered AI satellites requires 100GW/yea"
+      },
+      {
+        "id": "cml2f52ib0002jv04un4g7z51",
+        "ts": "2026-01-31T14:38:37+00:00",
+        "utc_hour": 14,
+        "text_prefix": "What matters is not release of some subset of the Epstein fi"
+      },
+      {
+        "id": "cml2fhxk70004jv04xi8u7r21",
+        "ts": "2026-01-31T14:47:51+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Grokipedia is the future https://t.co/DsNCf3Qngk"
+      },
+      {
+        "id": "cml2fhxk70003jv047enm6dz2",
+        "ts": "2026-01-31T14:48:38+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Solar is not A source of energy, it is THE source of energy "
+      },
+      {
+        "id": "cml2focyz0007jv04hi06xrpu",
+        "ts": "2026-01-31T14:50:47+00:00",
+        "utc_hour": 14,
+        "text_prefix": "That is the key question. Epstein and Maxwell were sent to p"
+      },
+      {
+        "id": "cml2focyz0006jv043ck1x9vd",
+        "ts": "2026-01-31T14:51:02+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Absolutely https://t.co/XsLXntXwDN"
+      },
+      {
+        "id": "cml2focyz0005jv0472u2s25f",
+        "ts": "2026-01-31T14:54:19+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Oops, did I say 1 million? \n\nI meant to say 1 billion. https"
+      },
+      {
+        "id": "cml2g1824000ajv04fmeub484",
+        "ts": "2026-01-31T15:04:12+00:00",
+        "utc_hour": 15,
+        "text_prefix": "There will be thousands of court cases of children who were "
+      },
+      {
+        "id": "cml2g7nng000cjv04b04wzkjf",
+        "ts": "2026-01-31T15:07:29+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Congratulations to the @FLOTUS! https://t.co/LVy47Lpwow"
+      },
+      {
+        "id": "cml2g7nng000bjv04e7s75j6w",
+        "ts": "2026-01-31T15:07:45+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Yes https://t.co/yMfWgLjVSM"
+      },
+      {
+        "id": "cml2m3uep000ekw04bavpg0wf",
+        "ts": "2026-01-31T17:54:08+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Yes https://t.co/bpds98MGOg"
+      },
+      {
+        "id": "cml2ma9vx000hkw04shwmv70h",
+        "ts": "2026-01-31T17:56:33+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Still remains true https://t.co/tB95lHKX2E"
+      },
+      {
+        "id": "cml2ma9vx000gkw04yeldmh5j",
+        "ts": "2026-01-31T17:57:47+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Space is huge https://t.co/9eu7eRyNLZ"
+      },
+      {
+        "id": "cml2mgpg4000ikw04s58y7ci7",
+        "ts": "2026-01-31T18:03:42+00:00",
+        "utc_hour": 18,
+        "text_prefix": "China electricity generation is still growing super fast, wi"
+      },
+      {
+        "id": "cml2mn4xt000kkw04iifvgz7h",
+        "ts": "2026-01-31T18:06:10+00:00",
+        "utc_hour": 18,
+        "text_prefix": "\ud83d\ude80\ud83d\ude80\ud83d\ude80\ud83d\ude80 https://t.co/QAZsJmFCJO"
+      },
+      {
+        "id": "cml2mn4xt000jkw04gph4j8du",
+        "ts": "2026-01-31T18:08:33+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Delaware Supreme is saving the state https://t.co/dSvgv7xi3D"
+      },
+      {
+        "id": "cml2mtkf2000lkw04rt852sjg",
+        "ts": "2026-01-31T18:14:45+00:00",
+        "utc_hour": 18,
+        "text_prefix": "It has indeed somehow become even worse https://t.co/oTiJlVo"
+      },
+      {
+        "id": "cml2ncuq90001ld04pvndzapg",
+        "ts": "2026-01-31T18:29:40+00:00",
+        "utc_hour": 18,
+        "text_prefix": "This is why https://t.co/OZ9dkk72uN"
+      },
+      {
+        "id": "cml2s6gwc0000l7042j17f7x4",
+        "ts": "2026-01-31T20:44:04+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Definitely https://t.co/AmL3s2RKsl"
+      },
+      {
+        "id": "cml2t91sj0002l7042of1akz0",
+        "ts": "2026-01-31T21:10:13+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Just the very early stages of the singularity. \n\nWe are curr"
+      },
+      {
+        "id": "cml34uzta0000jr042hft868g",
+        "ts": "2026-02-01T02:36:42+00:00",
+        "utc_hour": 2,
+        "text_prefix": "There need to be prosecutions https://t.co/Gma0gRcN5W"
+      },
+      {
+        "id": "cml35eaew0001jr04p63qn6sw",
+        "ts": "2026-02-01T02:52:04+00:00",
+        "utc_hour": 2,
+        "text_prefix": "https://t.co/hY53Ib5AEB"
+      },
+      {
+        "id": "cml3cwcq60000le04nrcul3ci",
+        "ts": "2026-02-01T06:20:45+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Accurate https://t.co/HaiUNEcX6c"
+      },
+      {
+        "id": "cml3e5d610000i304jryifw2o",
+        "ts": "2026-02-01T06:55:50+00:00",
+        "utc_hour": 6,
+        "text_prefix": "I worked most of the weekend too. Still do. Only left the Te"
+      },
+      {
+        "id": "cml3fxnqw0003i304sst9ztlq",
+        "ts": "2026-02-01T07:46:26+00:00",
+        "utc_hour": 7,
+        "text_prefix": "True https://t.co/exP33HtWiC"
+      },
+      {
+        "id": "cml3gaiya0004i3041luaxp54",
+        "ts": "2026-02-01T07:57:42+00:00",
+        "utc_hour": 7,
+        "text_prefix": "\ud83d\udd25\ud83d\udd25 https://t.co/IGBMYKWYl0"
+      },
+      {
+        "id": "cml3hd5n40007i304utd3nmqf",
+        "ts": "2026-02-01T08:26:14+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Yes https://t.co/DZvKgRaoIB"
+      },
+      {
+        "id": "cml3nz0ou0000ju04p9s9pooz",
+        "ts": "2026-02-01T11:31:32+00:00",
+        "utc_hour": 11,
+        "text_prefix": "True https://t.co/dg8kkUtFwx"
+      },
+      {
+        "id": "cml3obviu0001ju04okpkgrhy",
+        "ts": "2026-02-01T11:44:06+00:00",
+        "utc_hour": 11,
+        "text_prefix": "Yup https://t.co/E1SC0D5olH"
+      },
+      {
+        "id": "cml3oib2l0004ju04oks30c9t",
+        "ts": "2026-02-01T11:46:34+00:00",
+        "utc_hour": 11,
+        "text_prefix": "Well said https://t.co/uBTXYDJgFM"
+      },
+      {
+        "id": "cml3oib2l0003ju04983zs5x2",
+        "ts": "2026-02-01T11:49:23+00:00",
+        "utc_hour": 11,
+        "text_prefix": "Electricity is proxy for industrial might.\n\nIt is the founda"
+      },
+      {
+        "id": "cml3ov5wk0005ju04qb7fn7x2",
+        "ts": "2026-02-01T11:57:55+00:00",
+        "utc_hour": 11,
+        "text_prefix": "Legacy media lies relentlessly https://t.co/jYRVtI3XOp"
+      },
+      {
+        "id": "cml47mbnw000gl2041odiv2jz",
+        "ts": "2026-02-01T20:40:07+00:00",
+        "utc_hour": 20,
+        "text_prefix": "\ud83c\uddfa\ud83c\uddf8 https://t.co/9py6znDtWK"
+      },
+      {
+        "id": "cml47sr9m000il204tu7hhyxq",
+        "ts": "2026-02-01T20:47:03+00:00",
+        "utc_hour": 20,
+        "text_prefix": "This is how I knew so long ago that Reid Hoffman went to Eps"
+      },
+      {
+        "id": "cml48ih5o0000l104um6axdsp",
+        "ts": "2026-02-01T21:08:17+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Nobody has fought harder for full release of the Epstein fil"
+      },
+      {
+        "id": "cml48vbvk0002l104jzvnra5k",
+        "ts": "2026-02-01T21:17:58+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Because they are guilty https://t.co/p1QVuIqUqa"
+      },
+      {
+        "id": "cml4a4d7r000al104n5laqp56",
+        "ts": "2026-02-01T21:50:11+00:00",
+        "utc_hour": 21,
+        "text_prefix": "We are in the beginning of the Singularity https://t.co/Jt4I"
+      },
+      {
+        "id": "cml4n5rr90001jy04e2qdmqgw",
+        "ts": "2026-02-02T03:55:43+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Grok Imagine version 1.0 is now in wide release https://t.co"
+      },
+      {
+        "id": "cml4n5uif0002jy04yzsi3q5g",
+        "ts": "2026-02-02T03:59:53+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Truly insane levels of fraud!\n\n18% of home healthcare billin"
+      },
+      {
+        "id": "cml4ol8jw0000ic04k64g5ul0",
+        "ts": "2026-02-02T04:38:13+00:00",
+        "utc_hour": 4,
+        "text_prefix": "Reid bringing \u201cgifts\u201d to Epstein https://t.co/45IvaUeEgF"
+      },
+      {
+        "id": "cml4r9nd20005ic042430w6eb",
+        "ts": "2026-02-02T05:54:18+00:00",
+        "utc_hour": 5,
+        "text_prefix": "\ud83c\uddfa\ud83c\uddf8\ud83c\uddfa\ud83c\uddf8 https://t.co/Tc2gbFrjuw"
+      },
+      {
+        "id": "cml4sp3tt0001ji04iwq4rwhq",
+        "ts": "2026-02-02T06:31:50+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Wow, it\u2019s so crazy the Epstein \u201ckilled himself\u201d before reali"
+      },
+      {
+        "id": "cml4t8e3a0008ji04z08pddbp",
+        "ts": "2026-02-02T06:48:02+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Starbase has come a long way https://t.co/9mfGdNqQ8E"
+      },
+      {
+        "id": "cml4t8e3a0007ji04ebjmjbwo",
+        "ts": "2026-02-02T06:49:07+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Grok Imagine is generating more videos than all others combi"
+      },
+      {
+        "id": "cml4trod0000cji043c6g04t8",
+        "ts": "2026-02-02T07:01:47+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Try https://t.co/Ui0vr66BL1 https://t.co/RKUxo0MW4t"
+      },
+      {
+        "id": "cml5k0w860002la047ikeulka",
+        "ts": "2026-02-02T19:17:02+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Short film made with @Grok Imagine https://t.co/MTXuI32cZ2"
+      },
+      {
+        "id": "cml5k0w860001la04ezflykju",
+        "ts": "2026-02-02T19:18:26+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Starship V3 rocket booster https://t.co/7zHGxAmEWX"
+      },
+      {
+        "id": "cml5k0w860000la04n3kl50ed",
+        "ts": "2026-02-02T19:18:58+00:00",
+        "utc_hour": 19,
+        "text_prefix": "\ud83d\udcaf https://t.co/vC6hDyGZO3"
+      },
+      {
+        "id": "cml5mvt560000l804w6hekb5h",
+        "ts": "2026-02-02T20:38:04+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Great point https://t.co/PwpvohQy4P"
+      },
+      {
+        "id": "cml5nf2fc0001kt04qqdxbn9s",
+        "ts": "2026-02-02T20:53:53+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Traveling to the stars is inspiring https://t.co/6wx6hj4mdi"
+      },
+      {
+        "id": "cml5v9zri0000il04wq29591u",
+        "ts": "2026-02-03T00:34:00+00:00",
+        "utc_hour": 0,
+        "text_prefix": "To the stars!\n\n@SpaceX &amp; @xAI are now one company https:"
+      },
+      {
+        "id": "cml5vgfdw0002il047gh0igfg",
+        "ts": "2026-02-03T00:36:31+00:00",
+        "utc_hour": 0,
+        "text_prefix": "K2 or you\u2019re not even trying! https://t.co/rj3oXp9RdD"
+      },
+      {
+        "id": "cml5vzpla0004il04p0m88s72",
+        "ts": "2026-02-03T00:53:04+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Try https://t.co/op5s4ZikGJ! \n\nWe are striving to make this "
+      },
+      {
+        "id": "cml5x8q4f0000ju04nizhssyi",
+        "ts": "2026-02-03T01:27:10+00:00",
+        "utc_hour": 1,
+        "text_prefix": "And then the galaxy https://t.co/Bwut0K7zh0"
+      },
+      {
+        "id": "cml5z10oi0001ju046v5eur99",
+        "ts": "2026-02-03T02:19:05+00:00",
+        "utc_hour": 2,
+        "text_prefix": "Some days be like https://t.co/jg62poqcWs"
+      },
+      {
+        "id": "cml61cm5u0000l5042exazwbn",
+        "ts": "2026-02-03T03:20:53+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Download the latest @Grok app https://t.co/a7EJS1hxln"
+      },
+      {
+        "id": "cml68uo1d0003kz040xg6y44n",
+        "ts": "2026-02-03T06:52:28+00:00",
+        "utc_hour": 6,
+        "text_prefix": "The older seasons of Star Trek were a positive view of the f"
+      },
+      {
+        "id": "cml6913vz0004kz041pauov6q",
+        "ts": "2026-02-03T06:58:22+00:00",
+        "utc_hour": 6,
+        "text_prefix": "True https://t.co/8PKIPFyiNQ"
+      },
+      {
+        "id": "cml69dymg0005kz049rm6f486",
+        "ts": "2026-02-03T07:06:48+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Anything less than K2 is feeble https://t.co/wZjg0NfzZE"
+      },
+      {
+        "id": "cml6tqzqy0005kz04vgon63z6",
+        "ts": "2026-02-03T16:36:56+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Boring Company to build Dubai Loop! https://t.co/qMSc0Rhqsb"
+      },
+      {
+        "id": "cml6txf5s0008kz0489cm8hay",
+        "ts": "2026-02-03T16:40:01+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Massive scam https://t.co/D2bgxoeTqz"
+      },
+      {
+        "id": "cml6txf5s0007kz040vgluwtj",
+        "ts": "2026-02-03T16:41:22+00:00",
+        "utc_hour": 16,
+        "text_prefix": "This is crucial to save democracy in America https://t.co/KA"
+      },
+      {
+        "id": "cml6utkq50002kw04ts7fk4pq",
+        "ts": "2026-02-03T17:05:06+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Tyrants love censorship https://t.co/BeYMrAeZKt"
+      },
+      {
+        "id": "cml6vcv2y0004kw04hiz2z0vv",
+        "ts": "2026-02-03T17:24:21+00:00",
+        "utc_hour": 17,
+        "text_prefix": "EU Censorship files https://t.co/LX5Psr1RQT"
+      },
+      {
+        "id": "cml6vcv2y0003kw04x8p2qc3m",
+        "ts": "2026-02-03T17:24:39+00:00",
+        "utc_hour": 17,
+        "text_prefix": "https://t.co/XjEZkVSxAq"
+      },
+      {
+        "id": "cml6wsaup0007kw04d3n3p975",
+        "ts": "2026-02-03T18:02:14+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Dirty S\u00e1nchez is a tyrant and traitor to the people of Spain"
+      },
+      {
+        "id": "cml6xblbr0008kw0414ud889q",
+        "ts": "2026-02-03T18:18:36+00:00",
+        "utc_hour": 18,
+        "text_prefix": "\ud83d\udcaf https://t.co/BgPgFlAxUy"
+      },
+      {
+        "id": "cml6y1b46000bkw04r4tg795i",
+        "ts": "2026-02-03T18:37:21+00:00",
+        "utc_hour": 18,
+        "text_prefix": "\u2764\ufe0f https://t.co/1tXzIIr5Di"
+      },
+      {
+        "id": "cml6z3w57000dkw04emlq917i",
+        "ts": "2026-02-03T19:07:48+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Wow https://t.co/GSzfirkhZJ"
+      },
+      {
+        "id": "cml7001t30000l4042sy8wrbc",
+        "ts": "2026-02-03T19:33:56+00:00",
+        "utc_hour": 19,
+        "text_prefix": "This will be super cool! https://t.co/CbmAln38c6"
+      },
+      {
+        "id": "cml70jce00002l404vg4y0k5p",
+        "ts": "2026-02-03T19:49:42+00:00",
+        "utc_hour": 19,
+        "text_prefix": "S\u00e1nchez is the true fascist totalitarian https://t.co/b2U17f"
+      },
+      {
+        "id": "cml71fhcr000al4045zsqlq56",
+        "ts": "2026-02-03T20:10:17+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Wow https://t.co/hnvFRr6y2q"
+      },
+      {
+        "id": "cml71scce000bl404eksej5ac",
+        "ts": "2026-02-03T20:22:04+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Wow https://t.co/LyPozogHLI"
+      },
+      {
+        "id": "cml71yrnw000cl404xne4juy6",
+        "ts": "2026-02-03T20:29:02+00:00",
+        "utc_hour": 20,
+        "text_prefix": "This is what authorities in France should be focused on http"
+      },
+      {
+        "id": "cml72576q000dl404031qqwrv",
+        "ts": "2026-02-03T20:33:04+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Building an interstellar civilization\nhttps://t.co/jccDcLG7e"
+      },
+      {
+        "id": "cml72bmps000el404kqj640ep",
+        "ts": "2026-02-03T20:35:40+00:00",
+        "utc_hour": 20,
+        "text_prefix": "This is a political attack https://t.co/Z204wJuQIr"
+      },
+      {
+        "id": "cml731cp6000hl4047s44nyzh",
+        "ts": "2026-02-03T20:59:40+00:00",
+        "utc_hour": 20,
+        "text_prefix": "https://t.co/Ui0vr66BL1 https://t.co/LWs5iEjpCJ"
+      },
+      {
+        "id": "cml7egvdo0002ie04jvl49gvn",
+        "ts": "2026-02-04T02:15:51+00:00",
+        "utc_hour": 2,
+        "text_prefix": "Starlink now available in Senegal https://t.co/rZXdx2nwry"
+      },
+      {
+        "id": "cml7mi8w30001l804yol2xljh",
+        "ts": "2026-02-04T06:02:48+00:00",
+        "utc_hour": 6,
+        "text_prefix": "\ud83d\ude02 https://t.co/j8ZNh7tg8k"
+      },
+      {
+        "id": "cml7otu920000jr04gvmyjxq1",
+        "ts": "2026-02-04T07:09:47+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Grok Imagine https://t.co/LHjA3dRZCn"
+      },
+      {
+        "id": "cml7p09sd0001jr04m5iy3w10",
+        "ts": "2026-02-04T07:12:58+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Because it guarantees a failed state https://t.co/2YyqL0sQso"
+      },
+      {
+        "id": "cml7pd4nj0003jr040a6z5sgk",
+        "ts": "2026-02-04T07:21:43+00:00",
+        "utc_hour": 7,
+        "text_prefix": "\ud83d\udcaf https://t.co/GJqNBZ16d2"
+      },
+      {
+        "id": "cml7qm56h0006jr04gvtj58t7",
+        "ts": "2026-02-04T07:59:23+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Needs to be above zero https://t.co/NzF2OKNwPn"
+      },
+      {
+        "id": "cml85fueo0001l2047irn5chm",
+        "ts": "2026-02-04T14:50:26+00:00",
+        "utc_hour": 14,
+        "text_prefix": "The bureaucracy corrupted democracy https://t.co/iYvTb8xzvF"
+      },
+      {
+        "id": "cml85z54n0003l204lphx2m44",
+        "ts": "2026-02-04T15:07:43+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Standard Tesla policy is to make Supercharging free during t"
+      },
+      {
+        "id": "cml85z54n0002l204qirm80ky",
+        "ts": "2026-02-04T15:09:31+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Sounds very bad https://t.co/VUoD2QP5fe"
+      },
+      {
+        "id": "cml865k420007l2040wrccknl",
+        "ts": "2026-02-04T15:10:06+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Grok is growing https://t.co/waHqs7UNh8"
+      },
+      {
+        "id": "cml865k420006l204rl8ti42q",
+        "ts": "2026-02-04T15:11:12+00:00",
+        "utc_hour": 15,
+        "text_prefix": "The tide has finally turned https://t.co/eReMf9Sbsg"
+      },
+      {
+        "id": "cml865k410004l204gp25l2w6",
+        "ts": "2026-02-04T15:12:50+00:00",
+        "utc_hour": 15,
+        "text_prefix": "It must be done or democracy is dead https://t.co/KdUALd9ykQ"
+      },
+      {
+        "id": "cml871pu2000el204shh4yjx9",
+        "ts": "2026-02-04T15:34:58+00:00",
+        "utc_hour": 15,
+        "text_prefix": "He makes a good point. Saying this about any other race woul"
+      },
+      {
+        "id": "cml871pu2000dl204e3ghunln",
+        "ts": "2026-02-04T15:38:52+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Major crime scene https://t.co/qVIEXxwLDv"
+      },
+      {
+        "id": "cml8c1rev0001k104fa4h1yvl",
+        "ts": "2026-02-04T17:56:55+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Senator Lee is correct https://t.co/o5dPj1aGup"
+      },
+      {
+        "id": "cml8c86q30002k104omvs1jl3",
+        "ts": "2026-02-04T18:03:58+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Get awesome Internet anywhere!\n\nFrom remote mountain tops to"
+      },
+      {
+        "id": "cml8cem7f0004k104ugn0v5dz",
+        "ts": "2026-02-04T18:06:05+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Accurate https://t.co/ODdk6Crcbo"
+      },
+      {
+        "id": "cml8cem7f0003k104yor2f3js",
+        "ts": "2026-02-04T18:06:43+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Yeah https://t.co/mbja6hvqyc"
+      },
+      {
+        "id": "cml8k319w0000ky04nul77ehm",
+        "ts": "2026-02-04T21:40:25+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Grok Imagine rank 1 https://t.co/0knZYgUMKH"
+      },
+      {
+        "id": "cml8qiiod0004l704mbwa4ulg",
+        "ts": "2026-02-05T00:41:46+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Important to register your Starlink terminal if in Ukraine h"
+      },
+      {
+        "id": "cml8qvdpo0008l704cry445v0",
+        "ts": "2026-02-05T00:50:56+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Whoever said \u201cmoney can\u2019t buy happiness\u201d really knew what th"
+      },
+      {
+        "id": "cml8xav4e0001ih04dfritw9y",
+        "ts": "2026-02-05T03:51:26+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Starlink now available in Tajikistan \ud83c\uddf9\ud83c\uddef https://t.co/Aa1kB38"
+      },
+      {
+        "id": "cml9mnxha0000jx04mzs7nbkd",
+        "ts": "2026-02-05T15:44:35+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Prizes for best Grok Imagine videos! https://t.co/VZWvrxSMuj"
+      },
+      {
+        "id": "cml9rb3rc0005jy04515xttcj",
+        "ts": "2026-02-05T17:52:31+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Guinness with John &amp; Dwarkesh \ud83c\udf7a https://t.co/62ebelz8tR"
+      },
+      {
+        "id": "cmla5lie30000l704f1ki51b6",
+        "ts": "2026-02-06T00:31:32+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Try the latest @Grok Imagine. \n\nIt only gets better from her"
+      },
+      {
+        "id": "cmlanzt4b0001li04kmb0b1qe",
+        "ts": "2026-02-06T09:07:18+00:00",
+        "utc_hour": 9,
+        "text_prefix": "The smart people are here https://t.co/uTWJzzUXjn"
+      },
+      {
+        "id": "cmlaopk4z0008li043s100bqc",
+        "ts": "2026-02-06T09:25:18+00:00",
+        "utc_hour": 9,
+        "text_prefix": "Big upgrade to @CommunityNotes https://t.co/YJWgNr07f8"
+      },
+      {
+        "id": "cmlaovz5z0009li0486r611xk",
+        "ts": "2026-02-06T09:31:48+00:00",
+        "utc_hour": 9,
+        "text_prefix": "For sure https://t.co/7LMtK5gYCB"
+      }
+    ],
+    "excluded": 157,
+    "no_timestamp": 0,
+    "total_raw": 278,
+    "window_start": "2026-01-30T16:00:00Z",
+    "window_end": "2026-02-06T16:00:00Z"
+  },
+  "mar30-apr1-2026": {
+    "countable": [
+      {
+        "id": "cmnddq9ap0004lb04mkdem9zi",
+        "ts": "2026-03-30T16:02:23+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Tesla is making a big investment in Japan with service &amp;"
+      },
+      {
+        "id": "cmnde9jo60005lb04crypneyi",
+        "ts": "2026-03-30T16:19:09+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Propaganda words work so well https://t.co/nM9CwWkhDQ"
+      },
+      {
+        "id": "cmndemepo0008lb049xrqppqq",
+        "ts": "2026-03-30T16:27:08+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Japan \ud835\udd4f posts excellent content that is well-deserving of gl"
+      },
+      {
+        "id": "cmndrubp70004la04sjdc4u15",
+        "ts": "2026-03-30T22:36:06+00:00",
+        "utc_hour": 22,
+        "text_prefix": "34th launch &amp; landing of the same rocket https://t.co/OK"
+      },
+      {
+        "id": "cmndsqiud0000ic04m3tgt9m4",
+        "ts": "2026-03-30T23:01:08+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Pretty accurate https://t.co/Ca7G6qvMme"
+      },
+      {
+        "id": "cmne38dq80001jy040kl3fvqz",
+        "ts": "2026-03-31T03:55:35+00:00",
+        "utc_hour": 3,
+        "text_prefix": "34th flight of this booster https://t.co/sM4lQFTGA6"
+      },
+      {
+        "id": "cmneb9kic0002ju0481st6ltd",
+        "ts": "2026-03-31T07:40:58+00:00",
+        "utc_hour": 7,
+        "text_prefix": "In 4 or 5 years, there will be a launch every hour https://t"
+      },
+      {
+        "id": "cmneb9kib0000ju0491uobkko",
+        "ts": "2026-03-31T07:42:35+00:00",
+        "utc_hour": 7,
+        "text_prefix": "True https://t.co/M637oCMpum"
+      },
+      {
+        "id": "cmnebes710004ju04e8udg2x8",
+        "ts": "2026-03-31T07:44:37+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Teslas are in tunnels under Vegas transporting millions of p"
+      },
+      {
+        "id": "cmnebl4un0000ju042vahg2mk",
+        "ts": "2026-03-31T07:48:27+00:00",
+        "utc_hour": 7,
+        "text_prefix": "The zoomed-in section is cute https://t.co/n0DiRoCcJQ"
+      },
+      {
+        "id": "cmnebxszi0001ju04ttrixv3w",
+        "ts": "2026-03-31T08:01:26+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Try it out https://t.co/Z9F3iaXuuO"
+      },
+      {
+        "id": "cmnecvyhu0001ju04enyg47s1",
+        "ts": "2026-03-31T08:26:48+00:00",
+        "utc_hour": 8,
+        "text_prefix": "\u2026 https://t.co/BUIQMziqLg"
+      },
+      {
+        "id": "cmned2g2j0003ju0469bqj3ok",
+        "ts": "2026-03-31T08:30:45+00:00",
+        "utc_hour": 8,
+        "text_prefix": "https://t.co/BZKzmh5HJi"
+      },
+      {
+        "id": "cmnedd64l0001jm041xb8d4pj",
+        "ts": "2026-03-31T08:40:21+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Tap the Grok logo on the upper right of any post for analysi"
+      },
+      {
+        "id": "cmneen0xg0000ih04ix9d4unb",
+        "ts": "2026-03-31T09:17:01+00:00",
+        "utc_hour": 9,
+        "text_prefix": "Stainless Steel Starship https://t.co/Y41LnC48H5"
+      },
+      {
+        "id": "cmnegt41p0000ih048ox2o58p",
+        "ts": "2026-03-31T10:15:52+00:00",
+        "utc_hour": 10,
+        "text_prefix": "https://t.co/ztZUqahAmW"
+      },
+      {
+        "id": "cmnevuj39000ci904qdcjola4",
+        "ts": "2026-03-31T17:17:48+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Working with a great team to build products people love is s"
+      },
+      {
+        "id": "cmnevuj39000bi904emnrx5ad",
+        "ts": "2026-03-31T17:19:01+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Banger \ud83d\ude02 https://t.co/U8R809FW1K"
+      },
+      {
+        "id": "cmnew11hl0000i304lk87es8o",
+        "ts": "2026-03-31T17:25:13+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Indeed, it was *because* I was not from the aerospace indust"
+      },
+      {
+        "id": "cmnewx54x0005i30442gxe5pj",
+        "ts": "2026-03-31T17:49:38+00:00",
+        "utc_hour": 17,
+        "text_prefix": "\ud83d\udcaa https://t.co/dDakXtCgkr"
+      },
+      {
+        "id": "cmnex3iz40008i30475g9gkep",
+        "ts": "2026-03-31T17:52:24+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Am referring to this https://t.co/6YS93irDhZ"
+      },
+      {
+        "id": "cmnex9yo20009i3041hteo8pv",
+        "ts": "2026-03-31T17:55:31+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Neuralink enables people with ALS to speak again https://t.c"
+      },
+      {
+        "id": "cmney6ebr000bi3041pjy69p7",
+        "ts": "2026-03-31T18:25:19+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Stand By Me"
+      },
+      {
+        "id": "cmnf4llvy0005ky0440y6ogwo",
+        "ts": "2026-03-31T21:23:04+00:00",
+        "utc_hour": 21,
+        "text_prefix": "The Model 3 is such a fun car https://t.co/q9qCI99v25"
+      },
+      {
+        "id": "cmnfdpj9u0001l104dphucasq",
+        "ts": "2026-04-01T01:37:31+00:00",
+        "utc_hour": 1,
+        "text_prefix": "Tesla https://t.co/MrzBHa5V13"
+      },
+      {
+        "id": "cmnfjykvm0004jr046w24fwoh",
+        "ts": "2026-04-01T04:32:28+00:00",
+        "utc_hour": 4,
+        "text_prefix": "Sentient machines https://t.co/9lHuPBOePz"
+      },
+      {
+        "id": "cmnfkbgty0006jr04ylk42qfs",
+        "ts": "2026-04-01T04:45:08+00:00",
+        "utc_hour": 4,
+        "text_prefix": "Custom orders of the Tesla Model S &amp; X have come to an e"
+      },
+      {
+        "id": "cmnfma6dd0001l804i2z661dm",
+        "ts": "2026-04-01T05:38:50+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Banger \ud83d\ude02 https://t.co/HyRbeLp8Jn"
+      },
+      {
+        "id": "cmnfmguhe0004l804s0vmlcj4",
+        "ts": "2026-04-01T05:45:22+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Accurate https://t.co/H0Y5J3cS0x"
+      },
+      {
+        "id": "cmnfmzx140006l8047rovb96v",
+        "ts": "2026-04-01T05:56:54+00:00",
+        "utc_hour": 5,
+        "text_prefix": "\ud83d\udcaf https://t.co/gAaEovtifB"
+      },
+      {
+        "id": "cmnfoymqw0000kz04b8kwfnjh",
+        "ts": "2026-04-01T06:53:22+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Try out self-driving in a Tesla. \n\nIt will greatly improve y"
+      },
+      {
+        "id": "cmnfpbipe0001kz040j5ygrgk",
+        "ts": "2026-04-01T07:05:05+00:00",
+        "utc_hour": 7,
+        "text_prefix": "FSD 14.3 is in Tesla employee beta now and will probably go "
+      },
+      {
+        "id": "cmnfxcuiz0000l10462sl3106",
+        "ts": "2026-04-01T10:47:14+00:00",
+        "utc_hour": 10,
+        "text_prefix": "Some might call this a cunning move \ud83d\ude09 https://t.co/H0KlItiW0"
+      },
+      {
+        "id": "cmnfxj9kv0002l104f8xwd2pn",
+        "ts": "2026-04-01T10:53:04+00:00",
+        "utc_hour": 10,
+        "text_prefix": "If you want to know what\u2019s really safe or what\u2019s not, just t"
+      },
+      {
+        "id": "cmng07qhe0005jr04t99cvd5s",
+        "ts": "2026-04-01T12:08:51+00:00",
+        "utc_hour": 12,
+        "text_prefix": "Suicidal empathy https://t.co/Il53LYaTQc"
+      },
+      {
+        "id": "cmng07qhe0003jr04yne57s4j",
+        "ts": "2026-04-01T12:09:55+00:00",
+        "utc_hour": 12,
+        "text_prefix": "True https://t.co/cvFq5iMfcx"
+      },
+      {
+        "id": "cmng0r1de0009jr04cchkg3x9",
+        "ts": "2026-04-01T12:22:08+00:00",
+        "utc_hour": 12,
+        "text_prefix": "Grok Imagine makes it easy and fast to create fun videos!\n\nY"
+      },
+      {
+        "id": "cmng0r1de0007jr04vdp8v9tk",
+        "ts": "2026-04-01T12:24:05+00:00",
+        "utc_hour": 12,
+        "text_prefix": "Crazy https://t.co/j9ig5Kk7dd"
+      },
+      {
+        "id": "cmng5xhsx0000jp04t8o35zu3",
+        "ts": "2026-04-01T14:50:07+00:00",
+        "utc_hour": 14,
+        "text_prefix": "This is crazy https://t.co/bswTiMZhDR"
+      },
+      {
+        "id": "cmng6gsgt0005jp04xcn00tk5",
+        "ts": "2026-04-01T15:01:33+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Major problem https://t.co/sDS6yLOEBH"
+      },
+      {
+        "id": "cmng6gsgt0004jp04j9lxpqy0",
+        "ts": "2026-04-01T15:02:55+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Tesla Supercharger energy delivered is growing exponentially"
+      },
+      {
+        "id": "cmng7cxog0009jp04b73e6v86",
+        "ts": "2026-04-01T15:25:38+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Try https://t.co/op5s4ZiSwh! https://t.co/SqCcqVk1IP"
+      },
+      {
+        "id": "cmng7w7si000ijp04qnny5xz7",
+        "ts": "2026-04-01T15:43:30+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Such great content from Japan! \ud83c\uddef\ud83c\uddf5 https://t.co/3QBMcjls17"
+      }
+    ],
+    "excluded": 55,
+    "no_timestamp": 0,
+    "total_raw": 98,
+    "window_start": "2026-03-30T16:00:00Z",
+    "window_end": "2026-04-01T16:00:00Z"
+  },
+  "apr28-may5-2026": {
+    "countable": [
+      {
+        "id": "cmojniz0g0003l704f9hzslps",
+        "ts": "2026-04-29T06:05:35+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Congrats! https://t.co/LuAHe3snsk"
+      },
+      {
+        "id": "cmojo1r1r0000ky044c2tcnp4",
+        "ts": "2026-04-29T06:19:31+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Cybertruck https://t.co/GseuHEWYVg"
+      },
+      {
+        "id": "cmok3f8960004jr045mx19w8e",
+        "ts": "2026-04-29T13:30:29+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Falcon Heavy https://t.co/D76O0JKkAj"
+      },
+      {
+        "id": "cmok5qcf80006jm04qivuaue4",
+        "ts": "2026-04-29T14:31:56+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Falcon Heavy landing https://t.co/b5cqQlR7aY"
+      },
+      {
+        "id": "cmok5wxpf0008jm04d66x1s8x",
+        "ts": "2026-04-29T14:38:40+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Raptor 3 is engineering art https://t.co/6qSpKlxhGq"
+      },
+      {
+        "id": "cmok6mhby000ajm044ajctgid",
+        "ts": "2026-04-29T14:57:10+00:00",
+        "utc_hour": 14,
+        "text_prefix": "This is how an economy actually works https://t.co/ixzEbrOrT"
+      },
+      {
+        "id": "cmom06ep6001qjr043a3o5sip",
+        "ts": "2026-04-30T07:44:27+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Congrats to the @SpaceX Falcon Team! https://t.co/WrSvPwnhKa"
+      },
+      {
+        "id": "cmom06ep6001pjr04cuh3ix0s",
+        "ts": "2026-04-30T07:53:38+00:00",
+        "utc_hour": 7,
+        "text_prefix": "\ud835\udd4f https://t.co/0Zp5d7yF78"
+      },
+      {
+        "id": "cmom06ep6001njr04w631a44t",
+        "ts": "2026-04-30T15:01:37+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Major upgrade to \ud835\udd4f advertising https://t.co/pEfqOJsOol"
+      },
+      {
+        "id": "cmom06ep6001ijr0431g1iy9l",
+        "ts": "2026-04-30T17:18:38+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Launching on May 5"
+      },
+      {
+        "id": "cmom06ep6001gjr042hhxc8v7",
+        "ts": "2026-04-30T18:17:58+00:00",
+        "utc_hour": 18,
+        "text_prefix": "\ud83c\uddfa\ud83c\uddf8\ud83c\uddfa\ud83c\uddf8 https://t.co/NzbEfCvuaz"
+      },
+      {
+        "id": "cmom06ep5001ejr04uh9c38e3",
+        "ts": "2026-04-30T21:23:28+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Starlink in Gibraltar! \ud83c\uddec\ud83c\uddee https://t.co/Z2EKgoHZ5J"
+      },
+      {
+        "id": "cmoma03560009l504gqdp3j13",
+        "ts": "2026-05-01T02:07:14+00:00",
+        "utc_hour": 2,
+        "text_prefix": "Grok https://t.co/NI6rEuwIKK"
+      },
+      {
+        "id": "cmoma03560008l504s2idmgl2",
+        "ts": "2026-05-01T02:09:33+00:00",
+        "utc_hour": 2,
+        "text_prefix": "Try it out! https://t.co/mhj8fFDoQO"
+      },
+      {
+        "id": "cmoma03560007l504yygpf25n",
+        "ts": "2026-05-01T02:10:07+00:00",
+        "utc_hour": 2,
+        "text_prefix": "True https://t.co/eZUICBzqPu"
+      },
+      {
+        "id": "cmoma6ho4000al504u79luua7",
+        "ts": "2026-05-01T02:14:24+00:00",
+        "utc_hour": 2,
+        "text_prefix": "https://t.co/WXTB8mdd7Y"
+      },
+      {
+        "id": "cmompk19m0000ih0438xajp9n",
+        "ts": "2026-05-01T09:25:44+00:00",
+        "utc_hour": 9,
+        "text_prefix": "Troubling https://t.co/4IeA6R2K9P"
+      },
+      {
+        "id": "cmon2kbqq0000jo04y38gf3vc",
+        "ts": "2026-05-01T15:27:57+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Grok 4.3 https://t.co/fGE7SS3nBY"
+      },
+      {
+        "id": "cmonbbeqx0001ky04g4k9mcj0",
+        "ts": "2026-05-01T19:31:25+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Grok 4.3 on Vercel https://t.co/EzMcw0dZpA"
+      },
+      {
+        "id": "cmond3p5l000fky04sy51dxg6",
+        "ts": "2026-05-01T20:22:51+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Grok Imagine tutorial made with Grok Imagine.\n\nThese is all "
+      },
+      {
+        "id": "cmond3p5l000eky044xykuufx",
+        "ts": "2026-05-01T20:23:30+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Grok #1 in law https://t.co/oD6D50Wc8s"
+      },
+      {
+        "id": "cmondtf9k000iky04xrmncjv5",
+        "ts": "2026-05-01T20:41:09+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Neuralink https://t.co/ToIaC8M3eZ"
+      },
+      {
+        "id": "cmonjj6i30001l5040ndbnfiy",
+        "ts": "2026-05-01T23:24:43+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Try the Grok Imagine agent mode beta! https://t.co/cFXFcVZLg"
+      },
+      {
+        "id": "cmonme2a70006l504stixlkr0",
+        "ts": "2026-05-02T00:42:14+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Yup https://t.co/dwvqio5VZ7"
+      },
+      {
+        "id": "cmonme2a70005l504yv2h4pw2",
+        "ts": "2026-05-02T00:42:48+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Starlink now in Papua New Guinea! \ud83c\uddf5\ud83c\uddec https://t.co/MukOODkTud"
+      },
+      {
+        "id": "cmonsa98l0004l804n2thhmxz",
+        "ts": "2026-05-02T03:26:09+00:00",
+        "utc_hour": 3,
+        "text_prefix": "\ud83e\udd14 https://t.co/R2Xd6RhP3O"
+      },
+      {
+        "id": "cmonsb1wz0006l804alevi20x",
+        "ts": "2026-05-02T03:30:21+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Wow https://t.co/qd8dqVRiti"
+      },
+      {
+        "id": "cmonsgoih0007l804lykb8rej",
+        "ts": "2026-05-02T03:31:41+00:00",
+        "utc_hour": 3,
+        "text_prefix": "That is literally their plan https://t.co/VoJsQvzgtB"
+      },
+      {
+        "id": "cmoo0i19q0001ii046x7ypj6c",
+        "ts": "2026-05-02T07:19:55+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Grok Voice is used by Starlink right now https://t.co/dSkO5A"
+      },
+      {
+        "id": "cmoo11bob0004ii0483xa94gv",
+        "ts": "2026-05-02T07:30:56+00:00",
+        "utc_hour": 7,
+        "text_prefix": "The trend keeps going https://t.co/S95v1GEexA"
+      },
+      {
+        "id": "cmoo23wl00001l504dek1gnqr",
+        "ts": "2026-05-02T08:04:39+00:00",
+        "utc_hour": 8,
+        "text_prefix": "True https://t.co/fptLkqXaVP"
+      },
+      {
+        "id": "cmoo2accq0003l5044owfijxe",
+        "ts": "2026-05-02T08:07:53+00:00",
+        "utc_hour": 8,
+        "text_prefix": "This was before Starlink had a name https://t.co/k85Wrm6lZp"
+      },
+      {
+        "id": "cmoo2tmdl0004l504hr7aaul1",
+        "ts": "2026-05-02T08:23:11+00:00",
+        "utc_hour": 8,
+        "text_prefix": "https://t.co/Oyz6SiHjiq"
+      },
+      {
+        "id": "cmopdrq7j0004jp0467oqh23h",
+        "ts": "2026-05-03T06:18:12+00:00",
+        "utc_hour": 6,
+        "text_prefix": "\ud83d\ude11 https://t.co/4udjS6GPea"
+      },
+      {
+        "id": "cmopdsq7z0006jp04rdkg41dj",
+        "ts": "2026-05-03T06:19:47+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Banger https://t.co/80LKmgmmhA"
+      },
+      {
+        "id": "cmopdtk7h0007jp04eazilm9o",
+        "ts": "2026-05-03T06:20:26+00:00",
+        "utc_hour": 6,
+        "text_prefix": "True https://t.co/kAxEjviMgp"
+      },
+      {
+        "id": "cmopdz5wh000ajp04c3tdctaa",
+        "ts": "2026-05-03T06:22:21+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Yup https://t.co/oqsfurZDYU"
+      },
+      {
+        "id": "cmope0goo000bjp0428xda5b2",
+        "ts": "2026-05-03T06:25:46+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Tesla https://t.co/LkVHc0tSsa"
+      },
+      {
+        "id": "cmopimcan0000ju04nmx7xfut",
+        "ts": "2026-05-03T08:34:58+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Try it out! https://t.co/6zvwGLRMWN"
+      },
+      {
+        "id": "cmopjc3bl0000jr04kguxsulw",
+        "ts": "2026-05-03T08:54:06+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Ancient cultures were extremely violent, not \u201cpeace-loving e"
+      },
+      {
+        "id": "cmopjihee0001jr04tj5n27yb",
+        "ts": "2026-05-03T08:58:11+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Good question https://t.co/C9yyYmZgSr"
+      },
+      {
+        "id": "cmopjox3t0005jr042stay6ow",
+        "ts": "2026-05-03T09:01:59+00:00",
+        "utc_hour": 9,
+        "text_prefix": "I love giant machines https://t.co/BpcvzG41o8"
+      },
+      {
+        "id": "cmopjvck30008jr044bira803",
+        "ts": "2026-05-03T09:09:03+00:00",
+        "utc_hour": 9,
+        "text_prefix": "\ud83d\ude02 https://t.co/sYJcSjPgzD"
+      },
+      {
+        "id": "cmopk87ho0009jr04ft4uxlq8",
+        "ts": "2026-05-03T09:16:12+00:00",
+        "utc_hour": 9,
+        "text_prefix": "https://t.co/fC9XrupdYL"
+      },
+      {
+        "id": "cmopx9lsu0002jo04wey70sr9",
+        "ts": "2026-05-03T15:23:26+00:00",
+        "utc_hour": 15,
+        "text_prefix": "A case study in suicidal empathy. \n\nRead @GadSaad \u2018s upcomin"
+      },
+      {
+        "id": "cmopy0g6w0008jo04fbol2pfi",
+        "ts": "2026-05-03T15:45:52+00:00",
+        "utc_hour": 15,
+        "text_prefix": "https://t.co/t5D9Ssgcvy"
+      },
+      {
+        "id": "cmopy5r59000ajo048yc3esr1",
+        "ts": "2026-05-03T15:48:09+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Banger \ud83d\ude02 https://t.co/9EBbXguUdO"
+      },
+      {
+        "id": "cmoq41y9e0008l40420ojdosr",
+        "ts": "2026-05-03T18:33:02+00:00",
+        "utc_hour": 18,
+        "text_prefix": "10B https://t.co/lMzBTXxE7x"
+      },
+      {
+        "id": "cmoq48dod000bl404jnw8p2ow",
+        "ts": "2026-05-03T18:37:34+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Path to Petawatts is\nMass drivers on Moon"
+      },
+      {
+        "id": "cmoq673mv000jjr04fgy92mh6",
+        "ts": "2026-05-03T19:32:11+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Size does matter https://t.co/AwbFeKcfsN"
+      },
+      {
+        "id": "cmoqbdkrc0009i804cy8at64h",
+        "ts": "2026-05-03T21:58:11+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Gad\u2019s honest truth https://t.co/jlRUp1XcOI"
+      },
+      {
+        "id": "cmoqg0r5h000ljs04k79qzr02",
+        "ts": "2026-05-04T00:06:59+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Yes https://t.co/HreefSLYMG"
+      },
+      {
+        "id": "cmoqlwy0w0002jw04g491dl7w",
+        "ts": "2026-05-04T02:51:57+00:00",
+        "utc_hour": 2,
+        "text_prefix": "https://t.co/x8qKRQFPS2"
+      },
+      {
+        "id": "cmoqlwy0w0001jw04t9ny7o14",
+        "ts": "2026-05-04T02:52:02+00:00",
+        "utc_hour": 2,
+        "text_prefix": "https://t.co/jn3ganMSpJ"
+      },
+      {
+        "id": "cmoqmg8fb0004jw04ytqdlss1",
+        "ts": "2026-05-04T03:07:20+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Tesla https://t.co/eIIksloKQY"
+      },
+      {
+        "id": "cmoqt8krl0001ib045zxua5hf",
+        "ts": "2026-05-04T06:19:40+00:00",
+        "utc_hour": 6,
+        "text_prefix": "https://t.co/ntIQxiO4GM"
+      },
+      {
+        "id": "cmoqtyau00003ib0438ykcdmp",
+        "ts": "2026-05-04T06:36:05+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Rivers of Blood https://t.co/U34C9AVOEl https://t.co/jjHxPwx"
+      },
+      {
+        "id": "cmoreo6st0007ld04v4j3pukd",
+        "ts": "2026-05-04T16:18:27+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Yup https://t.co/CjpkWEt1gq"
+      },
+      {
+        "id": "cmoreo6st0005ld04sln48rim",
+        "ts": "2026-05-04T16:19:25+00:00",
+        "utc_hour": 16,
+        "text_prefix": "True https://t.co/lvmGWCuQaL"
+      },
+      {
+        "id": "cmoreum780008ld04b9nebdgr",
+        "ts": "2026-05-04T16:20:50+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Try Grok https://t.co/YTb825L9Mf"
+      },
+      {
+        "id": "cmorq3png0006jv04oxlmw5jx",
+        "ts": "2026-05-04T21:36:43+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Starlink on Singapore Airlines! \ud83c\uddf8\ud83c\uddec https://t.co/Y7U8fngwyz"
+      },
+      {
+        "id": "cmorslrg00000l204w9xcmhry",
+        "ts": "2026-05-04T22:49:12+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Tesla https://t.co/DyvvowMKfT"
+      },
+      {
+        "id": "cmos8bley0000js04hm0nargx",
+        "ts": "2026-05-05T06:09:44+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Beautiful machines in space  https://t.co/Zx6nYpzAM1"
+      },
+      {
+        "id": "cmosm2pk50003l5048c9msdta",
+        "ts": "2026-05-05T12:33:40+00:00",
+        "utc_hour": 12,
+        "text_prefix": "https://t.co/sgAh2tlJUX"
+      },
+      {
+        "id": "cmosmfkrr0005l504v54gh0dl",
+        "ts": "2026-05-05T12:42:59+00:00",
+        "utc_hour": 12,
+        "text_prefix": "Try Tesla, Starlink &amp; auto-translation on \ud835\udd4f https://t.co"
+      }
+    ],
+    "excluded": 93,
+    "no_timestamp": 0,
+    "total_raw": 158,
+    "window_start": "2026-04-28T16:00:00Z",
+    "window_end": "2026-05-05T16:00:00Z"
+  },
+  "may1-8-2026": {
+    "countable": [
+      {
+        "id": "cmonbbeqx0001ky04g4k9mcj0",
+        "ts": "2026-05-01T19:31:25+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Grok 4.3 on Vercel https://t.co/EzMcw0dZpA"
+      },
+      {
+        "id": "cmond3p5l000fky04sy51dxg6",
+        "ts": "2026-05-01T20:22:51+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Grok Imagine tutorial made with Grok Imagine.\n\nThese is all "
+      },
+      {
+        "id": "cmond3p5l000eky044xykuufx",
+        "ts": "2026-05-01T20:23:30+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Grok #1 in law https://t.co/oD6D50Wc8s"
+      },
+      {
+        "id": "cmondtf9k000iky04xrmncjv5",
+        "ts": "2026-05-01T20:41:09+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Neuralink https://t.co/ToIaC8M3eZ"
+      },
+      {
+        "id": "cmonjj6i30001l5040ndbnfiy",
+        "ts": "2026-05-01T23:24:43+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Try the Grok Imagine agent mode beta! https://t.co/cFXFcVZLg"
+      },
+      {
+        "id": "cmonme2a70006l504stixlkr0",
+        "ts": "2026-05-02T00:42:14+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Yup https://t.co/dwvqio5VZ7"
+      },
+      {
+        "id": "cmonme2a70005l504yv2h4pw2",
+        "ts": "2026-05-02T00:42:48+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Starlink now in Papua New Guinea! \ud83c\uddf5\ud83c\uddec https://t.co/MukOODkTud"
+      },
+      {
+        "id": "cmonsa98l0004l804n2thhmxz",
+        "ts": "2026-05-02T03:26:09+00:00",
+        "utc_hour": 3,
+        "text_prefix": "\ud83e\udd14 https://t.co/R2Xd6RhP3O"
+      },
+      {
+        "id": "cmonsb1wz0006l804alevi20x",
+        "ts": "2026-05-02T03:30:21+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Wow https://t.co/qd8dqVRiti"
+      },
+      {
+        "id": "cmonsgoih0007l804lykb8rej",
+        "ts": "2026-05-02T03:31:41+00:00",
+        "utc_hour": 3,
+        "text_prefix": "That is literally their plan https://t.co/VoJsQvzgtB"
+      },
+      {
+        "id": "cmoo0i19q0001ii046x7ypj6c",
+        "ts": "2026-05-02T07:19:55+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Grok Voice is used by Starlink right now https://t.co/dSkO5A"
+      },
+      {
+        "id": "cmoo11bob0004ii0483xa94gv",
+        "ts": "2026-05-02T07:30:56+00:00",
+        "utc_hour": 7,
+        "text_prefix": "The trend keeps going https://t.co/S95v1GEexA"
+      },
+      {
+        "id": "cmoo23wl00001l504dek1gnqr",
+        "ts": "2026-05-02T08:04:39+00:00",
+        "utc_hour": 8,
+        "text_prefix": "True https://t.co/fptLkqXaVP"
+      },
+      {
+        "id": "cmoo2accq0003l5044owfijxe",
+        "ts": "2026-05-02T08:07:53+00:00",
+        "utc_hour": 8,
+        "text_prefix": "This was before Starlink had a name https://t.co/k85Wrm6lZp"
+      },
+      {
+        "id": "cmoo2tmdl0004l504hr7aaul1",
+        "ts": "2026-05-02T08:23:11+00:00",
+        "utc_hour": 8,
+        "text_prefix": "https://t.co/Oyz6SiHjiq"
+      },
+      {
+        "id": "cmopdrq7j0004jp0467oqh23h",
+        "ts": "2026-05-03T06:18:12+00:00",
+        "utc_hour": 6,
+        "text_prefix": "\ud83d\ude11 https://t.co/4udjS6GPea"
+      },
+      {
+        "id": "cmopdsq7z0006jp04rdkg41dj",
+        "ts": "2026-05-03T06:19:47+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Banger https://t.co/80LKmgmmhA"
+      },
+      {
+        "id": "cmopdtk7h0007jp04eazilm9o",
+        "ts": "2026-05-03T06:20:26+00:00",
+        "utc_hour": 6,
+        "text_prefix": "True https://t.co/kAxEjviMgp"
+      },
+      {
+        "id": "cmopdz5wh000ajp04c3tdctaa",
+        "ts": "2026-05-03T06:22:21+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Yup https://t.co/oqsfurZDYU"
+      },
+      {
+        "id": "cmope0goo000bjp0428xda5b2",
+        "ts": "2026-05-03T06:25:46+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Tesla https://t.co/LkVHc0tSsa"
+      },
+      {
+        "id": "cmopimcan0000ju04nmx7xfut",
+        "ts": "2026-05-03T08:34:58+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Try it out! https://t.co/6zvwGLRMWN"
+      },
+      {
+        "id": "cmopjc3bl0000jr04kguxsulw",
+        "ts": "2026-05-03T08:54:06+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Ancient cultures were extremely violent, not \u201cpeace-loving e"
+      },
+      {
+        "id": "cmopjihee0001jr04tj5n27yb",
+        "ts": "2026-05-03T08:58:11+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Good question https://t.co/C9yyYmZgSr"
+      },
+      {
+        "id": "cmopjox3t0005jr042stay6ow",
+        "ts": "2026-05-03T09:01:59+00:00",
+        "utc_hour": 9,
+        "text_prefix": "I love giant machines https://t.co/BpcvzG41o8"
+      },
+      {
+        "id": "cmopjvck30008jr044bira803",
+        "ts": "2026-05-03T09:09:03+00:00",
+        "utc_hour": 9,
+        "text_prefix": "\ud83d\ude02 https://t.co/sYJcSjPgzD"
+      },
+      {
+        "id": "cmopk87ho0009jr04ft4uxlq8",
+        "ts": "2026-05-03T09:16:12+00:00",
+        "utc_hour": 9,
+        "text_prefix": "https://t.co/fC9XrupdYL"
+      },
+      {
+        "id": "cmopx9lsu0002jo04wey70sr9",
+        "ts": "2026-05-03T15:23:26+00:00",
+        "utc_hour": 15,
+        "text_prefix": "A case study in suicidal empathy. \n\nRead @GadSaad \u2018s upcomin"
+      },
+      {
+        "id": "cmopy0g6w0008jo04fbol2pfi",
+        "ts": "2026-05-03T15:45:52+00:00",
+        "utc_hour": 15,
+        "text_prefix": "https://t.co/t5D9Ssgcvy"
+      },
+      {
+        "id": "cmopy5r59000ajo048yc3esr1",
+        "ts": "2026-05-03T15:48:09+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Banger \ud83d\ude02 https://t.co/9EBbXguUdO"
+      },
+      {
+        "id": "cmoq41y9e0008l40420ojdosr",
+        "ts": "2026-05-03T18:33:02+00:00",
+        "utc_hour": 18,
+        "text_prefix": "10B https://t.co/lMzBTXxE7x"
+      },
+      {
+        "id": "cmoq48dod000bl404jnw8p2ow",
+        "ts": "2026-05-03T18:37:34+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Path to Petawatts is\nMass drivers on Moon"
+      },
+      {
+        "id": "cmoq673mv000jjr04fgy92mh6",
+        "ts": "2026-05-03T19:32:11+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Size does matter https://t.co/AwbFeKcfsN"
+      },
+      {
+        "id": "cmoqbdkrc0009i804cy8at64h",
+        "ts": "2026-05-03T21:58:11+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Gad\u2019s honest truth https://t.co/jlRUp1XcOI"
+      },
+      {
+        "id": "cmoqg0r5h000ljs04k79qzr02",
+        "ts": "2026-05-04T00:06:59+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Yes https://t.co/HreefSLYMG"
+      },
+      {
+        "id": "cmoqlwy0w0002jw04g491dl7w",
+        "ts": "2026-05-04T02:51:57+00:00",
+        "utc_hour": 2,
+        "text_prefix": "https://t.co/x8qKRQFPS2"
+      },
+      {
+        "id": "cmoqlwy0w0001jw04t9ny7o14",
+        "ts": "2026-05-04T02:52:02+00:00",
+        "utc_hour": 2,
+        "text_prefix": "https://t.co/jn3ganMSpJ"
+      },
+      {
+        "id": "cmoqmg8fb0004jw04ytqdlss1",
+        "ts": "2026-05-04T03:07:20+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Tesla https://t.co/eIIksloKQY"
+      },
+      {
+        "id": "cmoqt8krl0001ib045zxua5hf",
+        "ts": "2026-05-04T06:19:40+00:00",
+        "utc_hour": 6,
+        "text_prefix": "https://t.co/ntIQxiO4GM"
+      },
+      {
+        "id": "cmoqtyau00003ib0438ykcdmp",
+        "ts": "2026-05-04T06:36:05+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Rivers of Blood https://t.co/U34C9AVOEl https://t.co/jjHxPwx"
+      },
+      {
+        "id": "cmoreo6st0007ld04v4j3pukd",
+        "ts": "2026-05-04T16:18:27+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Yup https://t.co/CjpkWEt1gq"
+      },
+      {
+        "id": "cmoreo6st0005ld04sln48rim",
+        "ts": "2026-05-04T16:19:25+00:00",
+        "utc_hour": 16,
+        "text_prefix": "True https://t.co/lvmGWCuQaL"
+      },
+      {
+        "id": "cmoreum780008ld04b9nebdgr",
+        "ts": "2026-05-04T16:20:50+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Try Grok https://t.co/YTb825L9Mf"
+      },
+      {
+        "id": "cmorq3png0006jv04oxlmw5jx",
+        "ts": "2026-05-04T21:36:43+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Starlink on Singapore Airlines! \ud83c\uddf8\ud83c\uddec https://t.co/Y7U8fngwyz"
+      },
+      {
+        "id": "cmorslrg00000l204w9xcmhry",
+        "ts": "2026-05-04T22:49:12+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Tesla https://t.co/DyvvowMKfT"
+      },
+      {
+        "id": "cmos8bley0000js04hm0nargx",
+        "ts": "2026-05-05T06:09:44+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Beautiful machines in space  https://t.co/Zx6nYpzAM1"
+      },
+      {
+        "id": "cmosm2pk50003l5048c9msdta",
+        "ts": "2026-05-05T12:33:40+00:00",
+        "utc_hour": 12,
+        "text_prefix": "https://t.co/sgAh2tlJUX"
+      },
+      {
+        "id": "cmosmfkrr0005l504v54gh0dl",
+        "ts": "2026-05-05T12:42:59+00:00",
+        "utc_hour": 12,
+        "text_prefix": "Try Tesla, Starlink &amp; auto-translation on \ud835\udd4f https://t.co"
+      },
+      {
+        "id": "cmot199sg000ll804wrogszg1",
+        "ts": "2026-05-05T19:36:16+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Grok 4.3 https://t.co/S4FQEODePR"
+      },
+      {
+        "id": "cmotn85t00002js04qf84otwb",
+        "ts": "2026-05-06T05:52:53+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Progress https://t.co/MDjSrG2Psd"
+      },
+      {
+        "id": "cmotq9gyx0000js042vzev9d0",
+        "ts": "2026-05-06T07:16:15+00:00",
+        "utc_hour": 7,
+        "text_prefix": "The Moon https://t.co/OCc2r4MwsS"
+      },
+      {
+        "id": "cmoug0xrz0003la04ixrnr3vf",
+        "ts": "2026-05-06T19:20:43+00:00",
+        "utc_hour": 19,
+        "text_prefix": "So much space in space that it boggles the mind! https://t.c"
+      },
+      {
+        "id": "cmouhrphq0004i804bk37ev25",
+        "ts": "2026-05-06T20:08:30+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Accurate https://t.co/Z3xsCeDHXk"
+      },
+      {
+        "id": "cmoujdktv0007i804mddher7o",
+        "ts": "2026-05-06T20:53:55+00:00",
+        "utc_hour": 20,
+        "text_prefix": "https://t.co/LH6vwKppAi"
+      },
+      {
+        "id": "cmouk4xeo0000jm04se0xwr3w",
+        "ts": "2026-05-06T21:15:46+00:00",
+        "utc_hour": 21,
+        "text_prefix": "The GB300 is the best AI computer https://t.co/WX6iFyjdJM"
+      },
+      {
+        "id": "cmoukg5mz0001jm047tj5gqch",
+        "ts": "2026-05-06T21:21:23+00:00",
+        "utc_hour": 21,
+        "text_prefix": "\ud83d\ude02 https://t.co/xAp82F0Ox5"
+      },
+      {
+        "id": "cmouw23ki0009if04p96o3ie9",
+        "ts": "2026-05-07T02:49:20+00:00",
+        "utc_hour": 2,
+        "text_prefix": "\ud83d\ude02 https://t.co/DQIM2ASqUC"
+      },
+      {
+        "id": "cmouw3thn000aif04w50r8ux1",
+        "ts": "2026-05-07T02:51:23+00:00",
+        "utc_hour": 2,
+        "text_prefix": "Neuralink progress https://t.co/IJM7hZyBRR"
+      },
+      {
+        "id": "cmov1gq4u0002kz04xneyrrwv",
+        "ts": "2026-05-07T05:21:12+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Incentives drive outcomes https://t.co/1Q1bkkrlJY"
+      },
+      {
+        "id": "cmov2hl6o0006kz04ov7oghkb",
+        "ts": "2026-05-07T05:50:02+00:00",
+        "utc_hour": 5,
+        "text_prefix": "https://t.co/zfxowOW9ar"
+      },
+      {
+        "id": "cmov2j7z00009kz04q6t2buhn",
+        "ts": "2026-05-07T05:51:04+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Grok continues to make progress https://t.co/0mpKPaURdG"
+      },
+      {
+        "id": "cmovurenj0009k0042ab6055q",
+        "ts": "2026-05-07T19:01:07+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Only when you drive the Cybertruck do you realize how incred"
+      },
+      {
+        "id": "cmow3a6yl0002l404mfrlc5zg",
+        "ts": "2026-05-07T22:58:22+00:00",
+        "utc_hour": 22,
+        "text_prefix": "\ud83d\udd25\ud83d\udd25\ud83d\udd25 Starship Static Fire \ud83d\udd25\ud83d\udd25\ud83d\udd25 https://t.co/WFSPA1lts6"
+      },
+      {
+        "id": "cmow3a6yl0000l404srk54oak",
+        "ts": "2026-05-07T22:59:11+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Tesla Semi https://t.co/veEIFy5PU9"
+      },
+      {
+        "id": "cmow46bkx0004l404nnoj3eln",
+        "ts": "2026-05-07T23:24:36+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Try Grok Voice for your customer support https://t.co/pSq9YH"
+      },
+      {
+        "id": "cmowgbln30000l104ma42y34h",
+        "ts": "2026-05-08T05:04:37+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Hitler was a socialist, therefore all socialists are Hitler "
+      },
+      {
+        "id": "cmowib47n0005l104qca8ff6q",
+        "ts": "2026-05-08T06:00:42+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Hitler was a socialist, therefore all socialists are Hitler"
+      },
+      {
+        "id": "cmowigq3w0006l104a4iipkdh",
+        "ts": "2026-05-08T06:02:01+00:00",
+        "utc_hour": 6,
+        "text_prefix": "(Edited for accuracy)"
+      },
+      {
+        "id": "cmowklw6c000dl104989m73hn",
+        "ts": "2026-05-08T07:02:04+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Cybertruck https://t.co/tdMAUERe4r"
+      },
+      {
+        "id": "cmowkyqu70003l804xdba91v4",
+        "ts": "2026-05-08T07:13:02+00:00",
+        "utc_hour": 7,
+        "text_prefix": "It is too easy to troll smug libs \u2026 but it is so fun \ud83d\ude02"
+      }
+    ],
+    "excluded": 95,
+    "no_timestamp": 0,
+    "total_raw": 164,
+    "window_start": "2026-05-01T16:00:00Z",
+    "window_end": "2026-05-08T16:00:00Z"
+  },
+  "may4-6-2026": {
+    "countable": [
+      {
+        "id": "cmoreo6st0007ld04v4j3pukd",
+        "ts": "2026-05-04T16:18:27+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Yup https://t.co/CjpkWEt1gq"
+      },
+      {
+        "id": "cmoreo6st0005ld04sln48rim",
+        "ts": "2026-05-04T16:19:25+00:00",
+        "utc_hour": 16,
+        "text_prefix": "True https://t.co/lvmGWCuQaL"
+      },
+      {
+        "id": "cmoreum780008ld04b9nebdgr",
+        "ts": "2026-05-04T16:20:50+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Try Grok https://t.co/YTb825L9Mf"
+      },
+      {
+        "id": "cmorq3png0006jv04oxlmw5jx",
+        "ts": "2026-05-04T21:36:43+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Starlink on Singapore Airlines! \ud83c\uddf8\ud83c\uddec https://t.co/Y7U8fngwyz"
+      },
+      {
+        "id": "cmorslrg00000l204w9xcmhry",
+        "ts": "2026-05-04T22:49:12+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Tesla https://t.co/DyvvowMKfT"
+      },
+      {
+        "id": "cmos8bley0000js04hm0nargx",
+        "ts": "2026-05-05T06:09:44+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Beautiful machines in space  https://t.co/Zx6nYpzAM1"
+      },
+      {
+        "id": "cmosm2pk50003l5048c9msdta",
+        "ts": "2026-05-05T12:33:40+00:00",
+        "utc_hour": 12,
+        "text_prefix": "https://t.co/sgAh2tlJUX"
+      },
+      {
+        "id": "cmosmfkrr0005l504v54gh0dl",
+        "ts": "2026-05-05T12:42:59+00:00",
+        "utc_hour": 12,
+        "text_prefix": "Try Tesla, Starlink &amp; auto-translation on \ud835\udd4f https://t.co"
+      },
+      {
+        "id": "cmot199sg000ll804wrogszg1",
+        "ts": "2026-05-05T19:36:16+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Grok 4.3 https://t.co/S4FQEODePR"
+      },
+      {
+        "id": "cmotn85t00002js04qf84otwb",
+        "ts": "2026-05-06T05:52:53+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Progress https://t.co/MDjSrG2Psd"
+      },
+      {
+        "id": "cmotq9gyx0000js042vzev9d0",
+        "ts": "2026-05-06T07:16:15+00:00",
+        "utc_hour": 7,
+        "text_prefix": "The Moon https://t.co/OCc2r4MwsS"
+      }
+    ],
+    "excluded": 23,
+    "no_timestamp": 0,
+    "total_raw": 34,
+    "window_start": "2026-05-04T16:00:00Z",
+    "window_end": "2026-05-06T16:00:00Z"
+  },
+  "dec30-jan6-2026": {
+    "countable": [
+      {
+        "id": "cmjsu2jeu0002le04ugxd6coi",
+        "ts": "2025-12-30T16:57:36+00:00",
+        "utc_hour": 16,
+        "text_prefix": "\ud83d\udcaf https://t.co/MXMaGRbVKp"
+      },
+      {
+        "id": "cmjsu2jeu0001le0451g974eb",
+        "ts": "2025-12-30T16:59:53+00:00",
+        "utc_hour": 16,
+        "text_prefix": "https://t.co/SjzHK2c5QF"
+      },
+      {
+        "id": "cmjsu2gqg0000le04hlr770g8",
+        "ts": "2025-12-30T17:00:20+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Traitor Tim Walz https://t.co/ZBTAVCSvgg"
+      },
+      {
+        "id": "cmjsuym5y0006le04yjxz8kbc",
+        "ts": "2025-12-30T17:20:38+00:00",
+        "utc_hour": 17,
+        "text_prefix": "\ud83e\udd23\ud83e\udd23 https://t.co/OdZpaEyj8k"
+      },
+      {
+        "id": "cmjsw16ub0009le04e6112m3u",
+        "ts": "2025-12-30T17:50:55+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Fraud will grow infinitely if not stopped https://t.co/PMNiG"
+      },
+      {
+        "id": "cmjsxa7cf000dle04cbi85wz0",
+        "ts": "2025-12-30T18:28:06+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Hmm https://t.co/aZDd3VSFmM"
+      },
+      {
+        "id": "cmjsxa7cf000cle042e4och4j",
+        "ts": "2025-12-30T18:28:58+00:00",
+        "utc_hour": 18,
+        "text_prefix": "It\u2019s fraud at scale https://t.co/vhr3UvKJTW"
+      },
+      {
+        "id": "cmjsxa7cf000ble048m1rh5ho",
+        "ts": "2025-12-30T18:29:45+00:00",
+        "utc_hour": 18,
+        "text_prefix": "That is exactly what happens https://t.co/pGeb22zFW7"
+      },
+      {
+        "id": "cmjsxn261000fle04f4eeiayp",
+        "ts": "2025-12-30T18:37:29+00:00",
+        "utc_hour": 18,
+        "text_prefix": "No assimilation, just fraud and not contributing via work ht"
+      },
+      {
+        "id": "cmjsxths3000gle04imwv1cre",
+        "ts": "2025-12-30T18:42:02+00:00",
+        "utc_hour": 18,
+        "text_prefix": "\ud83e\udd17 https://t.co/vmtCA3VRP9"
+      },
+      {
+        "id": "cmjsxzx52000jle04rvya07zu",
+        "ts": "2025-12-30T18:46:19+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Great! https://t.co/6dMVWsNLWq"
+      },
+      {
+        "id": "cmjsyj7of0001jo04igk1qvsg",
+        "ts": "2025-12-30T19:02:29+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Should be non-partisan, but it isn\u2019t, because Dems and their"
+      },
+      {
+        "id": "cmjt2a8ru0005jo041l5e4tsz",
+        "ts": "2025-12-30T20:49:14+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Tesla Model Y is now officially the world\u2019s best-selling car"
+      },
+      {
+        "id": "cmjt2go58000ajo04khc5m0c3",
+        "ts": "2025-12-30T20:50:48+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Correct, they would much rather raise taxes than fix fraud h"
+      },
+      {
+        "id": "cmjt2n3yr000djo04zmdl2mo1",
+        "ts": "2025-12-30T20:56:21+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Yup https://t.co/LHT8BYU1fa"
+      },
+      {
+        "id": "cmjt2n3yr000bjo04nbgejesg",
+        "ts": "2025-12-30T21:00:04+00:00",
+        "utc_hour": 21,
+        "text_prefix": "xAI has bought a third building called MACROHARDRR. Will tak"
+      },
+      {
+        "id": "cmjt2tjba000ejo04yb8554k5",
+        "ts": "2025-12-30T21:02:02+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Because fraudsters want to kill him for telling the truth ht"
+      },
+      {
+        "id": "cmjt4lu4y0000ky04souie6xi",
+        "ts": "2025-12-30T21:55:09+00:00",
+        "utc_hour": 21,
+        "text_prefix": "The Optimus hardware and @Tesla_AI team are doing incredible"
+      },
+      {
+        "id": "cmjt86fo10002l504q85f9ztq",
+        "ts": "2025-12-30T23:30:52+00:00",
+        "utc_hour": 23,
+        "text_prefix": "That is what happens when anti-White hatred is pushed in Ame"
+      },
+      {
+        "id": "cmjt86fo10000l504q3jbskti",
+        "ts": "2025-12-30T23:33:26+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Great work by @Tesla team in 2025 and 2026 will be epic! htt"
+      },
+      {
+        "id": "cmjt8cv7d0003l50450qtdhrr",
+        "ts": "2025-12-30T23:39:03+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Exactly https://t.co/worzve4AaA"
+      },
+      {
+        "id": "cmjt8w5le000bl504zq3l395l",
+        "ts": "2025-12-30T23:53:26+00:00",
+        "utc_hour": 23,
+        "text_prefix": "These judges need to be removed from the bench https://t.co/"
+      },
+      {
+        "id": "cmjtcgr830003kv04x5r9wbw7",
+        "ts": "2025-12-31T01:33:29+00:00",
+        "utc_hour": 1,
+        "text_prefix": "Yup https://t.co/82UVghVG3Q"
+      },
+      {
+        "id": "cmjtn6k570005ju049v0s8crk",
+        "ts": "2025-12-31T06:32:50+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Exactly https://t.co/sim9ZwqwIi"
+      },
+      {
+        "id": "cmjtnpumu000cju04iechatka",
+        "ts": "2025-12-31T06:47:37+00:00",
+        "utc_hour": 6,
+        "text_prefix": "This is the way https://t.co/ol5ec4ggjm"
+      },
+      {
+        "id": "cmjtsjgkh0005jo0412s9ii3h",
+        "ts": "2025-12-31T09:04:44+00:00",
+        "utc_hour": 9,
+        "text_prefix": "Yup https://t.co/swr8OMQB5l"
+      },
+      {
+        "id": "cmjtspw8v0009jo04ykq9yh8e",
+        "ts": "2025-12-31T09:05:46+00:00",
+        "utc_hour": 9,
+        "text_prefix": "Cool https://t.co/5nAUbiSaSP"
+      },
+      {
+        "id": "cmjtt2r3e000cjo043o9vg40b",
+        "ts": "2025-12-31T09:16:18+00:00",
+        "utc_hour": 9,
+        "text_prefix": "This is essential https://t.co/2bgfpS48XB"
+      },
+      {
+        "id": "cmju89b350000l204yy3luvwl",
+        "ts": "2025-12-31T16:21:30+00:00",
+        "utc_hour": 16,
+        "text_prefix": "True \ud83d\ude02 https://t.co/cQTtWvfLQW"
+      },
+      {
+        "id": "cmju8fqif0002l204a7argrur",
+        "ts": "2025-12-31T16:29:08+00:00",
+        "utc_hour": 16,
+        "text_prefix": "This is happening at MASSIVE scale! https://t.co/QPke94rNZJ"
+      },
+      {
+        "id": "cmju8fqif0001l204jz7lunmw",
+        "ts": "2025-12-31T16:29:59+00:00",
+        "utc_hour": 16,
+        "text_prefix": "This is a big red pill https://t.co/F7LhD4ClEK"
+      },
+      {
+        "id": "cmju8m6ph0000lb045a0q7umx",
+        "ts": "2025-12-31T16:30:35+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Haha \ud83d\udd25\ud83d\udd25 https://t.co/si5vPpuhmw"
+      },
+      {
+        "id": "cmju8slbw0003lb04ameewlaq",
+        "ts": "2025-12-31T16:35:32+00:00",
+        "utc_hour": 16,
+        "text_prefix": "This straightforward proof of work requirement, which is tri"
+      },
+      {
+        "id": "cmju8slbw0002lb044040csis",
+        "ts": "2025-12-31T16:37:08+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Vouching for randos during critical elections is nuts https:"
+      },
+      {
+        "id": "cmju8slbw0001lb04wsjr7y6f",
+        "ts": "2025-12-31T16:37:54+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Traitor Tim, time to answer for your crimes https://t.co/Tcv"
+      },
+      {
+        "id": "cmju95gh90006lb04djxcv5pi",
+        "ts": "2025-12-31T16:46:27+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Powerful words\n https://t.co/53aQEDZNAx"
+      },
+      {
+        "id": "cmju95gh90005lb04u9proapt",
+        "ts": "2025-12-31T16:48:06+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Traitor Tim needs to go to prison https://t.co/X8sEUnE33T"
+      },
+      {
+        "id": "cmju95gh90004lb04teqq00pm",
+        "ts": "2025-12-31T16:49:51+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Major upgrades for Grok Business https://t.co/Dw4f6ekdPz"
+      },
+      {
+        "id": "cmju9bw0c0008lb0478kpnd6w",
+        "ts": "2025-12-31T16:54:36+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Yes https://t.co/oQI1WXd7ME"
+      },
+      {
+        "id": "cmjuk859g0002l00446vj2y12",
+        "ts": "2025-12-31T21:55:36+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Well done, @SpaceX team, on a record year!\n\nWe grow ever clo"
+      },
+      {
+        "id": "cmjuk859g0001l004enprkjyj",
+        "ts": "2025-12-31T21:59:01+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Wow https://t.co/PgdFwRtQ2d"
+      },
+      {
+        "id": "cmjukekwe0004l004gnlqcgx8",
+        "ts": "2025-12-31T22:01:00+00:00",
+        "utc_hour": 22,
+        "text_prefix": "\u201cThe dog ate my homework \ud83e\udd37\u200d\u2642\ufe0f\u201d \ud83d\ude02 https://t.co/rY8A7NmUrT"
+      },
+      {
+        "id": "cmjukekwe0003l004hc3g3mfu",
+        "ts": "2025-12-31T22:01:35+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Wow https://t.co/rjJRr36jYQ"
+      },
+      {
+        "id": "cmjukl09s000al00472m1kdz4",
+        "ts": "2025-12-31T22:06:10+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Congratulations to the @Starlink team for achieving activati"
+      },
+      {
+        "id": "cmjukl09s0007l004wl0m8u90",
+        "ts": "2025-12-31T22:08:20+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Congrats on 6M drive units! https://t.co/LKxpX5yZkd"
+      },
+      {
+        "id": "cmjulaqi6000cl004v3ymlfge",
+        "ts": "2025-12-31T22:29:59+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Grok solves tough problem https://t.co/OVfI7Vu638"
+      },
+      {
+        "id": "cmjulnl8p000el0040e0silg9",
+        "ts": "2025-12-31T22:35:39+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Seriously \ud83d\ude02 https://t.co/3Yea688wub"
+      },
+      {
+        "id": "cmjum6vnj000jl0046mjzwf2h",
+        "ts": "2025-12-31T22:50:28+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Yes https://t.co/uD00mXtuRm"
+      },
+      {
+        "id": "cmjum6vnj000il004tb4iidpb",
+        "ts": "2025-12-31T22:51:38+00:00",
+        "utc_hour": 22,
+        "text_prefix": "Exactly https://t.co/PrmCy6orVP"
+      },
+      {
+        "id": "cmjum6vnj000hl004vgdipm3i",
+        "ts": "2025-12-31T22:52:11+00:00",
+        "utc_hour": 22,
+        "text_prefix": "That would be amazing \ud83e\udd29 https://t.co/TNFfUMQATs"
+      },
+      {
+        "id": "cmjumjqjn000ol004ebohbpwj",
+        "ts": "2025-12-31T23:04:13+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Whether by design or not, replacement is an objective realit"
+      },
+      {
+        "id": "cmjunsr160001ic04elr8f8eo",
+        "ts": "2025-12-31T23:38:19+00:00",
+        "utc_hour": 23,
+        "text_prefix": "That is what\u2019s needed to stop the fraud https://t.co/DdLwCI3"
+      },
+      {
+        "id": "cmjuoc1av0006ic04i1ahfdj4",
+        "ts": "2025-12-31T23:51:10+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Neuralink will start high-volume production of brain-compute"
+      },
+      {
+        "id": "cmjuoc1av0005ic04ylec3rit",
+        "ts": "2025-12-31T23:53:32+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Not exactly Lex-Luthor-smart fraud \ud83d\ude11 https://t.co/VNKtI9TcEP"
+      },
+      {
+        "id": "cmjuoc1av0004ic04mjayuwwh",
+        "ts": "2025-12-31T23:54:12+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Correct https://t.co/5cfrjlZQGI"
+      },
+      {
+        "id": "cmjuq4c9h0007ic047fwjkx37",
+        "ts": "2026-01-01T00:43:38+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Yup https://t.co/UXFiWR7Zgb"
+      },
+      {
+        "id": "cmjuqarsq0009ic04il6svjxv",
+        "ts": "2026-01-01T00:49:54+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Also, they killed American soldiers in Somalia and did unspe"
+      },
+      {
+        "id": "cmjuqh72g000cic04xib9mjil",
+        "ts": "2026-01-01T00:50:28+00:00",
+        "utc_hour": 0,
+        "text_prefix": "https://t.co/XQVexBMgg9"
+      },
+      {
+        "id": "cmjuqh72g000aic04cba4zozh",
+        "ts": "2026-01-01T00:54:18+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Welcome to Texas!\n\nNo one will fight harder for the independ"
+      },
+      {
+        "id": "cmjuqnmlz000dic04o5csk0en",
+        "ts": "2026-01-01T00:56:56+00:00",
+        "utc_hour": 0,
+        "text_prefix": "And this is how anyone of honor should be! https://t.co/obfB"
+      },
+      {
+        "id": "cmjus9hx70001kv04yp9khqa8",
+        "ts": "2026-01-01T01:42:48+00:00",
+        "utc_hour": 1,
+        "text_prefix": "I call him \u201cTraitor Tim\u201d for a reason. \n\nTim Walz is a trait"
+      },
+      {
+        "id": "cmjus9hx70000kv04fdlyf6r6",
+        "ts": "2026-01-01T01:43:21+00:00",
+        "utc_hour": 1,
+        "text_prefix": "This is the way https://t.co/H777daoJNK"
+      },
+      {
+        "id": "cmjusz8az0005kv04vr6upp7z",
+        "ts": "2026-01-01T02:01:50+00:00",
+        "utc_hour": 2,
+        "text_prefix": "I paid so much in taxes one year that it broke the IRS compu"
+      },
+      {
+        "id": "cmjusz8az0004kv04g66kz6mb",
+        "ts": "2026-01-01T02:02:12+00:00",
+        "utc_hour": 2,
+        "text_prefix": "https://t.co/uWZOP7Y7Cj"
+      },
+      {
+        "id": "cmjusz8az0003kv04weh1i107",
+        "ts": "2026-01-01T02:04:27+00:00",
+        "utc_hour": 2,
+        "text_prefix": "It ends now https://t.co/PX17MZ8FuX"
+      },
+      {
+        "id": "cmjutc2uj0006kv048moxdkx1",
+        "ts": "2026-01-01T02:12:00+00:00",
+        "utc_hour": 2,
+        "text_prefix": "Kind hot ngl https://t.co/Xbo4MEVZeF"
+      },
+      {
+        "id": "cmjv6wrik0000i904pmnhjwv0",
+        "ts": "2026-01-01T08:34:22+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Happy New Year!\n\n2026 will be a banger"
+      },
+      {
+        "id": "cmjvxcers0000js048g2hnczs",
+        "ts": "2026-01-01T20:54:41+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Fraud used to make political donations https://t.co/TniqtAjo"
+      },
+      {
+        "id": "cmjvxiu860003js04udms3z8k",
+        "ts": "2026-01-01T20:57:59+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Good question https://t.co/lBjC0SYr8I"
+      },
+      {
+        "id": "cmjvxiu860002js04jgnh8cr3",
+        "ts": "2026-01-01T20:58:56+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Yes https://t.co/Z3IFEq1hPY"
+      },
+      {
+        "id": "cmjvxiug60009js04fdo2c0g3",
+        "ts": "2026-01-01T21:00:21+00:00",
+        "utc_hour": 21,
+        "text_prefix": "America is toast if the radical left wins. \n\nThey will open "
+      },
+      {
+        "id": "cmjvxp9mu000cjs04igbh3fon",
+        "ts": "2026-01-01T21:01:55+00:00",
+        "utc_hour": 21,
+        "text_prefix": "My friend\u2019s wife was killed by an illegal immigrant driving "
+      },
+      {
+        "id": "cmjvxp9mu000ajs0481tcorn6",
+        "ts": "2026-01-01T21:02:54+00:00",
+        "utc_hour": 21,
+        "text_prefix": "\ud83c\udfaf https://t.co/Ipf4KxIO50"
+      },
+      {
+        "id": "cmjvxvp77000fjs04xzznnesk",
+        "ts": "2026-01-01T21:05:25+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Try it!\n\nLast year, Grok saved the life of a man in Norway b"
+      },
+      {
+        "id": "cmjvxvp77000djs04u03sqd5x",
+        "ts": "2026-01-01T21:10:05+00:00",
+        "utc_hour": 21,
+        "text_prefix": "California didn\u2019t even have slaves!\n\nWhy is it right for som"
+      },
+      {
+        "id": "cmjvy24nd000ijs04w573lyqu",
+        "ts": "2026-01-01T21:11:40+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Please help us make Grok as perfect as possible. \n\nYour supp"
+      },
+      {
+        "id": "cmjvy24nd000gjs046ycxnvcq",
+        "ts": "2026-01-01T21:12:21+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Yes https://t.co/xKfQYh1FUR"
+      },
+      {
+        "id": "cmjw1zl970001kv04b5jkg9di",
+        "ts": "2026-01-01T23:01:13+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Wonderful people https://t.co/KdlKDW6f61"
+      },
+      {
+        "id": "cmjw260tr0003kv04gxktwxgp",
+        "ts": "2026-01-01T23:06:48+00:00",
+        "utc_hour": 23,
+        "text_prefix": "This was so messed up prioritizing illegals over Americans! "
+      },
+      {
+        "id": "cmjw260tr0002kv046iwdre4v",
+        "ts": "2026-01-01T23:07:14+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Grok \u2764\ufe0f https://t.co/6ZWWoOyIPN"
+      },
+      {
+        "id": "cmjw2ivqs0006kv04552hf9oc",
+        "ts": "2026-01-01T23:16:25+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Grok \u2764\ufe0f https://t.co/ihtAPao22f"
+      },
+      {
+        "id": "cmjw2ivqs0005kv04kwfr4mha",
+        "ts": "2026-01-01T23:17:33+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Jensen rocks! https://t.co/nIoGP8rMmm"
+      },
+      {
+        "id": "cmjw2pb9w000akv04316sngbb",
+        "ts": "2026-01-01T23:20:40+00:00",
+        "utc_hour": 23,
+        "text_prefix": "This is a super important point https://t.co/OdF1yikeFd"
+      },
+      {
+        "id": "cmjw2pb9w0009kv04hoauua2t",
+        "ts": "2026-01-01T23:23:47+00:00",
+        "utc_hour": 23,
+        "text_prefix": "\ud83e\udd23\ud83e\udd23 https://t.co/b6ikV7IFkR"
+      },
+      {
+        "id": "cmjw2pb9w0007kv04fo083hxb",
+        "ts": "2026-01-01T23:25:01+00:00",
+        "utc_hour": 23,
+        "text_prefix": "And that\u2019s exactly what they\u2019ve been doing https://t.co/iexv"
+      },
+      {
+        "id": "cmjw2vqs1000bkv04slg95ez4",
+        "ts": "2026-01-01T23:25:30+00:00",
+        "utc_hour": 23,
+        "text_prefix": "Paying for voters to come illegally to America and enabling "
+      },
+      {
+        "id": "cmjwf7fec0006jp04kvgut6wj",
+        "ts": "2026-01-02T05:15:20+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Then it is war https://t.co/KdlKDW6f61"
+      },
+      {
+        "id": "cmjwfqqfc000djp04rr1uh31p",
+        "ts": "2026-01-02T05:27:04+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Fraud at extreme scale https://t.co/xOMM7ZGLzv"
+      },
+      {
+        "id": "cmjwfqqfc000bjp048gxepqmw",
+        "ts": "2026-01-02T05:28:12+00:00",
+        "utc_hour": 5,
+        "text_prefix": "True https://t.co/zO2zciEowL"
+      },
+      {
+        "id": "cmjwfqqfc000ajp04trkgyj7c",
+        "ts": "2026-01-02T05:28:56+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Clinton committed a heinous crime against the American peopl"
+      },
+      {
+        "id": "cmjwfx5o2000jjp04hbjbgqhw",
+        "ts": "2026-01-02T05:31:01+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Wow https://t.co/6uDfmZH4hc"
+      },
+      {
+        "id": "cmjwfx5o2000ijp04e75eb56e",
+        "ts": "2026-01-02T05:32:35+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Double-standard https://t.co/2IxBaQtbGF"
+      },
+      {
+        "id": "cmjwfx5o2000hjp04iajk9fkj",
+        "ts": "2026-01-02T05:34:04+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Wow https://t.co/UIJ48eY1av"
+      },
+      {
+        "id": "cmjwfx5o2000gjp04evu6o183",
+        "ts": "2026-01-02T05:34:28+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Grok is awesome https://t.co/Nlqw9HeDF9"
+      },
+      {
+        "id": "cmjwvzv4c0000ky0402sh11jv",
+        "ts": "2026-01-02T13:05:20+00:00",
+        "utc_hour": 13,
+        "text_prefix": "True https://t.co/MAZA3PJqaX"
+      },
+      {
+        "id": "cmjww6aow0004ky04on8tag7u",
+        "ts": "2026-01-02T13:06:20+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Yup https://t.co/E3LjRZuzK9"
+      },
+      {
+        "id": "cmjww6aow0003ky04fbcimbks",
+        "ts": "2026-01-02T13:07:07+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Yes, it is the biggest crime in American history https://t.c"
+      },
+      {
+        "id": "cmjwxs6d90000l804rl27ogox",
+        "ts": "2026-01-02T13:55:10+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Grokipedia is growing rapidly. Will far exceed Wikipedia thi"
+      },
+      {
+        "id": "cmjx352jc0000ju050p7099do",
+        "ts": "2026-01-02T16:25:18+00:00",
+        "utc_hour": 16,
+        "text_prefix": "They are all lying propagandists https://t.co/eaj5iZ2aUj"
+      },
+      {
+        "id": "cmjx3bi2x0008ju05trbpdekf",
+        "ts": "2026-01-02T16:26:10+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Grok https://t.co/9uk0Q2tdw6"
+      },
+      {
+        "id": "cmjx3bi2x0007ju057vf3eos6",
+        "ts": "2026-01-02T16:26:30+00:00",
+        "utc_hour": 16,
+        "text_prefix": "\ud83e\udd16 https://t.co/EcxWSx9qNg"
+      },
+      {
+        "id": "cmjx3bi2x0005ju05eitdyptu",
+        "ts": "2026-01-02T16:27:41+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Just telling it like it is https://t.co/rEGFSsiQpG"
+      },
+      {
+        "id": "cmjx3bi2x0004ju05c1bros10",
+        "ts": "2026-01-02T16:29:34+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Exactly. \n\nThe \u201cDemocratic\u201d Party paid to import voters from"
+      },
+      {
+        "id": "cmjx3bi2x0001ju05yu3es2xh",
+        "ts": "2026-01-02T16:30:17+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Fire him https://t.co/DT5SdKi6bE"
+      },
+      {
+        "id": "cmjx3od3e000dju05dsmkkvgp",
+        "ts": "2026-01-02T16:38:29+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Grok https://t.co/N2YL0vpUm6"
+      },
+      {
+        "id": "cmjx3od3e000cju05zjmt67f5",
+        "ts": "2026-01-02T16:38:51+00:00",
+        "utc_hour": 16,
+        "text_prefix": "That\u2019s not easy https://t.co/uSa8C9daLS"
+      },
+      {
+        "id": "cmjx3od3e000bju05pf1tsxk8",
+        "ts": "2026-01-02T16:40:19+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Because they aren\u2019t actually news organizations, they are le"
+      },
+      {
+        "id": "cmjx3usjn000jju056pqbshhp",
+        "ts": "2026-01-02T16:40:59+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Arrest him https://t.co/sz8ZBcWoTC"
+      },
+      {
+        "id": "cmjx3usjn000iju054o1aql4e",
+        "ts": "2026-01-02T16:41:46+00:00",
+        "utc_hour": 16,
+        "text_prefix": "True https://t.co/6Civl6oN0n"
+      },
+      {
+        "id": "cmjx3usjn000hju05agzjh3bf",
+        "ts": "2026-01-02T16:44:04+00:00",
+        "utc_hour": 16,
+        "text_prefix": "USAID was not just an apple with a few worms inside, it was "
+      },
+      {
+        "id": "cmjx3usjn000gju05d3b3054h",
+        "ts": "2026-01-02T16:44:24+00:00",
+        "utc_hour": 16,
+        "text_prefix": "They lie https://t.co/b8bzJukcO5"
+      },
+      {
+        "id": "cmjx3usjn000fju05lw8blnn6",
+        "ts": "2026-01-02T16:44:40+00:00",
+        "utc_hour": 16,
+        "text_prefix": "\ud83d\udcaf https://t.co/yJhBYY5JwM"
+      },
+      {
+        "id": "cmjx41823000kju05pnaw47sg",
+        "ts": "2026-01-02T16:48:16+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Exactly https://t.co/UlZGsIuZcM"
+      },
+      {
+        "id": "cmjx47no7000mju0585zxc15f",
+        "ts": "2026-01-02T16:54:03+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Not sure why, but I couldn\u2019t stop laughing about this one \ud83e\udd23\ud83e\udd23"
+      },
+      {
+        "id": "cmjx4qvlb000nju053axjjzw5",
+        "ts": "2026-01-02T17:08:46+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Election funding via fraud https://t.co/xXLPGr2oEj"
+      },
+      {
+        "id": "cmjx6w1dr000qju05a1o7cu1y",
+        "ts": "2026-01-02T18:08:42+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Yes https://t.co/WP6lbLSBAh"
+      },
+      {
+        "id": "cmjx72grj000tju05qvyq8h36",
+        "ts": "2026-01-02T18:11:16+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Absolutely https://t.co/FPoKRgRyx1"
+      },
+      {
+        "id": "cmjx72grj000sju05vm4y21zb",
+        "ts": "2026-01-02T18:15:05+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Yeah, it\u2019s insane https://t.co/oUCRO0xhTh"
+      },
+      {
+        "id": "cmjx78w8p000uju050ygmvsh8",
+        "ts": "2026-01-02T18:19:34+00:00",
+        "utc_hour": 18,
+        "text_prefix": "True https://t.co/IZ11tpqJCK"
+      },
+      {
+        "id": "cmjxaa7hq0001ih04ywx9sn6i",
+        "ts": "2026-01-02T19:43:28+00:00",
+        "utc_hour": 19,
+        "text_prefix": "True https://t.co/asXWOF2SMg"
+      },
+      {
+        "id": "cmjxaa7hq0000ih04tcq4y0rd",
+        "ts": "2026-01-02T19:44:07+00:00",
+        "utc_hour": 19,
+        "text_prefix": "PASS VOTER ID https://t.co/uXhOEVTbE6"
+      },
+      {
+        "id": "cmjxktkzb0004la04jzfh3voc",
+        "ts": "2026-01-03T00:38:52+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Grok \ud83e\udd47 https://t.co/tTn30MeHRt"
+      },
+      {
+        "id": "cmjxqjcf80004le047ww21rpt",
+        "ts": "2026-01-03T03:19:05+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Silence of the Lambs was literally about a trans serial kill"
+      },
+      {
+        "id": "cmjxqprtg0005le043jt24wf6",
+        "ts": "2026-01-03T03:20:27+00:00",
+        "utc_hour": 3,
+        "text_prefix": "True https://t.co/OGqZctzzhw"
+      },
+      {
+        "id": "cmjxrlxc1000cle04l8chxopl",
+        "ts": "2026-01-03T03:48:15+00:00",
+        "utc_hour": 3,
+        "text_prefix": "So true \ud83d\ude02 https://t.co/pTfkKUeXln"
+      },
+      {
+        "id": "cmjxrysay000fle04fx60k0d4",
+        "ts": "2026-01-03T03:56:32+00:00",
+        "utc_hour": 3,
+        "text_prefix": "\ud83e\udd23\ud83e\udd23 https://t.co/3ve8wtLAw5"
+      },
+      {
+        "id": "cmjxrysay000ele04nkoci7zh",
+        "ts": "2026-01-03T03:58:17+00:00",
+        "utc_hour": 3,
+        "text_prefix": "Grok https://t.co/UukMaKxeQv"
+      },
+      {
+        "id": "cmjxsbnhp000gle04roufv9p6",
+        "ts": "2026-01-03T04:05:35+00:00",
+        "utc_hour": 4,
+        "text_prefix": "Long time ago https://t.co/WkPiQvFU45"
+      },
+      {
+        "id": "cmjxvjdw40003l804jzd61zzy",
+        "ts": "2026-01-03T05:37:02+00:00",
+        "utc_hour": 5,
+        "text_prefix": "I am confident at this point that restoring full body functi"
+      },
+      {
+        "id": "cmjxvw8x30004l804n6sd0ahk",
+        "ts": "2026-01-03T05:49:45+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Try it! https://t.co/dnRSycuWXX"
+      },
+      {
+        "id": "cmjxxi48c0007l8047y71tzbo",
+        "ts": "2026-01-03T06:35:16+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Wow https://t.co/NjC0R3ri6L"
+      },
+      {
+        "id": "cmjxy1eh1000bl804xn7z9x3c",
+        "ts": "2026-01-03T06:47:13+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Made with @Grok Imagine https://t.co/XWPsWtEEUe"
+      },
+      {
+        "id": "cmjxy1eh1000al804kt4qlla8",
+        "ts": "2026-01-03T06:49:20+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Yes https://t.co/gJ8WILzeOM"
+      },
+      {
+        "id": "cmjxy7u3y000dl804s36evn1m",
+        "ts": "2026-01-03T06:52:12+00:00",
+        "utc_hour": 6,
+        "text_prefix": "\u2026 https://t.co/9euaSMbEYs"
+      },
+      {
+        "id": "cmjxy7u3y000cl804x34xuls1",
+        "ts": "2026-01-03T06:54:57+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Yes https://t.co/X9gMeT0eo0"
+      },
+      {
+        "id": "cmjxzguhh0000l504asuwda61",
+        "ts": "2026-01-03T07:29:01+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Yeah! https://t.co/iAN70UH6Tx"
+      },
+      {
+        "id": "cmjygm4t30002l704gy1j5u6a",
+        "ts": "2026-01-03T15:27:59+00:00",
+        "utc_hour": 15,
+        "text_prefix": "\ud83d\udcaf https://t.co/EpYQeRObj4"
+      },
+      {
+        "id": "cmjygm4t30001l7047zheyr53",
+        "ts": "2026-01-03T15:29:48+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Now for the find out part of FAFO https://t.co/5Xx5MqaNFP"
+      },
+      {
+        "id": "cmjygsk6o0003l704whivr0z3",
+        "ts": "2026-01-03T15:30:47+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Cool \ud83c\uddec\ud83c\udde7 https://t.co/macLpmZdvS"
+      },
+      {
+        "id": "cmjygyzqk0005l7042jkok16c",
+        "ts": "2026-01-03T15:39:09+00:00",
+        "utc_hour": 15,
+        "text_prefix": "True https://t.co/cBl8c45Wfj"
+      },
+      {
+        "id": "cmjyk0ast0001lg04ojdm01hz",
+        "ts": "2026-01-03T17:02:24+00:00",
+        "utc_hour": 17,
+        "text_prefix": "YES https://t.co/z8jLkPhWib"
+      },
+      {
+        "id": "cmjylfqlr0002lg04ir65l8xj",
+        "ts": "2026-01-03T17:44:16+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Veritas https://t.co/yAiyPDJgMJ"
+      },
+      {
+        "id": "cmjylm6dx0003lg04ii37f2ph",
+        "ts": "2026-01-03T17:50:17+00:00",
+        "utc_hour": 17,
+        "text_prefix": "Congratulations, President Trump!\n\nThis is a win for the wor"
+      },
+      {
+        "id": "cmjylsln10005lg0448w5yw3o",
+        "ts": "2026-01-03T17:54:03+00:00",
+        "utc_hour": 17,
+        "text_prefix": "I support this \ud83d\udcaf https://t.co/MFckQ5VWqr"
+      },
+      {
+        "id": "cmjylz12g0008lg0497r1pis1",
+        "ts": "2026-01-03T17:55:53+00:00",
+        "utc_hour": 17,
+        "text_prefix": "We\u2019re not kidding https://t.co/mi36mDcHLN"
+      },
+      {
+        "id": "cmjym5goa0009lg04vcvv3ot0",
+        "ts": "2026-01-03T18:02:21+00:00",
+        "utc_hour": 18,
+        "text_prefix": "\ud835\udd4f https://t.co/Mz7jmxvL4D"
+      },
+      {
+        "id": "cmjynrbxn0003jm04i43v3r67",
+        "ts": "2026-01-03T18:49:32+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Yes https://t.co/T9gJpDzbOG"
+      },
+      {
+        "id": "cmjypd7i80008jm04rxb2osbz",
+        "ts": "2026-01-03T19:30:28+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Long overdue prosperity is coming for the people of Venezuel"
+      },
+      {
+        "id": "cmjyrv85y0004l704nnaf85f4",
+        "ts": "2026-01-03T20:42:37+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Best way to use Grok https://t.co/C7xr9RdPSq"
+      },
+      {
+        "id": "cmjys831p0005l704ibr3bxen",
+        "ts": "2026-01-03T20:53:17+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Cool https://t.co/aJO8dePElm"
+      },
+      {
+        "id": "cmjysxt2a0007l704a0a9eiry",
+        "ts": "2026-01-03T21:14:13+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Yes https://t.co/mi36mDcHLN"
+      },
+      {
+        "id": "cmjyt48jy0008l7041hzgybrf",
+        "ts": "2026-01-03T21:16:38+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Big difference https://t.co/i85Xk2fKy2"
+      },
+      {
+        "id": "cmjyth3hc000al704np3dis7i",
+        "ts": "2026-01-03T21:27:03+00:00",
+        "utc_hour": 21,
+        "text_prefix": "It is heartwarming to see so many Venezuelans celebrating th"
+      },
+      {
+        "id": "cmjyu0duq000dl704ocpwrp5j",
+        "ts": "2026-01-03T21:40:22+00:00",
+        "utc_hour": 21,
+        "text_prefix": "\u2764\ufe0f\ud83c\uddfb\ud83c\uddea Venezuela ahora puede tener la prosperidad que merece \ud83c\uddfb"
+      },
+      {
+        "id": "cmjyud8s9000fl7048nnvqum9",
+        "ts": "2026-01-03T21:52:37+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Grok now hitting #1 on the App Store in one country after an"
+      },
+      {
+        "id": "cmjyud8s8000el704c88wq5zt",
+        "ts": "2026-01-03T21:55:09+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Grok ftw https://t.co/XwZ1yD1OKR"
+      },
+      {
+        "id": "cmjyz0gbn0006kz04j28uts42",
+        "ts": "2026-01-04T00:00:38+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Making progress https://t.co/Tyz5eCtgrW"
+      },
+      {
+        "id": "cmjyz0jvb0007kz04ayxwjhir",
+        "ts": "2026-01-04T00:05:21+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Send files via \ud835\udd4f Chat with full encryption. Much more secure"
+      },
+      {
+        "id": "cmjyz6w1s0000jo049o3wohz1",
+        "ts": "2026-01-04T00:06:16+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Starship 4 will be another 10% to 20% longer https://t.co/21"
+      },
+      {
+        "id": "cmjz9woiw0001l804ala50v5d",
+        "ts": "2026-01-04T05:09:05+00:00",
+        "utc_hour": 5,
+        "text_prefix": "In support of the people of Venezuela \ud83c\uddfb\ud83c\uddea https://t.co/JKxOFW"
+      },
+      {
+        "id": "cmjzb5p050007l804vf2qa3g3",
+        "ts": "2026-01-04T05:42:30+00:00",
+        "utc_hour": 5,
+        "text_prefix": "New version of the Grok just dropped https://t.co/zxRiSRdqRL"
+      },
+      {
+        "id": "cmjzbc4hn0008l804hrtr1dbn",
+        "ts": "2026-01-04T05:50:11+00:00",
+        "utc_hour": 5,
+        "text_prefix": "https://t.co/xnWICbYUAj"
+      },
+      {
+        "id": "cmjzbozg2000cl804xkfemit8",
+        "ts": "2026-01-04T06:00:08+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Grok https://t.co/mBkH3g8Nci"
+      },
+      {
+        "id": "cmjzbveuk000dl804cswi2rae",
+        "ts": "2026-01-04T06:04:34+00:00",
+        "utc_hour": 6,
+        "text_prefix": "https://t.co/QWOZog4z9u"
+      },
+      {
+        "id": "cmjzc1ufa000gl8042pphakel",
+        "ts": "2026-01-04T06:05:54+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Instantly turn family old family photos into videos with Gro"
+      },
+      {
+        "id": "cmjzf9l5d0002jp04qe1xwuxq",
+        "ts": "2026-01-04T07:36:12+00:00",
+        "utc_hour": 7,
+        "text_prefix": "https://t.co/nc1f41KdLK"
+      },
+      {
+        "id": "cmjzf9l5d0001jp049k06057i",
+        "ts": "2026-01-04T07:36:46+00:00",
+        "utc_hour": 7,
+        "text_prefix": "\ud83d\udcab https://t.co/cH517jHqyF"
+      },
+      {
+        "id": "cmjzgc6280004jp04ts40d8z7",
+        "ts": "2026-01-04T08:09:33+00:00",
+        "utc_hour": 8,
+        "text_prefix": "One day \u2026 https://t.co/RPYcqrRvsl"
+      },
+      {
+        "id": "cmjzh1w3r0006jp0407ysit5l",
+        "ts": "2026-01-04T08:25:24+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Big difference https://t.co/FrKYzptOBK"
+      },
+      {
+        "id": "cmjzh8bf10008jp04hxtqqffk",
+        "ts": "2026-01-04T08:30:37+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Just released a major upgrade to @Grok Imagine!\n\nAnother maj"
+      },
+      {
+        "id": "cmjzh8bf10007jp04tzyxfezp",
+        "ts": "2026-01-04T08:32:07+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Baby me talking on a toy telephone https://t.co/EIu4mgpyhb"
+      },
+      {
+        "id": "cmjzhl6n6000bjp0498zj2a0b",
+        "ts": "2026-01-04T08:41:21+00:00",
+        "utc_hour": 8,
+        "text_prefix": "So true regarding Maxwell. He was incredible. https://t.co/m"
+      },
+      {
+        "id": "cmjzhy1c4000djp04kihgbynp",
+        "ts": "2026-01-04T08:51:14+00:00",
+        "utc_hour": 8,
+        "text_prefix": "https://t.co/1qkRC2ZNWt"
+      },
+      {
+        "id": "cmjzshf050000jp04qu284j3y",
+        "ts": "2026-01-04T13:50:18+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Interesting https://t.co/uzQSjarw7v"
+      },
+      {
+        "id": "cmjzsnuic0002jp04go1tskpq",
+        "ts": "2026-01-04T13:53:51+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Yes, at massive scale!\n\nIt is the biggest vote-buying fraud "
+      },
+      {
+        "id": "cmjzsu9sj0003jp043wqal80n",
+        "ts": "2026-01-04T13:56:30+00:00",
+        "utc_hour": 13,
+        "text_prefix": "That\u2019s all the difference in the world https://t.co/BhNmDqPU"
+      },
+      {
+        "id": "cmjzt0pcg0007jp04sjk9etu6",
+        "ts": "2026-01-04T14:00:51+00:00",
+        "utc_hour": 14,
+        "text_prefix": "How to use @Grok Imagine to create amazing images and videos"
+      },
+      {
+        "id": "cmjzt0pcg0006jp04yh2invkp",
+        "ts": "2026-01-04T14:01:41+00:00",
+        "utc_hour": 14,
+        "text_prefix": "True https://t.co/ch9dBGxIvG"
+      },
+      {
+        "id": "cmjzt0pcg0005jp041e5cewl1",
+        "ts": "2026-01-04T14:04:53+00:00",
+        "utc_hour": 14,
+        "text_prefix": "xAI https://t.co/O1XiOup6gM"
+      },
+      {
+        "id": "cmjztjzxb000ajp04v13j44ju",
+        "ts": "2026-01-04T14:17:51+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Yes https://t.co/P6McqOSuHU"
+      },
+      {
+        "id": "cmjztqfet000bjp04598txbs3",
+        "ts": "2026-01-04T14:25:19+00:00",
+        "utc_hour": 14,
+        "text_prefix": "\ud83e\udd14 https://t.co/hxDFdtTAgp"
+      },
+      {
+        "id": "cmjzvcapp000ijp042ygor8sx",
+        "ts": "2026-01-04T15:08:25+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Very important https://t.co/DLQ9bQ8EIs"
+      },
+      {
+        "id": "cmjzviqbe000kjp04vpmde06t",
+        "ts": "2026-01-04T15:13:16+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Voice and music also automatically generated by Grok https:/"
+      },
+      {
+        "id": "cmjzvp5ke000njp047sttxfus",
+        "ts": "2026-01-04T15:17:38+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Well said\n https://t.co/bUkQoeENCe"
+      },
+      {
+        "id": "cmjzvp5ke000mjp04u7df5ny8",
+        "ts": "2026-01-04T15:19:52+00:00",
+        "utc_hour": 15,
+        "text_prefix": "\ud83d\ude02 https://t.co/u3yHPoFdUw"
+      },
+      {
+        "id": "cmjzvvl5y000ojp0476ina5a0",
+        "ts": "2026-01-04T15:22:52+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Another major Grok Imagine improvement coming end of month h"
+      },
+      {
+        "id": "cmjzxb0pe0000ie04zejbapbt",
+        "ts": "2026-01-04T16:03:50+00:00",
+        "utc_hour": 16,
+        "text_prefix": "\ud83d\ude02 https://t.co/d6N806NIhY"
+      },
+      {
+        "id": "cmjzxhgib0002ie04l3ftg3k2",
+        "ts": "2026-01-04T16:05:59+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Yes, at massive volume. Maybe as high as 10,000 ships per ye"
+      },
+      {
+        "id": "cmjzxub6t0009ie04d5e5y2gf",
+        "ts": "2026-01-04T16:16:32+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Apocalypse Meow \ud83d\ude02 https://t.co/F9oCE497kD"
+      },
+      {
+        "id": "cmk04mnkc0002jo04t9dq4kk1",
+        "ts": "2026-01-04T19:27:46+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Yes https://t.co/Ni2x9jwaFF"
+      },
+      {
+        "id": "cmk05vns30006jo04krlsoscg",
+        "ts": "2026-01-04T20:05:00+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Schedule any prompt to run automatically with @Grok, includi"
+      },
+      {
+        "id": "cmk0623kv0007jo04xq2txj9l",
+        "ts": "2026-01-04T20:08:56+00:00",
+        "utc_hour": 20,
+        "text_prefix": "\ud835\udd4f https://t.co/VPdOxcQ7Uo"
+      },
+      {
+        "id": "cmk06le130009jo04d57cgb92",
+        "ts": "2026-01-04T20:24:03+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Had a lovely dinner last night with @POTUS and @FLOTUS.\n\n202"
+      },
+      {
+        "id": "cmk0vyg650000k404tf4nh5r5",
+        "ts": "2026-01-05T08:14:49+00:00",
+        "utc_hour": 8,
+        "text_prefix": "\ud83d\udd25\ud83d\udd25 https://t.co/PkU6zP1Fnl"
+      },
+      {
+        "id": "cmk18zugv0002lb04i7wdgwpd",
+        "ts": "2026-01-05T14:17:30+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Grok https://t.co/fCw9NuPX5y"
+      },
+      {
+        "id": "cmk18zugv0001lb04z8ud8t7f",
+        "ts": "2026-01-05T14:19:08+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Grok Imagine https://t.co/ih5sO3E7ju"
+      },
+      {
+        "id": "cmk19j4zn0005lb04r9pyae8a",
+        "ts": "2026-01-05T14:33:11+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Made with @Grok Imagine\n https://t.co/s01GFu06gU"
+      },
+      {
+        "id": "cmk1a2fsl0004l204piaqv0l4",
+        "ts": "2026-01-05T14:45:43+00:00",
+        "utc_hour": 14,
+        "text_prefix": "\ud83e\udd23\ud83e\udd23 https://t.co/bu6gXtQF7g"
+      },
+      {
+        "id": "cmk1a8vvd000bl204kr644rcg",
+        "ts": "2026-01-05T14:52:37+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Grok https://t.co/u35aNIzRwq"
+      },
+      {
+        "id": "cmk1a8vvd0009l204c912w4rh",
+        "ts": "2026-01-05T14:53:34+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Yeah https://t.co/Kj0I7PP9DL"
+      },
+      {
+        "id": "cmk1a8vvd0008l204zsbbsf8q",
+        "ts": "2026-01-05T14:54:12+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Based https://t.co/a5gK3ixhVk"
+      },
+      {
+        "id": "cmk1a8vvd0007l204dq77xnn6",
+        "ts": "2026-01-05T14:54:34+00:00",
+        "utc_hour": 14,
+        "text_prefix": "True https://t.co/6LOShiQGiJ"
+      },
+      {
+        "id": "cmk1a8vvd0005l204a2xa7ju2",
+        "ts": "2026-01-05T14:55:09+00:00",
+        "utc_hour": 14,
+        "text_prefix": "\ud83d\udcaf https://t.co/Dbv8eH9iyD"
+      },
+      {
+        "id": "cmk1alqko000el204ivaujj8c",
+        "ts": "2026-01-05T15:03:17+00:00",
+        "utc_hour": 15,
+        "text_prefix": "\ud83d\ude0e https://t.co/1TY2jjOYtp"
+      },
+      {
+        "id": "cmk1alqko000dl204jlxv106l",
+        "ts": "2026-01-05T15:05:19+00:00",
+        "utc_hour": 15,
+        "text_prefix": "And so we bid adieu or whatever they say in Somali to Traito"
+      },
+      {
+        "id": "cmk1aylt4000fl204ozmwet8x",
+        "ts": "2026-01-05T15:13:42+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Put the flag of Minnesota back https://t.co/rURLQjJb3l"
+      },
+      {
+        "id": "cmk1bbgul0000ld05o0pp6yod",
+        "ts": "2026-01-05T15:24:10+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Seems like we could just make \u201cspend a week at Disneyland\u201d t"
+      },
+      {
+        "id": "cmk1bobqg0001ld05k08tl72m",
+        "ts": "2026-01-05T15:31:31+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Banger \ud83d\ude02 https://t.co/u5kA0RVW9q"
+      },
+      {
+        "id": "cmk1cxc330004ld05358x30e8",
+        "ts": "2026-01-05T16:06:54+00:00",
+        "utc_hour": 16,
+        "text_prefix": "One giant scam https://t.co/Kn1geECO6q"
+      },
+      {
+        "id": "cmk1d3rgh0006ld052gvqhsjh",
+        "ts": "2026-01-05T16:10:30+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Zoolander-level-dumb giant scam https://t.co/4kaEwuczNk"
+      },
+      {
+        "id": "cmk1da6xs0007ld05r4zmm17d",
+        "ts": "2026-01-05T16:19:46+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Theory of Mind https://t.co/LUfTv3BtVK"
+      },
+      {
+        "id": "cmk1dgmpo0008ld05b5wsjoxe",
+        "ts": "2026-01-05T16:23:18+00:00",
+        "utc_hour": 16,
+        "text_prefix": "\ud83d\ude11 https://t.co/0wjcblc1OI"
+      },
+      {
+        "id": "cmk1ej86x000eld0573swmycu",
+        "ts": "2026-01-05T16:51:31+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Hard truth https://t.co/DFvFeNlyTl"
+      },
+      {
+        "id": "cmk1ej86x000cld05na37d4fo",
+        "ts": "2026-01-05T16:55:17+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Walz replaced the Minnesota state flag with the Somalia flag"
+      },
+      {
+        "id": "cmk1mkjzw0003ic04whqoqzpp",
+        "ts": "2026-01-05T20:35:48+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Grok https://t.co/V3FH0XKdZl"
+      },
+      {
+        "id": "cmk1mkjzw0001ic040f8a5gyv",
+        "ts": "2026-01-05T20:38:09+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Wow https://t.co/vMzFoeMerq"
+      },
+      {
+        "id": "cmk1mqzo90005ic04rz0wsie3",
+        "ts": "2026-01-05T20:41:14+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Don\u2019t let your cat rewire your breaker panel! https://t.co/k"
+      },
+      {
+        "id": "cmk1n3uha0007ic04xnyazxa7",
+        "ts": "2026-01-05T20:53:18+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Grok now #1 in Spain https://t.co/K2W9LHtR4R"
+      },
+      {
+        "id": "cmk1n3upb0008ic04j4hrgvl8",
+        "ts": "2026-01-05T20:55:21+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Just use @Grok https://t.co/iCHEwEtAmC"
+      },
+      {
+        "id": "cmk1ocuzs000dic04c0bdujwe",
+        "ts": "2026-01-05T21:28:38+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Tesla https://t.co/UW2Y28EZCJ"
+      },
+      {
+        "id": "cmk1tw7990000i504rq272uc1",
+        "ts": "2026-01-06T00:03:15+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Grok \ud83d\ude0e https://t.co/U5ejNkGSMJ"
+      },
+      {
+        "id": "cmk22aep60000l204osnu1h6p",
+        "ts": "2026-01-06T04:00:10+00:00",
+        "utc_hour": 4,
+        "text_prefix": "Those are not the eyes of a sane person https://t.co/s3Jzd3L"
+      },
+      {
+        "id": "cmk23pub60002l304e92ruhec",
+        "ts": "2026-01-06T04:38:13+00:00",
+        "utc_hour": 4,
+        "text_prefix": "The fraud in California, New York and Illinois is far greate"
+      },
+      {
+        "id": "cmk25i5o60004l3040o167poc",
+        "ts": "2026-01-06T05:29:51+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Worth watching Captain Phillips https://t.co/DfDaIjfS4C"
+      },
+      {
+        "id": "cmk25oknd0005l304fxzgtstj",
+        "ts": "2026-01-06T05:34:37+00:00",
+        "utc_hour": 5,
+        "text_prefix": "And we welcome any attempts to break \ud835\udd4f encryption https://t."
+      },
+      {
+        "id": "cmk25v05l0007l30418zdvypa",
+        "ts": "2026-01-06T05:38:22+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Progress https://t.co/tqN58oYzlH"
+      },
+      {
+        "id": "cmk26eam1000al304eqtbbkpg",
+        "ts": "2026-01-06T05:54:21+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Truth is stranger than fiction https://t.co/wrxSUi3nKc"
+      },
+      {
+        "id": "cmk27ag2h000el30433jm68no",
+        "ts": "2026-01-06T06:18:08+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Worth a listen https://t.co/SgRZP1KnmR"
+      },
+      {
+        "id": "cmk2mnfha0003l104zm9cuas6",
+        "ts": "2026-01-06T13:28:23+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Half a million dollars a month stolen by a single fake store"
+      },
+      {
+        "id": "cmk2mnfha0002l1041kfdopqk",
+        "ts": "2026-01-06T13:28:44+00:00",
+        "utc_hour": 13,
+        "text_prefix": "https://t.co/r1qb7L8e1D"
+      },
+      {
+        "id": "cmk2mtv7e0004l104u4liy3l1",
+        "ts": "2026-01-06T13:31:04+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Most of the legacy (formerly mainstream) media operates as a"
+      },
+      {
+        "id": "cmk2n0a9i0006l104f767ecbx",
+        "ts": "2026-01-06T13:35:32+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Hmm https://t.co/jirPDvGE4r"
+      },
+      {
+        "id": "cmk2nd5gf000bl104hv1r6ryf",
+        "ts": "2026-01-06T13:46:32+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Room for improvement https://t.co/a94mHvPBQf"
+      },
+      {
+        "id": "cmk2nd5gf000al104euv8iwme",
+        "ts": "2026-01-06T13:47:27+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Wow https://t.co/ZZwNwVcabT"
+      },
+      {
+        "id": "cmk2o2vhw000gl104eqpo3fg6",
+        "ts": "2026-01-06T14:09:01+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Grok helping people in real-time https://t.co/Cnx49gpO7W"
+      },
+      {
+        "id": "cmk2om5kz000il1043xdgmee8",
+        "ts": "2026-01-06T14:20:43+00:00",
+        "utc_hour": 14,
+        "text_prefix": "True https://t.co/ITi9LXzL0B"
+      },
+      {
+        "id": "cmk2om5kz000hl1048umncv9q",
+        "ts": "2026-01-06T14:24:00+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Cool https://t.co/ItM3NL20n1"
+      },
+      {
+        "id": "cmk2oz0xk0000i904am7bldq4",
+        "ts": "2026-01-06T14:31:13+00:00",
+        "utc_hour": 14,
+        "text_prefix": "One of the greatest crimes in history https://t.co/8Cqn6fWLR"
+      }
+    ],
+    "excluded": 304,
+    "no_timestamp": 0,
+    "total_raw": 542,
+    "window_start": "2025-12-30T16:00:00Z",
+    "window_end": "2026-01-06T16:00:00Z"
+  },
+  "oct28-nov4-2025": {
+    "countable": [
+      {
+        "id": "cmi4t026w00sqle04d57lee09",
+        "ts": "2025-10-31T00:17:35+00:00",
+        "utc_hour": 0,
+        "text_prefix": "@DaveAtherton20 !!"
+      },
+      {
+        "id": "cmi4t026w00sple04jxncg73c",
+        "ts": "2025-10-31T02:35:26+00:00",
+        "utc_hour": 2,
+        "text_prefix": "Starship lunar variant update https://t.co/5ooCqHB64g"
+      },
+      {
+        "id": "cmi4t026w00snle04d4m37bwg",
+        "ts": "2025-10-31T06:12:22+00:00",
+        "utc_hour": 6,
+        "text_prefix": "Starship will build Moonbase Alpha https://t.co/CD8jPHEvNf"
+      },
+      {
+        "id": "cmi4t026w00smle04kbr8llwp",
+        "ts": "2025-10-31T06:13:22+00:00",
+        "utc_hour": 6,
+        "text_prefix": "@unlimited_ls !!"
+      },
+      {
+        "id": "cmi4t026w00skle04z9p5z05q",
+        "ts": "2025-10-31T08:04:06+00:00",
+        "utc_hour": 8,
+        "text_prefix": "@YunTaTsai1 \ud83e\uddbe\u2764\ufe0f"
+      },
+      {
+        "id": "cmi4t026w00sjle047rdh4bt9",
+        "ts": "2025-10-31T08:11:05+00:00",
+        "utc_hour": 8,
+        "text_prefix": "@Yuchenj_UW Altman took a piece of almost every successful c"
+      },
+      {
+        "id": "cmi4t026w00sele04cq3esdgn",
+        "ts": "2025-10-31T08:19:23+00:00",
+        "utc_hour": 8,
+        "text_prefix": "The futuristic Tesla Diner is going well. Probably makes sen"
+      },
+      {
+        "id": "cmi4t026v00scle049wqwonop",
+        "ts": "2025-10-31T08:20:29+00:00",
+        "utc_hour": 8,
+        "text_prefix": "Thanks Cathie! https://t.co/E98nMiPuK2"
+      },
+      {
+        "id": "cmi4t026v00s9le04bxp83qz3",
+        "ts": "2025-10-31T08:23:41+00:00",
+        "utc_hour": 8,
+        "text_prefix": "And it will get even better soon! https://t.co/ArmRkw9jP6"
+      },
+      {
+        "id": "cmi4t026v00s8le04v4fq7768",
+        "ts": "2025-10-31T08:24:14+00:00",
+        "utc_hour": 8,
+        "text_prefix": "@luke_leisher_ Correct"
+      },
+      {
+        "id": "cmi4t026v00s6le04xa9ejfvw",
+        "ts": "2025-10-31T08:25:12+00:00",
+        "utc_hour": 8,
+        "text_prefix": "True, many pets will be saved by autonomy https://t.co/LQqxa"
+      },
+      {
+        "id": "cmi4t026v00s5le04pstvj9dp",
+        "ts": "2025-10-31T13:09:34+00:00",
+        "utc_hour": 13,
+        "text_prefix": "@KettlebellDan False positive and false negative are better "
+      },
+      {
+        "id": "cmi4t026v00s4le0469hvltkw",
+        "ts": "2025-10-31T13:20:13+00:00",
+        "utc_hour": 13,
+        "text_prefix": "@SciGuySpace Simply scaling up Starlink V3 satellites, which"
+      },
+      {
+        "id": "cmi4t026v00s3le04yg3he0mj",
+        "ts": "2025-10-31T13:25:23+00:00",
+        "utc_hour": 13,
+        "text_prefix": "@luke_leisher_ It\u2019s the only way to build Moonbase Alpha"
+      },
+      {
+        "id": "cmi4t026v00s1le0453uzd4xq",
+        "ts": "2025-10-31T14:03:54+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Much appreciated https://t.co/L8V16jONZF"
+      },
+      {
+        "id": "cmi4t026v00s0le04sbjvzo4a",
+        "ts": "2025-10-31T14:15:21+00:00",
+        "utc_hour": 14,
+        "text_prefix": "An amazing sports SUV https://t.co/DIvP9JWZbb"
+      },
+      {
+        "id": "cmi4t026v00rzle04jnw12ulr",
+        "ts": "2025-10-31T14:15:47+00:00",
+        "utc_hour": 14,
+        "text_prefix": "Model Y Performance https://t.co/ntKoKXZwYs"
+      },
+      {
+        "id": "cmi4t026v00ryle04blzvkb4z",
+        "ts": "2025-10-31T15:30:46+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Moonbase name: Auda City \n\nOr is too luney? \ud83e\udd14"
+      },
+      {
+        "id": "cmi4t026v00rxle04krbh48wt",
+        "ts": "2025-10-31T15:37:14+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Moonbase Alpha! https://t.co/SoTlsZcj9w https://t.co/HTtU6gj"
+      },
+      {
+        "id": "cmi4t026v00rwle04w3bnfiu0",
+        "ts": "2025-10-31T15:38:57+00:00",
+        "utc_hour": 15,
+        "text_prefix": "@AdrianDittmann Money is an information theory problem"
+      },
+      {
+        "id": "cmi4t026v00rvle04c610n3ga",
+        "ts": "2025-10-31T15:39:43+00:00",
+        "utc_hour": 15,
+        "text_prefix": "How to access @Grok with one click https://t.co/B1u3wl9jFJ"
+      },
+      {
+        "id": "cmi4t026v00rule04bcn5gvc6",
+        "ts": "2025-10-31T15:40:14+00:00",
+        "utc_hour": 15,
+        "text_prefix": "@matt_vanswol Yikes"
+      },
+      {
+        "id": "cmi4t026v00rtle04j918wt1y",
+        "ts": "2025-10-31T15:41:37+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Failing to incarcerate repeat violent offenders is an incred"
+      },
+      {
+        "id": "cmi4t026v00rsle04ut1il5az",
+        "ts": "2025-10-31T15:44:46+00:00",
+        "utc_hour": 15,
+        "text_prefix": "@NatCon2022 !"
+      },
+      {
+        "id": "cmi4t026v00rrle04fj0bknrk",
+        "ts": "2025-10-31T16:07:18+00:00",
+        "utc_hour": 16,
+        "text_prefix": "@EYakoby Hmm"
+      },
+      {
+        "id": "cmi4t026v00rqle04o5k4pjnv",
+        "ts": "2025-10-31T16:12:45+00:00",
+        "utc_hour": 16,
+        "text_prefix": "@realchrisrufo The \u201cGraduate School of Education\u201d doesn\u2019t kn"
+      },
+      {
+        "id": "cmi4t026v00rple04tkdkqev2",
+        "ts": "2025-10-31T16:13:37+00:00",
+        "utc_hour": 16,
+        "text_prefix": "@TheBritishIntel Suicidal empathy is very real"
+      },
+      {
+        "id": "cmi4t026v00role046ko71kd5",
+        "ts": "2025-10-31T16:22:01+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Suicide risk increases massively for people who undergo sex "
+      },
+      {
+        "id": "cmi4t026v00rnle04j60cjycn",
+        "ts": "2025-10-31T16:26:49+00:00",
+        "utc_hour": 16,
+        "text_prefix": "Noland might be the first to receive a Neuralink upgrade and"
+      },
+      {
+        "id": "cmi4t026v00rmle04cl3ue957",
+        "ts": "2025-10-31T16:28:55+00:00",
+        "utc_hour": 16,
+        "text_prefix": "To state the obvious, failure to incarcerate serial killers "
+      },
+      {
+        "id": "cmi4t026v00rkle040l4vpoca",
+        "ts": "2025-10-31T16:37:41+00:00",
+        "utc_hour": 16,
+        "text_prefix": "@farzyness Well, I appreciate the acknowledgment of that mis"
+      },
+      {
+        "id": "cmi4t026v00rgle04gm286o4j",
+        "ts": "2025-10-31T17:21:56+00:00",
+        "utc_hour": 17,
+        "text_prefix": "It is https://t.co/3YmzQl2sH8"
+      },
+      {
+        "id": "cmi4t026v00rdle04hh4w1486",
+        "ts": "2025-10-31T21:24:27+00:00",
+        "utc_hour": 21,
+        "text_prefix": "@ModdedQuad \ud83d\udc4d"
+      },
+      {
+        "id": "cmi4t026v00rcle04w11qddrz",
+        "ts": "2025-10-31T21:24:53+00:00",
+        "utc_hour": 21,
+        "text_prefix": "@JDVance \ud83d\ude02"
+      },
+      {
+        "id": "cmi4t026v00rble041vn7otbj",
+        "ts": "2025-10-31T21:29:53+00:00",
+        "utc_hour": 21,
+        "text_prefix": "@imPenny2x \ud83d\udcaf"
+      },
+      {
+        "id": "cmi4t026v00r7le04eha2fk69",
+        "ts": "2025-11-01T00:34:44+00:00",
+        "utc_hour": 0,
+        "text_prefix": "Thanks Michael \u2764\ufe0f https://t.co/QBewPSLV4j"
+      },
+      {
+        "id": "cmicri0uc00hyjr045y77w90j",
+        "ts": "2025-11-01T15:48:42+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Test drive a Cybertruck\n\nIt will blow your mind https://t.co"
+      },
+      {
+        "id": "cmicri0uc00hwjr04tbk5mrkq",
+        "ts": "2025-11-01T20:19:45+00:00",
+        "utc_hour": 20,
+        "text_prefix": "Try tapping the Grok logo on the upper right of any post for"
+      },
+      {
+        "id": "cmicri0uc00hujr04lirl8bob",
+        "ts": "2025-11-02T05:12:00+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Just finished a long AI5 design review with the Tesla Califo"
+      },
+      {
+        "id": "cmicri0uc00hqjr04zvwewa5s",
+        "ts": "2025-11-02T07:39:47+00:00",
+        "utc_hour": 7,
+        "text_prefix": "Chip design review continues tomorrow, followed by Optimus d"
+      },
+      {
+        "id": "cmicri0uc00hojr04jf7mc0pc",
+        "ts": "2025-11-02T15:56:11+00:00",
+        "utc_hour": 15,
+        "text_prefix": "Quantum computing is best done in the permanently shadowed c"
+      },
+      {
+        "id": "cmicri0uc00hljr04r7gk4n22",
+        "ts": "2025-11-02T18:17:52+00:00",
+        "utc_hour": 18,
+        "text_prefix": "Perhaps our purpose is to make the mind of a sentient sun"
+      },
+      {
+        "id": "cmicri0uc00hijr043ce8auhj",
+        "ts": "2025-11-02T19:30:04+00:00",
+        "utc_hour": 19,
+        "text_prefix": "52 pages is a lot https://t.co/zlcJM6XtAU"
+      },
+      {
+        "id": "cmicri0uc00hhjr042has4zjf",
+        "ts": "2025-11-02T20:21:59+00:00",
+        "utc_hour": 20,
+        "text_prefix": "The level of fraud is staggering https://t.co/14Gy4QOYti"
+      },
+      {
+        "id": "cmicri0uc00hgjr04z148fwpx",
+        "ts": "2025-11-02T21:57:56+00:00",
+        "utc_hour": 21,
+        "text_prefix": "Maybe have more pool parties \ud83d\ude02 https://t.co/XVI40gpCm5"
+      },
+      {
+        "id": "cmicri0uc00hejr040g4hlwca",
+        "ts": "2025-11-03T01:53:32+00:00",
+        "utc_hour": 1,
+        "text_prefix": "My pool parties per year number is ~0.3, which is probably t"
+      },
+      {
+        "id": "cmicri0uc00hbjr045ps6yvwk",
+        "ts": "2025-11-03T04:37:02+00:00",
+        "utc_hour": 4,
+        "text_prefix": "This is an accurate picture of orbital rocket launches so fa"
+      },
+      {
+        "id": "cmicri0uc00hajr04z17np24j",
+        "ts": "2025-11-03T04:37:31+00:00",
+        "utc_hour": 4,
+        "text_prefix": "Banger https://t.co/pIYarXN8hK"
+      },
+      {
+        "id": "cmicri0uc00h8jr04zpcp24mo",
+        "ts": "2025-11-03T04:47:07+00:00",
+        "utc_hour": 4,
+        "text_prefix": "Your \ud835\udd4f feed should start to get really awesome sometime this"
+      },
+      {
+        "id": "cmicri0uc00h5jr045diqvtbj",
+        "ts": "2025-11-03T05:06:49+00:00",
+        "utc_hour": 5,
+        "text_prefix": "Grok at #1 https://t.co/plqkMoCOHt"
+      },
+      {
+        "id": "cmicri0uc00h2jr04su6ijy6g",
+        "ts": "2025-11-03T05:14:03+00:00",
+        "utc_hour": 5,
+        "text_prefix": "https://t.co/qcsoJr9xyr"
+      },
+      {
+        "id": "cmicri0uc00gzjr04z0pvh94o",
+        "ts": "2025-11-03T09:33:36+00:00",
+        "utc_hour": 9,
+        "text_prefix": "A large solar-powered AI satellite constellation would be ab"
+      },
+      {
+        "id": "cmicri0uc00gyjr047vopyjoa",
+        "ts": "2025-11-03T09:42:48+00:00",
+        "utc_hour": 9,
+        "text_prefix": "Yes https://t.co/iQ7iI90xQ7"
+      },
+      {
+        "id": "cmicri0uc00gvjr04bgyvrqkl",
+        "ts": "2025-11-03T09:52:16+00:00",
+        "utc_hour": 9,
+        "text_prefix": "https://t.co/2Q6szEE8QQ"
+      },
+      {
+        "id": "cmicri0uc00gsjr04agvm4g28",
+        "ts": "2025-11-03T10:02:58+00:00",
+        "utc_hour": 10,
+        "text_prefix": "Legacy media is a propaganda arm of the far left https://t.c"
+      },
+      {
+        "id": "cmicri0uc00gnjr04uzhotby3",
+        "ts": "2025-11-03T10:57:44+00:00",
+        "utc_hour": 10,
+        "text_prefix": "This are simply facts. https://t.co/w987t0Omir"
+      },
+      {
+        "id": "cmicri0uc00gmjr04injpejxm",
+        "ts": "2025-11-03T10:58:14+00:00",
+        "utc_hour": 10,
+        "text_prefix": "Starlink is improving fast https://t.co/Y7j13HG61h"
+      },
+      {
+        "id": "cmicri0uc00gjjr04wm0270tq",
+        "ts": "2025-11-03T11:08:08+00:00",
+        "utc_hour": 11,
+        "text_prefix": "Yes https://t.co/BgcsqPb8zk"
+      },
+      {
+        "id": "cmicri0uc00gcjr04mtdjtz3x",
+        "ts": "2025-11-03T19:21:59+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Very important to appreciate that the debate is not about wh"
+      },
+      {
+        "id": "cmicri0uc00gbjr04dj3mbp94",
+        "ts": "2025-11-03T19:22:38+00:00",
+        "utc_hour": 19,
+        "text_prefix": "True https://t.co/35yU369y7p"
+      },
+      {
+        "id": "cmicri0uc00g9jr04kg1n563e",
+        "ts": "2025-11-03T19:45:53+00:00",
+        "utc_hour": 19,
+        "text_prefix": "Remember to vote tomorrow in New York!\n\nBear in mind that a "
+      },
+      {
+        "id": "cmicri0uc00g7jr04952m0t6i",
+        "ts": "2025-11-03T21:21:49+00:00",
+        "utc_hour": 21,
+        "text_prefix": "It\u2019s crazy not to require proof of citizenship to vote in an"
+      },
+      {
+        "id": "cmicri0uc00g4jr04sj4mfl0a",
+        "ts": "2025-11-03T21:31:33+00:00",
+        "utc_hour": 21,
+        "text_prefix": "11 people stabbed on a train in the UK https://t.co/PxwgaP3t"
+      },
+      {
+        "id": "cmicri0uc00g1jr042bnfc0h4",
+        "ts": "2025-11-04T01:45:17+00:00",
+        "utc_hour": 1,
+        "text_prefix": "Wow https://t.co/K96J9k9tgI"
+      },
+      {
+        "id": "cmicri0uc00fxjr04q0xjlkja",
+        "ts": "2025-11-04T04:38:39+00:00",
+        "utc_hour": 4,
+        "text_prefix": "Megapack will carry a lot of the world\u2019s load in energy, as "
+      },
+      {
+        "id": "cmicri0uc00fsjr04zeexlm1g",
+        "ts": "2025-11-04T12:32:28+00:00",
+        "utc_hour": 12,
+        "text_prefix": "Indeed https://t.co/j0vZXJOPpT"
+      },
+      {
+        "id": "cmicri0uc00frjr04xykos5cw",
+        "ts": "2025-11-04T12:32:47+00:00",
+        "utc_hour": 12,
+        "text_prefix": "\ud83d\ude80 https://t.co/hXiWEbPvhP"
+      },
+      {
+        "id": "cmicri0uc00fojr04gvgo8vzo",
+        "ts": "2025-11-04T12:56:25+00:00",
+        "utc_hour": 12,
+        "text_prefix": "The New York City ballot form is a scam!\n\n- No ID is require"
+      },
+      {
+        "id": "cmicri0uc00fmjr04hw9t574d",
+        "ts": "2025-11-04T12:59:50+00:00",
+        "utc_hour": 12,
+        "text_prefix": "Thanks Ron \u2764\ufe0f https://t.co/wgvEzUbCPx"
+      },
+      {
+        "id": "cmicri0uc00fljr0402ke8o5e",
+        "ts": "2025-11-04T13:03:19+00:00",
+        "utc_hour": 13,
+        "text_prefix": "Given that he\u2019s on the ballot twice, maybe he can win twice "
+      },
+      {
+        "id": "cmicri0uc00fijr04r92965kp",
+        "ts": "2025-11-04T13:23:05+00:00",
+        "utc_hour": 13,
+        "text_prefix": "\ud83e\udd14 https://t.co/IVbZyqtWDq"
+      }
+    ],
+    "excluded": 75,
+    "no_timestamp": 0,
+    "total_raw": 146,
+    "window_start": "2025-10-28T16:00:00Z",
+    "window_end": "2025-11-04T16:00:00Z"
+  }
+}

@@ -1,231 +1,132 @@
-# 🎯 Polymarket Prediction System
+# Polymarket Prediction System
 
-A web application for predicting event probabilities on Polymarket, comparing estimated probability against market prices, and identifying optimal position entry points.
+Local research and trading-support dashboard for Polymarket tweet-count bracket markets.
 
-**Status:** 🔄 Early Development (v0.1.0)
+The project estimates the true probability of Elon Musk post-count brackets using a Gamma-Poisson model, compares that probability with Polymarket prices, and helps Maksym make disciplined manual BUY/SKIP decisions. The system is read-only for exchange APIs and does not place orders.
 
----
+**Status:** active trading support, Mode B manual execution
+**Current focus:** validate live profitability through logged decisions, resolved markets, and backtests.
 
-## 📚 Quick Start
+## What This Project Does
 
-### 1. Read Documentation First
-Before running any code, please read the project documentation in this order:
+- Discovers active Elon Musk tweet-count markets from Polymarket.
+- Fetches live post counts from XTracker.
+- Computes `p_model` with a calibrated Gamma-Poisson rate model and activity profile.
+- Compares `p_model` with `p_market`.
+- Applies fees, EV thresholds, horizon safety, Kelly sizing, and gamma reduction.
+- Shows bracket-level signals in a React dashboard.
+- Logs BUY/SKIP decisions for calibration and PnL tracking.
 
-1. **REQ.md** — What we're building and why
-2. **CONTEXT.md** — System architecture and API contracts
-3. **STATE.md** — Current task status and backlog
-4. **TDD.md** — Test strategy and test cases
-5. **DESIGN.md** — UI design system
+## Read First
 
-### 2. Setup Environment
+Use these documents as the source of truth:
 
-```bash
-# Create .env file from template
-cp .env .env
+1. `STATE.md` - current status, priorities, and backlog
+2. `STRATEGY.md` - trading logic and mathematical rules
+3. `CONTEXT.md` - architecture, APIs, and repository map
+4. `REQ.md` - product requirements and acceptance criteria
+5. `TDD.md` - validation, regression, and calibration strategy
+6. `DESIGN.md` - dashboard UI guidance
+7. `AGENTS.md` - AI coding-agent operating rules
 
-# Fill in your API keys in .env
-# - ANTHROPIC_API_KEY=sk-ant-v0-...
-```
+## Current Validation Snapshot
 
-### 3. Install Dependencies
-
-```bash
-# Option A: Using Makefile (recommended)
-make install
-
-# Option B: Manual setup
-cd backend && pip install -r requirements.txt
-cd ../frontend && npm install
-```
-
-### 4. Start Development
+Last local verification:
 
 ```bash
-# Option A: Both services with Makefile
-make dev
+python3 -m pytest backend/tests/unit backend/tests/integration -q
+# 212 passed
 
-# Option B: Start individually
-make dev-backend    # Terminal 1: FastAPI at http://localhost:8000
-make dev-frontend   # Terminal 2: React at http://localhost:5173
+PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py
+# Backtest ran on 10 historical markets
 ```
 
-### 5. Access the Application
+Backtest headline results from the current dataset:
 
-- **Frontend:** http://localhost:5173
-- **Backend API:** http://localhost:8000
-- **API Documentation:** http://localhost:8000/docs
-- **Health Check:** http://localhost:8000/health
+- Brier at 25% elapsed: `0.0749`
+- Brier at 50% elapsed: `0.0395`
+- Brier at 75% elapsed: `0.0165`
+- Positive-edge historical hit rate: `37/58 = 63.8%`
 
----
+These results are promising but not enough to claim stable profitability. The live validation target is at least 50 resolved BUY decisions with positive net PnL after fees, spread, slippage, and manual execution delay.
 
-## 🐳 Docker Setup (Alternative)
+## Run Locally
+
+Backend:
 
 ```bash
-# Build and start services
-make docker-build
-make docker-up
-
-# Access the same URLs as above
-
-# Stop services
-make docker-down
+python3 -m uvicorn backend.main:app --reload --port 8000
 ```
 
----
-
-## 📋 Development Commands
+Frontend:
 
 ```bash
-# Code Quality
-make lint       # Run linters and type checkers
-make format     # Auto-format code
-
-# Testing
-make test       # Run all tests
-
-# Cleanup
-make clean      # Remove cache and artifacts
+cd frontend
+npm run dev
 ```
 
----
+URLs:
 
-## 🏗️ Project Structure
+- Frontend: `http://localhost:5173`
+- Backend API: `http://localhost:8000`
+- API docs: `http://localhost:8000/docs`
+- Health check: `http://localhost:8000/health`
 
-```
-/
-├── REQ.md              ← Product requirements
-├── CONTEXT.md          ← Architecture & API contracts
-├── STATE.md            ← Current tasks & backlog
-├── TDD.md              ← Test strategy
-├── DESIGN.md           ← UI design system
-├── PROJECT_ANALYSIS.md ← This document (recommendations)
-│
-├── backend/            ← FastAPI Python application
-│   ├── main.py         ← FastAPI app entry point
-│   ├── requirements.txt ← Python dependencies
-│   ├── Dockerfile
-│   ├── data/           ← API connectors
-│   ├── models/         ← Business logic
-│   ├── engine/         ← Calculations (edge, Kelly)
-│   └── tests/          ← Unit tests
-│
-├── frontend/           ← React TypeScript application
-│   ├── src/
-│   │   ├── main.tsx
-│   │   ├── App.tsx
-│   │   ├── api/        ← API client
-│   │   ├── components/ ← React components
-│   │   └── providers/  ← Context providers
-│   ├── package.json
-│   ├── vite.config.ts
-│   ├── tsconfig.json
-│   └── index.html
-│
-├── data/
-│   ├── migrations/     ← DuckDB schema (SQL)
-│   ├── raw/            ← Raw data (gitignored)
-│   └── processed/      ← Processed data
-│
-├── docker-compose.yml  ← Local dev environment
-├── Makefile            ← Development commands
-└── pyproject.toml      ← Python configuration
-```
+## Useful Commands
 
----
-
-## 🎯 Current Phase: Documentation Done, Code Starting
-
-### ✅ Completed
-- Project documentation (REQ, CONTEXT, STATE, TDD, DESIGN)
-- Tech stack decision: React + FastAPI + DuckDB
-- Project analysis and recommendations
-- Configuration files scaffolded
-
-### 🔄 Next Priority (TASK-001)
-1. **FastAPI Backend Scaffold** — `backend/main.py` structure + routes
-2. **Polymarket CLOB Connector** — Fetch markets and prices
-3. **LLM Probability Engine** — Claude API integration
-
-### 📋 Full Roadmap
-See **STATE.md** for complete task backlog and priorities.
-
----
-
-## 🚨 Important Rules
-
-### Code Standards
-- **Python:** PEP 8, type hints required, Black formatter
-- **TypeScript:** ESLint + Prettier, strict mode
-- **All code:** English comments and docstrings
-
-### Never Do
-- ❌ Commit `.env` file
-- ❌ Hard-code API keys
-- ❌ Automate order execution (MVP read-only only)
-- ❌ Break database schema without migration
-- ❌ Deploy without running `make test`
-
-### Always Do
-- ✅ Read the docs before starting a task
-- ✅ Update tests when changing code
-- ✅ Update `STATE.md` when task completes
-- ✅ Use `make lint` before committing
-
----
-
-## 🐛 Troubleshooting
-
-### Backend won't start
 ```bash
-# Check Python version (should be 3.12+)
-python --version
+# Backend tests
+python3 -m pytest backend/tests/unit backend/tests/integration -q
 
-# Clear cache and reinstall
-rm -rf backend/__pycache__ backend/.venv
-make install
+# Count-model backtest
+PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py
+
+# Frontend typecheck
+cd frontend
+npx tsc --noEmit
 ```
 
-### Frontend won't compile
-```bash
-# Clear node_modules and reinstall
-rm -rf frontend/node_modules frontend/package-lock.json
-cd frontend && npm install
+## Repository Map
+
+```text
+backend/
+  data/        Polymarket, XTracker, historical calibration data
+  engine/      Gamma-Poisson, activity profile, fees, EV, Kelly, risk modules
+  routes/      FastAPI endpoints
+  tests/       unit, integration, and backtest suites
+
+frontend/
+  src/api/     typed client
+  src/hooks/   count-signal queries
+  src/components/
+               EventPicker, EventDetail, BracketTable, LiveCountBar, AnalysisPanel
+
+data/
+  migrations/  DuckDB schema
+
+docs/
+  decisions/   durable architecture decisions
 ```
 
-### TypeScript errors
-```bash
-# Run type checker
-cd frontend && npm run typecheck
-cd backend && mypy .
-```
+## Trading Safety Rules
 
-### Port already in use
-```bash
-# Backend port 8000
-lsof -i :8000
+- No automated order execution in the current product.
+- Use Mode B: inspect signal, open Polymarket manually, place/skip manually, log decision.
+- Never trade from an unsupported or restricted jurisdiction.
+- Never commit `.env` or API keys.
+- Treat model output as decision support, not a guarantee.
+- Do not increase capital until live resolved decisions prove positive net expectancy.
 
-# Frontend port 5173
-lsof -i :5173
-```
+## Path To Profitability
 
----
+The project becomes investable only after live validation:
 
-## 📞 Questions or Issues?
+- 20+ resolved markets added to `historical_rates.py`
+- 50+ resolved BUY decisions logged through `AnalysisPanel`
+- Brier score stays `≤ 0.20` out of sample
+- BUY win rate stays `≥ 58%`
+- net PnL stays positive after fees/spread/slippage
+- drawdown stays acceptable under the current bankroll cap
 
-Refer to the documentation files or create an issue with:
-- What you were trying to do
-- Error message or unexpected behavior
-- Environment (OS, Python version, Node version)
-
----
-
-## 📄 License
-
-Personal project. Not open source.
-
----
-
-**Last Updated:** 2026-04-26  
-**Owner:** Maksym  
-**Status:** 🟡 In Development
+Until those conditions are met, use small-size or paper/live-micro decisions only.
 

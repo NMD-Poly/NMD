@@ -105,6 +105,7 @@ desktop.ini
 # ============================================================
 # Raw/unprocessed data
 data/raw/
+data/*.csv
 data/**/*.csv.bak
 data/**/*.json.bak
 
@@ -119,6 +120,7 @@ data/**/*.json.bak
 .tmp/
 temp/
 tmp/
+commit_all.sh
 
 # Build artifacts
 frontend/tsconfig.tsbuildinfo

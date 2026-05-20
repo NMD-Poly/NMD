@@ -1,4 +1,4 @@
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 from enum import Enum
 
 
@@ -155,12 +155,43 @@ class DecisionRequest(BaseModel):
     decision: str  # "BUY" or "SKIP"
     notes: str | None = None
 
+    @field_validator("p_model", "p_market")
+    @classmethod
+    def probability_valid(cls, v: float) -> float:
+        if v < 0 or v > 1:
+            raise ValueError("probability must be between 0 and 1")
+        return v
+
+    @field_validator("direction")
+    @classmethod
+    def direction_valid(cls, v: str) -> str:
+        if v not in ("BUY", "SKIP"):
+            raise ValueError("direction must be BUY or SKIP")
+        return v
+
     @field_validator("decision")
     @classmethod
     def decision_valid(cls, v: str) -> str:
         if v not in ("BUY", "SKIP"):
             raise ValueError("decision must be BUY or SKIP")
         return v
+
+
+class DecisionRecord(BaseModel):
+    id: str
+    market_id: str
+    question: str | None
+    direction: str
+    p_model: float
+    p_market: float
+    ev_roi: float | None
+    recommended_size: float | None
+    actual_size: float | None
+    decision: str
+    decided_at: str
+    resolved_yes: bool | None
+    pnl: float | None
+    notes: str | None
 
 
 class DecisionResolve(BaseModel):
@@ -177,6 +208,7 @@ class DecisionSummary(BaseModel):
     total_pnl: float
     avg_ev_roi: float | None
     calibration_alert: bool  # True if win_rate < 0.55 over last 20 resolved
+    recent_decisions: list[DecisionRecord] = Field(default_factory=list)
 
 
 # --- Paper Trading ---

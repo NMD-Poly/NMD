@@ -25,6 +25,11 @@ function edgeColor(edge: number) {
   return 'text-gray-500';
 }
 
+function hasMarketPrice(signal: CountSignal | null, market: Market) {
+  const price = signal?.p_market ?? market.yes_price;
+  return price !== null && price > 0;
+}
+
 function bracketLabel(signal: CountSignal | null, market: Market) {
   if (signal) {
     const max = signal.bracket_max === null ? '∞' : signal.bracket_max;
@@ -59,6 +64,7 @@ export function BracketTable({ rows, selectedMarketId, onSelect }: Props) {
         <tbody>
           {rows.map(({ market, signal, isLoading, error }) => {
             const isSelected = market.id === selectedMarketId;
+            const hasPrice = hasMarketPrice(signal, market);
             return (
               <tr
                 key={market.id}
@@ -89,10 +95,10 @@ export function BracketTable({ rows, selectedMarketId, onSelect }: Props) {
                   )}
                 </td>
                 <td className="text-right pr-3 text-gray-400">
-                  {(market.yes_price * 100).toFixed(0)}¢
+                  {hasPrice ? `${(((signal?.p_market ?? market.yes_price) as number) * 100).toFixed(0)}¢` : '–'}
                 </td>
                 <td className="text-right pr-3">
-                  {signal ? (
+                  {signal && hasPrice && signal.edge !== null ? (
                     <span className={edgeColor(signal.edge)}>
                       {signal.edge > 0 ? '+' : ''}{(signal.edge * 100).toFixed(1)}%
                     </span>
@@ -101,12 +107,12 @@ export function BracketTable({ rows, selectedMarketId, onSelect }: Props) {
                   )}
                 </td>
                 <td className="text-right pr-3 text-gray-400">
-                  {signal && signal.kelly_fraction > 0
+                  {signal && hasPrice && signal.kelly_fraction !== null && signal.kelly_fraction > 0
                     ? `${(signal.kelly_fraction * 100).toFixed(1)}%`
                     : '–'}
                 </td>
                 <td className="text-right">
-                  {signal ? (
+                  {signal && hasPrice ? (
                     <span className={`font-bold ${directionColor(signal.direction)}`}>
                       {signal.direction}
                     </span>

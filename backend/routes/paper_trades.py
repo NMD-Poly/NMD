@@ -2,7 +2,7 @@
 
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import duckdb
 from fastapi import APIRouter, Depends, HTTPException
@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BANKROLL = 1000.0
 BANKROLL_KEY = "paper_bankroll"
+VOID_MISSING_MARKET_AFTER = timedelta(days=7)
 
 
 def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
@@ -141,6 +142,23 @@ def _parse_market_close_date(close_date: str) -> datetime | None:
         parsed = datetime.fromisoformat(normalized)
     except ValueError:
         return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _parse_utc_datetime(value: object) -> datetime | None:
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        normalized = value.replace("Z", "+00:00")
+        try:
+            parsed = datetime.fromisoformat(normalized)
+        except ValueError:
+            return None
+    else:
+        return None
+
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)
@@ -284,6 +302,29 @@ def unresolve_paper_trade(
     return _serialize_trade(updated)
 
 
+@router.delete("/paper-trades/{trade_id}")
+def delete_paper_trade(
+    trade_id: str,
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> dict:
+    _ensure_tables(db)
+    row = db.execute(
+        _trade_select_sql() + " WHERE id = ?",
+        [trade_id],
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Paper trade {trade_id!r} not found")
+
+    status = PaperTradeStatus(row[11])
+    if status == PaperTradeStatus.OPEN:
+        size = float(row[5])
+        bankroll = _get_bankroll(db)
+        _set_bankroll(db, bankroll + size)
+
+    db.execute("DELETE FROM paper_trades WHERE id = ?", [trade_id])
+    return {"deleted": True, "trade_id": trade_id}
+
+
 @router.post("/paper-trades/auto-resolve")
 async def auto_resolve_paper_trades(
     db: duckdb.DuckDBPyConnection = Depends(get_db),
@@ -291,7 +332,7 @@ async def auto_resolve_paper_trades(
     _ensure_tables(db)
     rows = db.execute(
         """
-        SELECT id, market_id, direction, entry_price, size
+        SELECT id, market_id, direction, entry_price, size, created_at
         FROM paper_trades
         WHERE status = ?
         """,
@@ -304,14 +345,45 @@ async def auto_resolve_paper_trades(
 
     results: list[dict] = []
     skipped_count = 0
+    voided_count = 0
     now = datetime.now(timezone.utc)
     bankroll = _get_bankroll(db)
 
     for market_id, trades in trades_by_market.items():
         market = await fetch_market_by_id(market_id)
         if market is None:
-            skipped_count += len(trades)
             logger.warning("market not found: %s", market_id)
+            for trade_id, _, _, _, size_raw, created_at_raw in trades:
+                created_at = _parse_utc_datetime(created_at_raw)
+                if created_at is None or now - created_at < VOID_MISSING_MARKET_AFTER:
+                    skipped_count += 1
+                    continue
+
+                size = float(size_raw)
+                db.execute(
+                    """
+                    UPDATE paper_trades
+                    SET status = ?, resolved_yes = NULL, pnl = ?
+                    WHERE id = ?
+                    """,
+                    [PaperTradeStatus.RESOLVED.value, 0.0, trade_id],
+                )
+                bankroll = bankroll + size
+                _set_bankroll(db, bankroll)
+                voided_count += 1
+                results.append(
+                    {
+                        "trade_id": trade_id,
+                        "resolved_yes": None,
+                        "pnl": 0.0,
+                        "void": True,
+                    }
+                )
+                logger.info(
+                    "voided paper trade for missing market: trade_id=%s market_id=%s",
+                    trade_id,
+                    market_id,
+                )
             continue
 
         if market.resolved:
@@ -328,7 +400,7 @@ async def auto_resolve_paper_trades(
                 resolved_yes,
             )
 
-        for trade_id, _, direction_raw, entry_price_raw, size_raw in trades:
+        for trade_id, _, direction_raw, entry_price_raw, size_raw, _ in trades:
             direction = PaperTradeDirection(direction_raw)
             entry_price = float(entry_price_raw)
             size = float(size_raw)
@@ -355,6 +427,7 @@ async def auto_resolve_paper_trades(
     return {
         "resolved_count": len(results),
         "skipped_count": skipped_count,
+        "voided_count": voided_count,
         "results": results,
     }
 

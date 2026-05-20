@@ -1,0 +1,350 @@
+[
+  {
+    "id": "2025-04-04_2025-04-11_0-249",
+    "title": "Elon Musk # of tweets April 4-11?",
+    "question": "Will Elon tweet less than 250 times April 4 - 11?",
+    "token_id": "9995555471508730920694746906220961554341980080276756998872079874395992236836",
+    "window_start": "2025-04-04T17:10:39.851228Z",
+    "window_end": "2025-04-11T12:00:00Z",
+    "bracket": [
+      0,
+      249
+    ]
+  },
+  {
+    "id": "2025-04-07_2025-04-11_0-99",
+    "title": "Elon Musk # of tweets April 4-11? (Lower Brackets)",
+    "question": "Will Elon tweet less than 100 times April 4 - 11?",
+    "token_id": "85870958574500692090057303823784487949082887108681133946176482102508352517974",
+    "window_start": "2025-04-07T20:16:40.561241Z",
+    "window_end": "2025-04-11T12:00:00Z",
+    "bracket": [
+      0,
+      99
+    ]
+  },
+  {
+    "id": "2025-04-11_2025-04-18_0-99",
+    "title": "Elon Musk # of tweets April 11-18?",
+    "question": "Will Elon tweet less than 100 times April 11\u201318?",
+    "token_id": "38086917376661271303400373517121315552440608305190324336862735377292244726779",
+    "window_start": "2025-04-11T16:06:25.742507Z",
+    "window_end": "2025-04-18T12:00:00Z",
+    "bracket": [
+      0,
+      99
+    ]
+  },
+  {
+    "id": "2025-04-18_2025-04-25_0-99",
+    "title": "Elon Musk # of tweets April 18-25?",
+    "question": "Will Elon tweet less than 100 times April 18\u201325?",
+    "token_id": "88203520855300580858445492746903462185134147224588340072394724551573728513647",
+    "window_start": "2025-04-18T15:58:33.786416Z",
+    "window_end": "2025-04-25T12:00:00Z",
+    "bracket": [
+      0,
+      99
+    ]
+  },
+  {
+    "id": "2025-04-25_2025-05-02_0-99",
+    "title": "Elon Musk # of tweets April 25- May 2?",
+    "question": "Will Elon tweet less than 100 times April 25\u2013May 2?",
+    "token_id": "44074858403787677976303242607933898490561990611407077365040991754886337297552",
+    "window_start": "2025-04-25T16:06:27.940779Z",
+    "window_end": "2025-05-02T12:00:00Z",
+    "bracket": [
+      0,
+      99
+    ]
+  },
+  {
+    "id": "2025-05-02_2025-05-09_0-99",
+    "title": "Elon Musk # of tweets May 2-9?",
+    "question": "Will Elon tweet less than 100 times May 2\u20139?",
+    "token_id": "24748163136407834470687573222760327209175241811463285004608448248178434779195",
+    "window_start": "2025-05-02T16:30:35.52162Z",
+    "window_end": "2025-05-09T12:00:00Z",
+    "bracket": [
+      0,
+      99
+    ]
+  },
+  {
+    "id": "2025-05-09_2025-05-16_0-99",
+    "title": "Elon Musk # of tweets May 9-16?",
+    "question": "Will Elon tweet less than 100 times May 9\u201316?",
+    "token_id": "3348343567265880358816355764989418118646173898026978299169478914946476049840",
+    "window_start": "2025-05-09T14:38:29.538729Z",
+    "window_end": "2025-05-16T12:00:00Z",
+    "bracket": [
+      0,
+      99
+    ]
+  },
+  {
+    "id": "2025-05-16_2025-05-23_0-99",
+    "title": "Elon Musk # of tweets May 16-23?",
+    "question": "Will Elon tweet less than 100 times May 16\u201323?",
+    "token_id": "79379960249947866632223029300765622979323354857274726218478801688232259275472",
+    "window_start": "2025-05-16T15:48:24.84495Z",
+    "window_end": "2025-05-23T12:00:00Z",
+    "bracket": [
+      0,
+      99
+    ]
+  },
+  {
+    "id": "2025-05-23_2025-05-30_0-99",
+    "title": "Elon Musk # of tweets May 23-30?",
+    "question": "Will Elon tweet less than 100 times May 23\u201330?",
+    "token_id": "105533975983187483666640115354203945057361558237760011296341337059830882559026",
+    "window_start": "2025-05-23T15:30:25.026508Z",
+    "window_end": "2025-05-30T12:00:00Z",
+    "bracket": [
+      0,
+      99
+    ]
+  },
+  {
+    "id": "2025-05-30_2025-06-06_0-79",
+    "title": "Elon Musk # of tweets May 30 - June 6?",
+    "question": "Will Elon tweet less than 80 times May 30\u2013June 6?",
+    "token_id": "17073560698794262736706929824959676197902134701059739002816257877899482902162",
+    "window_start": "2025-05-30T16:00:37.694988Z",
+    "window_end": "2025-06-06T12:00:00Z",
+    "bracket": [
+      0,
+      79
+    ]
+  },
+  {
+    "id": "2025-06-03_2025-06-06_0-229",
+    "title": "Elon Musk # of tweets May 30 - June 6? (Higher Brackets)",
+    "question": "Will Elon tweet less than 230 times May 30\u2013June 6?",
+    "token_id": "13270938411216274248231711370150220899150085936181034603492556594888373219194",
+    "window_start": "2025-06-03T21:46:27.10152Z",
+    "window_end": "2025-06-06T00:00:00Z",
+    "bracket": [
+      0,
+      229
+    ]
+  },
+  {
+    "id": "2025-06-05_2025-06-13_0-149",
+    "title": "Elon Musk # of tweets June 6-13?",
+    "question": "Will Elon tweet less than 150 times June 6\u201313?",
+    "token_id": "84917252164879560858421174044982757237315227168827764841147420735181253437948",
+    "window_start": "2025-06-05T23:48:24.685705Z",
+    "window_end": "2025-06-13T00:00:00Z",
+    "bracket": [
+      0,
+      149
+    ]
+  },
+  {
+    "id": "2025-06-13_2025-06-20_0-99",
+    "title": "Elon Musk # of tweets June 13-20?",
+    "question": "Will Elon tweet less than 100 times June 13\u201320?",
+    "token_id": "84356562781636289675212873162829983888441674000675033755359042889146971855347",
+    "window_start": "2025-06-13T16:38:26.159594Z",
+    "window_end": "2025-06-20T00:00:00Z",
+    "bracket": [
+      0,
+      99
+    ]
+  },
+  {
+    "id": "2025-06-20_2025-06-27_0-99",
+    "title": "Elon Musk # of tweets June 20-27?",
+    "question": "Will Elon tweet less than 100 times June 20\u201327?",
+    "token_id": "29660120958893967482392033485426200406261310312836385708272488585162193912076",
+    "window_start": "2025-06-20T15:38:32.862304Z",
+    "window_end": "2025-06-27T16:00:00Z",
+    "bracket": [
+      0,
+      99
+    ]
+  },
+  {
+    "id": "2025-06-27_2025-07-04_0-89",
+    "title": "Elon Musk # of tweets June 27 - July 4?",
+    "question": "Will Elon tweet less than 90 times June 27\u2013July 4?",
+    "token_id": "58385573414610706369561681213743278097925349580943683056923643078635310861752",
+    "window_start": "2025-06-27T16:00:47.985944Z",
+    "window_end": "2025-07-04T00:00:00Z",
+    "bracket": [
+      0,
+      89
+    ]
+  },
+  {
+    "id": "2025-07-04_2025-07-11_0-89",
+    "title": "Elon Musk # of tweets July 4-11?",
+    "question": "Will Elon tweet less than 90 times July 4\u201311?",
+    "token_id": "72717646796536522403586738950588034013979043147365938638955819008491209270843",
+    "window_start": "2025-07-04T14:30:31.722454Z",
+    "window_end": "2025-07-11T16:00:00Z",
+    "bracket": [
+      0,
+      89
+    ]
+  },
+  {
+    "id": "2025-07-11_2025-07-18_0-89",
+    "title": "Elon Musk # of tweets July 11-18?",
+    "question": "Will Elon tweet less than 90 times July 11\u201318?",
+    "token_id": "56673490874910959100834979060267144694306393556757718905556174333288771641867",
+    "window_start": "2025-07-11T16:12:03.40484Z",
+    "window_end": "2025-07-18T00:00:00Z",
+    "bracket": [
+      0,
+      89
+    ]
+  },
+  {
+    "id": "2025-07-18_2025-07-25_0-89",
+    "title": "Elon Musk # of tweets July 18-25?",
+    "question": "Will Elon tweet less than 90 times July 18\u201325?",
+    "token_id": "69584326030067527258880978940079329013014410950881309060185291494706771316951",
+    "window_start": "2025-07-18T16:23:38.402262Z",
+    "window_end": "2025-07-25T00:00:00Z",
+    "bracket": [
+      0,
+      89
+    ]
+  },
+  {
+    "id": "2025-07-25_2025-08-01_0-89",
+    "title": "Elon Musk # of tweets July 25 - August 1?",
+    "question": "Will Elon tweet less than 90 times July 25\u2013August 1?",
+    "token_id": "56797238432348081381192852411523361773025439832914800472450539141477572438733",
+    "window_start": "2025-07-25T15:43:49.964714Z",
+    "window_end": "2025-08-01T16:00:00Z",
+    "bracket": [
+      0,
+      89
+    ]
+  },
+  {
+    "id": "2025-08-01_2025-08-08_0-89",
+    "title": "Elon Musk # of tweets August 1-8?",
+    "question": "Will Elon tweet less than 90 times August 1\u2013August 8?",
+    "token_id": "87022259767837309310495284587602226139156107011512174565711630803598712264728",
+    "window_start": "2025-08-01T12:35:06.327575Z",
+    "window_end": "2025-08-08T16:00:00Z",
+    "bracket": [
+      0,
+      89
+    ]
+  },
+  {
+    "id": "2025-08-05_2025-08-08_0-254",
+    "title": "Elon Musk # of tweets August 1-8? (Higher Brackets)",
+    "question": "Will Elon tweet less than 255 times August 1\u2013August 8?",
+    "token_id": "26784632724589983977512393075422154801700123357519333548206025960695142924707",
+    "window_start": "2025-08-05T16:37:47.283902Z",
+    "window_end": "2025-08-08T16:00:00Z",
+    "bracket": [
+      0,
+      254
+    ]
+  },
+  {
+    "id": "2025-08-08_2025-08-15_0-214",
+    "title": "Elon Musk # of tweets August 8-15?",
+    "question": "Will Elon tweet less than 215 times August 8\u2013August 15?",
+    "token_id": "72406204588397967908606627600717360835009823264759244979675803757489088039029",
+    "window_start": "2025-08-08T16:10:52.186608Z",
+    "window_end": "2025-08-15T04:00:00Z",
+    "bracket": [
+      0,
+      214
+    ]
+  },
+  {
+    "id": "2025-08-09_2025-08-15_0-149",
+    "title": "Elon Musk # of tweets August 8-15? (Brackets of 30)",
+    "question": "Will Elon tweet less than 150 times August 8\u2013August 15?",
+    "token_id": "20236818655391895865346861879112965219916181330212927126587704554685383866623",
+    "window_start": "2025-08-09T00:37:40.87279Z",
+    "window_end": "2025-08-15T04:00:00Z",
+    "bracket": [
+      0,
+      149
+    ]
+  },
+  {
+    "id": "2025-08-12_2025-08-15_0-449",
+    "title": "Elon Musk # of tweets August 8-15? (Higher Brackets)",
+    "question": "Will Elon tweet less than 450 times August 8\u2013August 15?",
+    "token_id": "56001771572425345073334488501719243639531249496472423255114911472448767687159",
+    "window_start": "2025-08-12T17:37:53.725473Z",
+    "window_end": "2025-08-15T16:00:00Z",
+    "bracket": [
+      0,
+      449
+    ]
+  },
+  {
+    "id": "2025-08-15_2025-08-22_0-249",
+    "title": "Elon Musk # of tweets August 15-22? ",
+    "question": "Will Elon tweet less than 250 times August 15\u2013August 22?",
+    "token_id": "102939444915813057027269915903950031212645209866678843780973748318204516539825",
+    "window_start": "2025-08-15T15:53:03.676864Z",
+    "window_end": "2025-08-22T16:00:00Z",
+    "bracket": [
+      0,
+      249
+    ]
+  },
+  {
+    "id": "2025-08-19_2025-08-22_0-149",
+    "title": "Elon Musk # of tweets August 15-22?  (Lower Brackets)",
+    "question": "Will Elon tweet less than 150 times?",
+    "token_id": "58123796127117082138410184722450107893593575525217534079632652306162676230256",
+    "window_start": "2025-08-19T19:15:34.067343Z",
+    "window_end": "2025-08-22T04:00:00Z",
+    "bracket": [
+      0,
+      149
+    ]
+  },
+  {
+    "id": "2025-08-22_2025-08-29_0-149",
+    "title": "Elon Musk # of tweets August 22-29? ",
+    "question": "Will Elon tweet less than 150 times August 22\u2013August 29?",
+    "token_id": "37910946767440975238516739215627804275589450292812902905078046953420147798366",
+    "window_start": "2025-08-22T16:36:59.425293Z",
+    "window_end": "2025-08-29T16:00:00Z",
+    "bracket": [
+      0,
+      149
+    ]
+  },
+  {
+    "id": "2025-08-29_2025-09-05_0-99",
+    "title": "Elon Musk # of tweets August 29 - September 5? ",
+    "question": "Will Elon tweet less than 100 times August 29\u2013September 5?",
+    "token_id": "87717307398581125446522580980877279494294336329834612920934054740465885431031",
+    "window_start": "2025-08-29T16:03:40.588619Z",
+    "window_end": "2025-09-05T04:00:00Z",
+    "bracket": [
+      0,
+      99
+    ]
+  },
+  {
+    "id": "2025-09-05_2025-09-12_0-199",
+    "title": "Elon Musk # of tweets September 5-12? ",
+    "question": "Will Elon tweet less than 200 times September 5\u201312?",
+    "token_id": "108324014577865413075519490568913012022980346766664217882200132411890860258632",
+    "window_start": "2025-09-05T16:18:02.01506Z",
+    "window_end": "2025-09-12T16:00:00Z",
+    "bracket": [
+      0,
+      199
+    ]
+  }
+]

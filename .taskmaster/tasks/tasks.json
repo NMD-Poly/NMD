@@ -1,0 +1,469 @@
+{
+  "master": {
+    "tasks": [
+      {
+        "id": "1",
+        "title": "BT-01: Запустить бэктест и верифицировать Brier score",
+        "description": "Запустить backtest_count_signals.py и проверить результаты. Цель: Brier ≤ 0.20, побед ≥ 58%.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Запустить: python backend/tests/backtest/backtest_count_signals.py\nПроверить вывод: Brier score, процент побед, детализацию по каждому рынку из historical_rates.py.\nЕсли Brier > 0.20 — найти причину: систематическая ошибка XTracker или плохая калибровка prior.\nФайл: backend/tests/backtest/backtest_count_signals.py",
+        "testStrategy": "Скрипт запускается без ошибок. Выводит Brier score ≤ 0.20 и win rate ≥ 58%. Детализация по каждому market_id из historical_rates.py присутствует.",
+        "updatedAt": "2026-05-11T12:26:30.596Z",
+        "subtasks": []
+      },
+      {
+        "id": "2",
+        "title": "BT-02: Helper-функция для добавления рынков в historical_rates.py",
+        "description": "Создать процедуру добавления разрешённых рынков в historical_rates.py. Цель: накопить ≥ 20 записей (сейчас 10).",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "1"
+        ],
+        "details": "Файл: backend/data/historical_rates.py\nДобавить функцию add_resolved_market(period_days, bracket_min, bracket_max, actual_count, resolved_yes, anomaly_flag=False, notes='') которая валидирует данные и добавляет запись в список RESOLVED_MARKETS.\nОбязательно: resolved_yes — bool, actual_count — int ≥ 0, anomaly_flag — bool.\nДокументировать когда вызывать (после закрытия каждого рынка).",
+        "testStrategy": "Вызвать функцию с тестовыми данными. Убедиться что запись появляется в RESOLVED_MARKETS. Проверить валидацию: отрицательный count должен вызывать ValueError.",
+        "subtasks": [],
+        "updatedAt": "2026-05-11T12:32:58.276Z"
+      },
+      {
+        "id": "3",
+        "title": "LOG-01: Проверить логирование BUY/SKIP через AnalysisPanel",
+        "description": "Убедиться что кнопки BUY/SKIP корректно вызывают POST /api/decisions и сохраняют решения в базе.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Файлы: frontend/src/components/AnalysisPanel.tsx + backend/routes/decisions.py\nПроверить: нажатие BUY/SKIP отправляет POST /api/decisions с полями market_id, direction, p_model, p_market, decision.\nПроверить: backend сохраняет решение в DuckDB (таблица decisions или estimates).\nЕсли не работает — починить axios-вызов в AnalysisPanel и/или обработку в decisions.py.",
+        "testStrategy": "Нажать BUY в UI → проверить в Network tab что запрос ушёл с правильными данными → проверить GET /api/decisions/summary что запись появилась.",
+        "subtasks": [],
+        "updatedAt": "2026-05-12T18:07:16.636Z"
+      },
+      {
+        "id": "4",
+        "title": "UX-02: Автоматический выбор первого события при загрузке",
+        "description": "При загрузке списка рынков автоматически выбирать первое событие без клика пользователя.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [
+          "3"
+        ],
+        "details": "Файл: frontend/src/components/EventPicker.tsx\nПосле загрузки данных (TanStack Query onSuccess или useEffect на данных) — если selectedEvent === null и markets.length > 0 → setSelectedEvent(markets[0]).\nНе ломать логику когда пользователь уже выбрал событие вручную.",
+        "testStrategy": "Открыть дашборд → первое событие выбирается автоматически, BracketTable и AnalysisPanel загружаются без клика.",
+        "subtasks": [],
+        "updatedAt": "2026-05-20T17:50:16.422673+00:00"
+      },
+      {
+        "id": "5",
+        "title": "UX-03: Показывать итог закрытого периода",
+        "description": "Если период рынка закрыт — показывать итог (resolved_yes/no, PnL), а не скрывать карточку.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [
+          "3"
+        ],
+        "details": "Файл: frontend/src/components/EventDetail.tsx\nЕсли market.close_date < now → показывать resolved-состояние: resolved_yes (bool), итоговый PnL из /api/decisions/summary.\nНе скрывать карточку — вместо этого показывать readonly-режим с результатом.\nВизуально отличать закрытые периоды от активных (например серый бейдж 'Закрыт').",
+        "testStrategy": "Выбрать рынок с close_date в прошлом → карточка показывает итог, не пустую страницу.",
+        "subtasks": [],
+        "updatedAt": "2026-05-20T17:50:16.422673+00:00"
+      },
+      {
+        "id": "6",
+        "title": "RISK-01: Подключить Adams Gap к /api/count-signals",
+        "description": "Подключить реализованный модуль anomaly.py к основному пайплайну. Снижает размер позиции при аномально низком volume.",
+        "status": "pending",
+        "priority": "medium",
+        "dependencies": [
+          "1"
+        ],
+        "details": "Файлы: backend/routes/count_signals.py + backend/engine/anomaly.py\nПолучить volume из Polymarket Gamma API (поле volume в Market объекте).\nВызвать adams_gap_factor(volume, open_interest) из anomaly.py.\nПрименить к kelly_fraction: kelly_final = kelly_fraction * adams_gap_factor.\nДобавить поле adams_gap_factor в CountSignalResponse (опционально, для отладки).\nОграничение: НЕ менять математику в rate_model.py.",
+        "testStrategy": "POST /api/count-signals с рынком с низким volume → adams_gap_factor < 1.0 → recommended_size уменьшен пропорционально.",
+        "subtasks": []
+      },
+      {
+        "id": "7",
+        "title": "RISK-02: Активировать Brier α-коррекцию Kelly при ≥ 50 BUY",
+        "description": "Когда накопится ≥ 50 разрешённых BUY-решений — применять Brier-поправку к Kelly fraction.",
+        "status": "pending",
+        "priority": "medium",
+        "dependencies": [
+          "2",
+          "3"
+        ],
+        "details": "Файл: backend/engine/kelly.py\nСтруктура уже готова. Нужно активировать условие: если count(resolved BUY) ≥ 50 → вычислить Brier score → применить поправку α = 1 - brier_score к kelly_fraction.\nДанные брать из исторических решений через DuckDB.\nОграничение: kelly_fraction × α ≤ 0.25 всегда.",
+        "testStrategy": "Создать 50+ mock-записей resolved BUY → убедиться что Kelly fraction уменьшается при высоком Brier score.",
+        "subtasks": []
+      },
+      {
+        "id": "8",
+        "title": "PERF-01: In-memory кеш count-signals (30с TTL)",
+        "description": "Добавить кеш 30 секунд для результатов POST /api/count-signals чтобы избежать лишних XTracker-запросов.",
+        "status": "done",
+        "priority": "low",
+        "dependencies": [
+          "1"
+        ],
+        "details": "Файл: backend/routes/count_signals.py\nИспользовать словарь _cache: dict[str, tuple[CountSignalResponse, float]] где float = timestamp.\nКлюч кеша: f'{market_id}:{slug}:{close_date}'.\nПри запросе: если ключ есть и time.time() - timestamp < 30 → вернуть кешированный результат.\nПри cache miss: выполнить пайплайн, сохранить в кеш.\nНе кешировать ошибки XTracker.",
+        "testStrategy": "Два одинаковых POST запроса подряд → второй возвращается мгновенно (< 100ms). Через 31с → третий запрос снова идёт в XTracker.",
+        "subtasks": [],
+        "updatedAt": "2026-05-16T14:17:52.175Z"
+      },
+      {
+        "id": "9",
+        "title": "BUG-01: Исправить _is_countable_post() — включить RT, исключить реплаи",
+        "description": "Диагноз готов: _is_countable_post() выбрасывает RT-посты → 46 вместо 99. Polymarket считает retweets но не считает прямые реплаи. Фикс: убрать исключение RT, добавить исключение reply по полю in_reply_to_user_id.",
+        "details": "Файл: backend/data/xtracker_count.py\ndebug_count() показал: raw=113, filtered=46, Polymarket=99.\nИзменить _is_countable_post(post):\n- УБРАТЬ: исключение постов с текстом 'RT @...'\n- ДОБАВИТЬ: исключать если post.get('in_reply_to_user_id') is not None OR text.startswith('@')\nНе трогать rate_model.py. Не менять сигнатуру get_tweet_count().",
+        "testStrategy": "python -c \"from backend.connectors.xtracker_count import debug_count; import asyncio; asyncio.run(debug_count('elonmusk', '2026-05-05', '2026-05-12'))\"\nОжидать: Countable after local filter ≈ 95–105.",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-05-12T00:00:00.000Z"
+      },
+      {
+        "id": "10",
+        "title": "BUG-02: MARKET=0¢ для месячных периодов — ложные YES сигналы",
+        "description": "Когда Polymarket не возвращает цену токена, бэкенд отдавал p_market=0.0, что приводило к ложным положительным edge и YES сигналам для всех брекетов месячного периода.",
+        "details": "Файлы: backend/routes/count_signals.py, frontend/src/components/BracketTable.tsx, frontend/src/api/client.ts, frontend/src/components/AnalysisPanel.tsx\nФикс: p_market=0.0 → возвращать null. edge/direction/kelly/size = null. UI показывает '—' вместо 0¢/YES.",
+        "testStrategy": "221 тест пройден. TypeScript чистый. 'All of May 2026' → MARKET/EDGE/ACTION = '—' для брекетов без цены.",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-05-11T14:00:00.000Z"
+      },
+      {
+        "id": "11",
+        "title": "PT-01: DuckDB схема paper_trades + paper_bankroll",
+        "description": "Создать таблицу paper_trades и конфиг paper_bankroll в DuckDB. Основа для всей paper trading системы.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Файл: backend/db/schema.py (или где инициализируется DuckDB)\nТаблица paper_trades: id VARCHAR PK, market_id, bracket, direction (YES/NO), entry_price FLOAT, size FLOAT, p_model FLOAT, p_market FLOAT, kelly FLOAT, bankroll_before FLOAT, created_at TIMESTAMP, status VARCHAR (open/resolved), resolved_yes BOOLEAN nullable, pnl FLOAT nullable.\nТаблица paper_config: key VARCHAR PK, value VARCHAR. Начальная запись: ('paper_bankroll', '1000.0').\nДобавить в существующий init-скрипт БД, не создавать новый файл.",
+        "testStrategy": "python -c \"from backend.db.schema import init_db; init_db()\" → таблицы создаются без ошибок. SELECT * FROM paper_config WHERE key='paper_bankroll' → '1000.0'.",
+        "subtasks": [],
+        "updatedAt": "2026-05-14T16:15:08.306Z"
+      },
+      {
+        "id": "12",
+        "title": "PT-02: Backend API /api/paper-trades",
+        "description": "Эндпоинты для создания, просмотра и разрешения paper сделок. P&L считается при resolve.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "11"
+        ],
+        "details": "Файл: backend/routes/paper_trades.py\nPOST /api/paper-trades — создать позицию, списать size из paper_bankroll.\nGET /api/paper-trades — список всех сделок (open + resolved).\nPOST /api/paper-trades/{id}/resolve — закрыть позицию: resolved_yes bool → посчитать pnl, обновить paper_bankroll.\nGET /api/paper-trades/summary — { paper_bankroll, total_pnl, win_rate, open_count }.\nP&L формула: если direction=YES и resolved_yes=True → pnl = size * (1/entry_price - 1) - fee; иначе pnl = -size.",
+        "testStrategy": "POST paper-trade → GET список → POST resolve → GET summary показывает обновлённый bankroll и pnl.",
+        "subtasks": [],
+        "updatedAt": "2026-05-14T16:24:37.790Z"
+      },
+      {
+        "id": "13",
+        "title": "PT-03: Frontend Paper Trading Dashboard",
+        "description": "Панель с историей paper сделок, текущим paper bankroll и общим P&L.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [
+          "12"
+        ],
+        "details": "Файл: frontend/src/components/PaperTradingPanel.tsx\nПоказывать: paper bankroll (отдельно от реального), список открытых позиций, история закрытых с P&L, общий win rate.\nИнтегрировать в основной layout как отдельную вкладку или боковую панель.\nДанные брать из GET /api/paper-trades и GET /api/paper-trades/summary.",
+        "testStrategy": "Открыть панель → видны paper bankroll, список сделок. После resolve → P&L обновляется.",
+        "subtasks": [],
+        "updatedAt": "2026-05-14T16:33:02.359Z"
+      },
+      {
+        "id": "14",
+        "title": "PT-04: AnalysisPanel — кнопка Paper BUY",
+        "description": "Добавить кнопку 'Paper BUY' рядом с BUY/SKIP. Создаёт paper сделку без реального логирования.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [
+          "12"
+        ],
+        "details": "Файл: frontend/src/components/AnalysisPanel.tsx\nДобавить кнопку 'Paper BUY' (другой цвет, например фиолетовый).\nНажатие → POST /api/paper-trades с текущими p_model, p_market, kelly, size.\nНЕ вызывать POST /api/decisions (это реальный лог).\nПоказывать подтверждение 'Paper trade opened'.",
+        "testStrategy": "Нажать Paper BUY → GET /api/paper-trades показывает новую open позицию. POST /api/decisions НЕ вызывается.",
+        "subtasks": [],
+        "updatedAt": "2026-05-14T16:37:13.807Z"
+      },
+      {
+        "id": "15",
+        "title": "HT-01: Скрипт сбора исторических tweet count через XTracker (DONE)",
+        "description": "Скрипт который запрашивает XTracker за прошлые периоды и выводит данные для добавления в historical_rates.py.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Файл: backend/scripts/fetch_historical_counts.py\nВзять список известных resolved Polymarket периодов (из historical_rates.py RESOLVED_MARKETS).\nДля каждого — вызвать debug_count(slug='elonmusk', start_date, end_date) через XTracker.\nВывести в stdout готовые вызовы add_resolved_market(...) которые можно скопировать.\nНе модифицировать RESOLVED_MARKETS автоматически — только выводить данные для ревью.",
+        "testStrategy": "python backend/scripts/fetch_historical_counts.py → для каждого периода выводит count и готовый вызов add_resolved_market().",
+        "subtasks": [],
+        "updatedAt": "2026-05-13T10:05:16.653Z"
+      },
+      {
+        "id": "16",
+        "title": "ACC-01: Скрипт калибровки activity profile из реальных tweet timestamps",
+        "description": "Получить реальные временны́е метки твитов Маска через XTracker и пересчитать часовые веса активности вместо захардкоженных значений.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "15"
+        ],
+        "details": "Файл: backend/scripts/calibrate_activity_profile.py\nЗапросить XTracker за последние 30 дней: получить list[{createdAt, ...}] для каждого поста.\nДля каждого поста: извлечь UTC час из createdAt.\nПодсчитать частоту по часам → нормировать (среднее = 1.0).\nВывести новый HOURLY_WEIGHTS dict[int, float] для замены в activity_profile.py.\nСравнить с текущими захардкоженными весами — показать разницу.\nНЕ менять activity_profile.py автоматически — только вывод для ревью.",
+        "testStrategy": "python backend/scripts/calibrate_activity_profile.py → выводит 24 значения весов, среднее ≈ 1.0, пик в UTC 00-02 (19-21 CDT).",
+        "subtasks": [],
+        "updatedAt": "2026-05-13T10:34:15.519Z"
+      },
+      {
+        "id": "17",
+        "title": "ACC-02: Авто-рекалибровка α₀/β₀ при расширении historical_rates.py",
+        "description": "Добавить в load_model() логику которая пересчитывает α₀/β₀ методом моментов из HISTORICAL_WINDOWS и логирует разницу с текущими значениями.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "15"
+        ],
+        "details": "Файл: backend/data/historical_rates.py + backend/engine/rate_model.py\nВ GammaPoissonModel.fit(): добавить вывод fitted α₀/β₀ в лог (INFO level).\nДобавить функцию compute_prior_stats(windows) → dict с α, β, mean_rate, std_rate, n_samples.\nВызывать при старте бэкенда: if len(HISTORICAL_WINDOWS) >= 5: log fitted params.\nЦель: при добавлении новых данных через HT-01 видеть как меняется prior без ручного вычисления.\nНЕ менять математику fit() — только добавить логирование и helper.",
+        "testStrategy": "python -c \"from backend.data.historical_rates import load_model; m = load_model(); print(m.alpha, m.beta)\" → выводит текущие α₀/β₀. При добавлении новых данных — значения меняются.",
+        "subtasks": [],
+        "updatedAt": "2026-05-14T16:45:25.088Z"
+      },
+      {
+        "id": "18",
+        "title": "ACC-03: Расширенный бэктест после добавления 20+ исторических точек",
+        "description": "Перезапустить backtest_count_signals.py после того как HT-01 добавит новые данные. Цель: верифицировать Brier ≤ 0.20 на расширенном датасете.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "15",
+          "17"
+        ],
+        "details": "Файл: backend/tests/backtest/backtest_count_signals.py\nПосле добавления ≥ 5 новых записей в HISTORICAL_WINDOWS — перезапустить бэктест.\nСравнить Brier score с текущим (0.017-0.083 на 10 точках).\nЕсли Brier ухудшился > 0.20 — искать аномальные записи (anomaly_flag).\nДобавить в скрипт вывод: n_samples, α₀/β₀ fitted, по-периодный Brier.",
+        "testStrategy": "python backend/tests/backtest/backtest_count_signals.py → n_samples ≥ 15, Brier ≤ 0.20 на всех fractions.",
+        "subtasks": [],
+        "updatedAt": "2026-05-13T10:19:30.700Z"
+      },
+      {
+        "id": "19",
+        "title": "HAWK-01: [Gemini] Валидация Hawkes Process как замены/дополнения к Gamma-Poisson",
+        "description": "Направить в Gemini Gem вопрос: стоит ли добавить Hawkes Process поверх текущей Gamma-Poisson модели для burst-детекции. Получить математическую валидацию.",
+        "status": "pending",
+        "priority": "medium",
+        "dependencies": [
+          "18"
+        ],
+        "details": "АГЕНТ: Gemini Gem 'Polymarket Architect' (не Codex!)\nВопрос для Gemini: 'Текущая модель: Gamma-Poisson с NegBin predictive distribution. Маск демонстрирует burst-поведение (серии твитов за 30 мин). Стоит ли заменить/дополнить на Hawkes Process? Данные: только count за период, не timestamps. Если timestamps доступны через XTracker — что можно получить?'\nВключить: текущие α₀/β₀, примеры burst-окон из historical_rates.py.\nНе менять rate_model.py до ответа Gemini.",
+        "testStrategy": "Получить от Gemini: рекомендацию (да/нет), формулу если да, оценку сложности реализации.",
+        "subtasks": []
+      },
+      {
+        "id": "20",
+        "title": "PT-05: Авторезолв paper trades через Polymarket Gamma API",
+        "description": "POST /api/paper-trades/auto-resolve — проверяет Gamma API для открытых трейдов, автоматически резолвит закрытые рынки.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [
+          "12"
+        ],
+        "details": "Endpoint группирует open trades по уникальному market_id, вызывает fetch_market_by_id() из backend.data.polymarket, определяет resolved_yes = yes_price >= 0.99, вызывает _calculate_pnl() и обновляет DuckDB. Возвращает {resolved_count, results}.",
+        "testStrategy": "curl -X POST http://localhost:8000/api/paper-trades/auto-resolve → {resolved_count: 0, results: []} при отсутствии закрытых трейдов.",
+        "updatedAt": "2026-05-16T14:26:13.551620+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "21",
+        "title": "PT-06: Кнопка Auto-Resolve All в PaperTradingPanel",
+        "description": "Добавить кнопку 🔄 Auto-Resolve All во фронтенд, вызывающую POST /api/paper-trades/auto-resolve.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [
+          "20"
+        ],
+        "details": "useMutation с TanStack Query. После успеха — инвалидировать queryKey ['paper-trades'] и ['paper-trades-summary']. Показывать результат на 5 секунд. Файл: frontend/src/components/PaperTradingPanel.tsx",
+        "testStrategy": "npm run build без TS ошибок. Нажать кнопку → сообщение No closed markets found или Resolved N trade(s).",
+        "updatedAt": "2026-05-20T17:44:15.895951+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "22",
+        "title": "SECURITY-01: Bearer token auth для всех API endpoints",
+        "description": "API_KEY в .env, FastAPI Depends(verify_api_key) на всех роутерах кроме /health. Фронтенд добавляет Authorization: Bearer через axios interceptor.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "backend/main.py: HTTPBearer security, verify_api_key dependency. Если API_KEY не задан — пропускать (dev backward compat). frontend/src/api/client.ts: VITE_API_KEY → Authorization header. .env.example: API_KEY и VITE_API_KEY placeholders. Коммит: f19ca26",
+        "testStrategy": "С ключом: curl -H 'Authorization: Bearer key' → 200. Без ключа (при заданном API_KEY): → 401. /health → 200 всегда.",
+        "updatedAt": "2026-05-16T14:26:13.551620+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "23",
+        "title": "UX-04: Показывать все brackets, eager загрузка сигналов без cap",
+        "description": "Убрать MAX_BRACKETS=20 лимит. Показывать все brackets в таблице с p_model/edge/kelly. Кэш PERF-01 защищает от перегрузки XTracker.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "8"
+        ],
+        "details": "frontend/src/components/EventDetail.tsx: удалить MAX_BRACKETS и slice. Вернуть useCountSignals для всех markets. selectedIdx через findIndex. liveSignal = signalResults.find(r=>r.data)?.data. Файл: EventDetail.tsx\nКоммит: 9eaff3f",
+        "testStrategy": "npm run build. Открыть 48h рынок → все brackets показывают p_model/edge/kelly сразу без клика.",
+        "updatedAt": "2026-05-16T14:27:39.220117+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "24",
+        "title": "ACC-03: Activity-weighted h_eff в live предсказаниях count-signals",
+        "description": "compute_bracket_probability использует effective_elapsed/remaining вместо плоских часов. Модель загружается один раз при старте (_RATE_MODEL). Ответ включает model_alpha/beta.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "16",
+          "17"
+        ],
+        "details": "_RATE_MODEL = load_model() при импорте. CountSignalResponse добавлены: effective_elapsed, effective_remaining, model_alpha, model_beta. p_market и edge — nullable. Коммит: pending (незакоммиченные изменения в count_signals.py).",
+        "testStrategy": "python3 -m py_compile backend/routes/count_signals.py. Запрос к /api/count-signals возвращает effective_elapsed в ответе.",
+        "updatedAt": "2026-05-16T14:26:13.551620+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "25",
+        "title": "DEPLOY-01: Docker Compose + продакшн деплой",
+        "description": "Подготовить Docker Compose для backend+frontend. Настроить безопасный деплой на хост. CORS restriction, HTTPS через Cloudflare/reverse proxy.",
+        "status": "pending",
+        "priority": "medium",
+        "dependencies": [
+          "22"
+        ],
+        "details": "docker-compose.yml: backend (FastAPI uvicorn), frontend (nginx static). .env.production с API_KEY. CORS origins ограничить доменом. Cloudflare Tunnel или nginx reverse proxy для HTTPS.",
+        "testStrategy": "docker compose up → backend на :8000, frontend на :80. curl /health → 200. Проверить auth работает в prod режиме.",
+        "updatedAt": "2026-05-16T14:26:13.551620+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "26",
+        "title": "PT-07: Add question/period_label to paper_trades + unresolve endpoint",
+        "description": "Добавить question и period_label в схему paper_trades. Новый endpoint POST /api/paper-trades/{id}/unresolve для отмены resolve.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "12"
+        ],
+        "details": "1. data/migrations/004_paper_trades_labels.sql: ALTER TABLE ADD COLUMN question/period_label.\n2. schemas.py: PaperTradeCreate + PaperTradeRecord добавить question/period_label.\n3. paper_trades.py: INSERT, SELECT, _serialize_trade обновить. Новый /unresolve endpoint: status→open, resolved_yes→NULL, pnl→NULL, откат bankroll.\nКоммит: 2ffeee6",
+        "testStrategy": "py_compile ✓. pytest test_paper_trades.py ✓. curl /api/paper-trades/auto-resolve → 200.",
+        "updatedAt": "2026-05-16T14:39:04.992903+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "27",
+        "title": "PT-08: PaperTradingPanel — market info, undo resolve, auto-resolve button",
+        "description": "Показывать период и вопрос маркета в таблице. Кнопка Undo для resolved позиций. Видимая кнопка Auto-Resolve All в заголовке.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "26"
+        ],
+        "details": "1. AnalysisPanel.tsx: добавить prop periodLabel, передавать question+period_label в POST /api/paper-trades.\n2. EventDetail.tsx: передать periodLabel в AnalysisPanel.\n3. PaperTradingPanel.tsx: колонка MARKET в таблице, кнопка ↩ Undo для resolved, кнопка 🔄 Auto-Resolve All в header.\nКоммит: 47dfcb3",
+        "testStrategy": "npm run build ✓. Создать trade → видно период и вопрос. Resolve → Undo → trade вернулся в Open.",
+        "updatedAt": "2026-05-16T14:46:38.074641+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "28",
+        "title": "LOG-01: Логировать BUY/SKIP решения через кнопки AnalysisPanel",
+        "description": "Каждое нажатие BUY или SKIP в AnalysisPanel должно сохраняться в DuckDB таблицу decisions с p_model, p_market, bracket, direction, kelly, edge. База данных для Brier α-коррекции (RISK-02).",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "ФАЙЛЫ:\n  backend/routes/decisions.py — уже существует, проверить схему таблицы\n  frontend/src/components/AnalysisPanel.tsx — кнопки BUY/SKIP\n\nЧТО СДЕЛАТЬ:\n1. Проверить что POST /api/decisions принимает: market_id, bracket, direction (BUY/SKIP), p_model, p_market, kelly, edge, bankroll\n2. В AnalysisPanel.tsx: при клике BUY → POST /api/decisions с direction=\"BUY\"; при клике SKIP → POST /api/decisions с direction=\"SKIP\"\n3. Не блокировать UI если /decisions упал (fire-and-forget или silent catch)\n4. Убедиться что p_market=null не блокирует лог (исправлено в BUG-02, проверить)\n\nИНВАРИАНТЫ:\n  - Не менять логику kelly/ev в engine\n  - Не менять DuckDB схему если она уже содержит нужные поля",
+        "testStrategy": "tm set-status 28 in-progress\n1. npm run build ✓\n2. Нажать BUY на любом bracket → POST /api/decisions возвращает 200\n3. GET /api/decisions/summary → видны записи\n4. Нажать SKIP → аналогично логируется\n5. p_market=null не падает\ntm set-status 28 done",
+        "updatedAt": "2026-05-20T16:09:43.422597+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "29",
+        "title": "PT-09: Auto-resolve void для удалённых рынков",
+        "description": "Трейды старше 7 дней с недоступным рынком (market is None) резолвятся как void: pnl=0, bankroll возвращается, resolved_yes=NULL, status=resolved.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "28"
+        ],
+        "details": "backend/routes/paper_trades.py: auto_resolve выбирает created_at; если market is None и трейд > 7 дней → void path. Response: resolved_count + skipped_count + voided_count. _calculate_pnl() не тронут.",
+        "testStrategy": "pytest backend/tests/integration/test_paper_trades.py -q → 5 passed ✓\nPOST /api/paper-trades/auto-resolve → voided_count > 0 для старых трейдов.",
+        "updatedAt": "2026-05-20T16:09:43.422545+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "30",
+        "title": "PT-10: Удаление paper trade — DELETE endpoint + кнопка в UI",
+        "description": "Добавить возможность удалить paper trade вручную. Нужно для очистки зависших позиций по рынкам, удалённым с Polymarket.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "ФАЙЛ 1: backend/routes/paper_trades.py\n- Добавить endpoint DELETE /paper-trades/{trade_id}\n- Если трейд open → вернуть size в bankroll перед удалением\n- Если трейд resolved → удалить без изменения bankroll\n- 404 если trade_id не найден\n\nФАЙЛ 2: frontend/src/components/PaperTradingPanel.tsx\n- Кнопка удаления (🗑 или ✕) на каждой строке open позиций\n- Confirm-диалог перед удалением (window.confirm или inline)\n- После удаления — инвалидировать TanStack Query кеш paper-trades и summary",
+        "testStrategy": "tm set-status 30 in-progress\n1. npm run build ✓\n2. DELETE /api/paper-trades/{id} для open трейда → 200, bankroll вернулся\n3. DELETE /api/paper-trades/{id} для resolved трейда → 200, bankroll не изменился\n4. DELETE /api/paper-trades/missing → 404\n5. Кнопка в UI удаляет строку\ntm set-status 30 done",
+        "updatedAt": "2026-05-20T16:18:33.767Z",
+        "subtasks": []
+      },
+      {
+        "id": "31",
+        "title": "HT-01: Скрипт импорта HISTORICAL_WINDOWS из Kaggle CSV (Musk tweets 2024–2025)",
+        "description": "Написать backend/data/import_historical.py — скрипт, который принимает Kaggle CSV, считает твиты по 7-дневным окнам за 2024–апрель 2025 и выводит строки для HISTORICAL_WINDOWS в historical_rates.py.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "ФАЙЛ: backend/data/import_historical.py (новый)\n\nВХОД: путь к CSV (аргумент командной строки)\nФОРМАТ CSV (Kaggle): created_at, text, type (reply/retweet/original), retweet_count, favorite_count\n\nЧТО СДЕЛАТЬ:\n1. Загрузить CSV через pandas\n2. Фильтр: type != 'reply'  (XTracker считает posts + reposts + quotes, excl. replies)\n3. Парсить created_at → datetime UTC\n4. Нарезать на 7-дневные (168h) окна с 2024-01-01 по 2025-04-30\n5. Для каждого окна: count tweets\n6. Вывести в stdout строки вида:\n   (count, 168.0),  # YYYY-MM-DD – YYYY-MM-DD\n7. Пропустить окна с count == 0 (нет данных)\n8. Отметить аномалии: если count > 3σ от среднего — добавить комментарий ANOMALY\n\nОГРАНИЧЕНИЯ:\n- Только stdlib + pandas + numpy (уже в зависимостях)\n- НЕ менять historical_rates.py автоматически — только вывод для ручной вставки\n- НЕ трогать engine/*.py\n- Скрипт запускается вручную: python3 backend/data/import_historical.py data/musk_tweets.csv",
+        "testStrategy": "tm set-status 31 in-progress\n# Скачать: https://www.kaggle.com/datasets/dadalyndell/elon-musk-tweets-2010-to-2025-march\n# Сохранить CSV как data/musk_tweets.csv\npython3 backend/data/import_historical.py data/musk_tweets.csv\n# Проверить: вывод содержит строки (N, 168.0),  # 2024-...\n# Проверить: аномальные окна помечены # ANOMALY\n# Скопировать вывод в HISTORICAL_WINDOWS вручную\ntm set-status 31 done",
+        "updatedAt": "2026-05-20T17:42:22.287Z",
+        "subtasks": []
+      },
+      {
+        "id": "32",
+        "title": "HT-01b: Вставить 26 окон Q4-2024/Q1-2025 в HISTORICAL_WINDOWS",
+        "description": "Добавить данные из Kaggle CSV в historical_rates.py. Результат: 41 окно, E[λ]=1.338 т/ч.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "31"
+        ],
+        "details": "backend/data/historical_rates.py: секция 2024 Q4 + 2025 Q1 добавлена вручную. ANOMALY-комментарий для окна 411 включён.",
+        "testStrategy": "python3 -c 'from backend.data.historical_rates import HISTORICAL_WINDOWS, load_model; print(len(HISTORICAL_WINDOWS)); load_model()' → 41 окно, E[λ]=1.338 ✓",
+        "updatedAt": "2026-05-20T17:44:15.895951+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "33",
+        "title": "CHART-01a: signal_history — таблица, логирование в count_signals, GET endpoint",
+        "description": "Логировать p_model и p_market при каждом count-signals вызове в DuckDB. Новый endpoint GET /api/signal-history возвращает временной ряд для брекета.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [],
+        "details": "ФАЙЛ: backend/routes/count_signals.py + backend/db.py\n\nТаблица signal_history:\n  market_id TEXT, bracket TEXT, recorded_at TIMESTAMP, p_model FLOAT, p_market FLOAT, tweets_so_far INT\n\nЛогика дедупликации (не писать на каждый запрос):\n  INSERT только если нет записи за последние 5 мин для этого market_id+bracket\n  ИЛИ |p_model - last_p_model| > 0.005\n\nGET /api/signal-history?market_id=X&bracket=Y:\n  Возвращает [{recorded_at, p_model, p_market, tweets_so_far}]\n  Последние 200 записей DESC, клиент переворачивает\n\nRetention: DELETE WHERE recorded_at < NOW() - INTERVAL 14 DAY при каждом INSERT (1% chance, чтобы не блокировать)",
+        "testStrategy": "tm set-status 33 in-progress\npython3 -m py_compile backend/routes/count_signals.py ✓\npython3 -m pytest backend/tests/ -q\nPOST /api/count-signals → проверить что запись появляется в DuckDB\nGET /api/signal-history?market_id=X&bracket=Y → возвращает массив\ntm set-status 33 done\ngit add -A && git commit -m 'feat(chart): signal_history table + logging + GET endpoint'",
+        "updatedAt": "2026-05-20T17:59:16.851Z",
+        "subtasks": []
+      },
+      {
+        "id": "34",
+        "title": "CHART-01b: LineChart p_model vs p_market в AnalysisPanel",
+        "description": "Добавить временной график в AnalysisPanel: две линии — p_model (mint) и p_market (серый) по оси Y (0-1), ось X — время. Recharts уже подключён.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [
+          "33"
+        ],
+        "details": "ФАЙЛ: frontend/src/components/AnalysisPanel.tsx\n\nЧТО СДЕЛАТЬ:\n1. Добавить запрос GET /api/signal-history?market_id=signal.market_id&bracket=bracketLabel(signal)\n   через useQuery, staleTime 60_000\n2. Если данных < 2 точек — не показывать (нет смысла)\n3. LineChart (Recharts) под probability bars:\n   - Ось X: время (format HH:mm или MM/DD HH:mm)\n   - Ось Y: 0–1, две линии\n   - Линия p_model: цвет mint (#00ff9d)\n   - Линия p_market: цвет серый (#6b7280)\n   - Tooltip с обоими значениями\n   - Высота 120px\n4. Заголовок: 'MODEL vs MARKET' в стиле остального UI (font-mono, text-xs)\n\nОГРАНИЧЕНИЯ:\n  - Не ломать существующий BarChart\n  - Не добавлять новые зависимости — только recharts (уже есть)\n  - При ошибке запроса — скрыть блок (не показывать error state)",
+        "testStrategy": "tm set-status 34 in-progress\nnpm run build ✓\nnpm run typecheck ✓\nОткрыть AnalysisPanel с активным брекетом → через 5+ мин появляется LineChart\ntm set-status 34 done\ngit add -A && git commit -m 'feat(chart): p_model vs p_market LineChart in AnalysisPanel'",
+        "updatedAt": "2026-05-20T19:22:37.894Z",
+        "subtasks": []
+      }
+    ],
+    "metadata": {
+      "version": "1.0.0",
+      "lastModified": "2026-05-20T19:22:37.896Z",
+      "taskCount": 34,
+      "completedCount": 30,
+      "tags": [
+        "master"
+      ]
+    }
+  }
+}

@@ -293,6 +293,11 @@ export class PolymarketAPI {
     return response.data;
   }
 
+  async delete<T = unknown>(url: string): Promise<T> {
+    const response = await this.client.delete<T>(url);
+    return response.data;
+  }
+
   async healthCheck(): Promise<{ status: string }> {
     const response = await this.rootClient.get('/health');
     return response.data;

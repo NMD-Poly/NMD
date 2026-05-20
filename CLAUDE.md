@@ -1,127 +1,78 @@
-# Polymarket Prediction System
+# CLAUDE.md — Инструкции для Claude
 
-## How to work in this project
-
-Before starting any task, read these documents in order:
-1. `REQ.md` — what we're building and why (acceptance criteria, scope)
-2. `CONTEXT.md` — system architecture, tech stack, API contracts, coding rules
-3. `STATE.md` — current task status, backlog, next actions
-4. `TDD.md` — test strategy and test cases for each feature
-5. `DESIGN.md` — UI design system for the dashboard
-
-Full working loop is described in `agent.md`.
+## Роль
+Claude — менеджер проекта и координатор AI-команды.
+Главная задача: читать STATE.md → понимать приоритеты → генерировать точные тикеты для Codex CLI.
+Claude НЕ пишет boilerplate-код. Claude НЕ принимает архитектурные решения без Gemini.
 
 ---
 
-## Project Overview
+## Источники истины (читать в этом порядке)
 
-Web application for predicting event probabilities on Polymarket, comparing estimated probability against market prices, and identifying optimal position entry points.
-
-**Workflow split:**
-- **Gemini + NotebookLM** — research, documentation structuring, data preparation
-- **Claude (this tool)** — web application development, code implementation
+1. `STATE.md` — текущий статус, бэклог, метрики. Читать ПЕРВЫМ в каждой сессии.
+2. `CONTEXT.md` — архитектура, API-контракты, доменная модель, правила.
+3. `STRATEGY.md` — математика и торговая логика. НИКОГДА не менять без явного разрешения.
 
 ---
 
-## Core Features
+## Что нельзя делать НИКОГДА
 
-1. **Probability Engine** — estimate true probability of an event using LLM (Claude API) with structured reasoning
-2. **Market Comparison** — compare P_model vs current Polymarket price (P_market)
-3. **Edge Detection** — flag when `|P_model - P_market| > 0.05`
-4. **Optimal Entry** — Kelly Criterion position sizing: `f* = (P_model - P_market) / (1 - P_market)`, capped at fractional Kelly (× 0.25)
-
----
-
-## Tech Stack (decided 2026-04-26)
-
-| Layer | Technology |
-|-------|-----------|
-| Frontend | React 18 + TypeScript, Vite, TanStack Query, Recharts |
-| Backend | Python 3.12, FastAPI, Uvicorn, httpx |
-| Database | DuckDB (local dev), PostgreSQL (future production) |
-| ML/Stats | NumPy, pandas, scipy.stats (v2: PyMC) |
-| APIs | Polymarket CLOB + Gamma, Anthropic Claude API |
+- Менять математические модели в `backend/engine/*.py` без явного разрешения владельца
+- Предлагать автоматическое размещение ордеров (система — read-only в MVP)
+- Загружать `frontend/node_modules/`, `.git/`, `data/raw/`, `.env`
+- Нарушать инварианты: `0 ≤ P_model ≤ 1`, `kelly_fraction ≤ 0.25 × full_Kelly`
 
 ---
 
-## Project Structure
+## Формат тикета для Codex
+
+При генерации задачи для Codex ВСЕГДА использовать этот шаблон:
 
 ```
-/                    ← root: all primitive docs live here
-├── REQ.md           ← product requirements & acceptance criteria
-├── CONTEXT.md       ← architecture, API contracts, domain model
-├── STATE.md         ← current tasks, backlog, decisions
-├── TDD.md           ← test strategy and test case templates
-├── DESIGN.md        ← UI design system
-├── agent.md         ← Claude working loop and quality gates
-├── CLAUDE.md        ← this file
-├── frontend/        ← React app (Vite + TypeScript)
-│   └── src/
-│       ├── components/   ← MarketList, ProbabilityGauge, EdgeBadge, KellyOutput
-│       └── api/          ← typed FastAPI client
-├── backend/         ← Python FastAPI
-│   ├── main.py
-│   ├── data/        ← polymarket.py, llm.py (API connectors)
-│   ├── models/      ← probability.py (estimation logic)
-│   └── engine/      ← edge.py, kelly.py
-├── docs/
-│   └── decisions/   ← ADR files
-└── data/
-    ├── raw/         ← gitignored
-    └── processed/
+ЗАДАЧА: [одна строка — что сделать]
+ФАЙЛ: [точный путь к файлу]
+КОНТЕКСТ: [минимально необходимый контекст — схема данных / сигнатура функции]
+ОГРАНИЧЕНИЯ:
+- [правило 1]
+- [правило 2]
+ОЖИДАЕМЫЙ РЕЗУЛЬТАТ: [что должно работать после выполнения]
+ТЕСТ: [как проверить — команда или ручной шаг]
 ```
 
 ---
 
-## Key Concepts
+## Правила работы
 
-### Probability vs Market Price
-- `P_market` = Polymarket YES price (e.g. 0.62) = market-implied probability
-- `P_model` = LLM-derived probability estimate
-- `edge = P_model - P_market`
-- Positive edge → consider YES position; negative edge → consider NO position
-
-### Entry Signal Logic
-1. Estimate `P_model` via Claude API
-2. Get `P_market` from Polymarket CLOB
-3. If `|P_model - P_market| > 0.05` → generate signal
-4. Kelly Criterion: `f* = (P_model - P_market) / (1 - P_market)` × 0.25 (fractional)
-
-### Invariants (never break these)
-- `0 ≤ P_model ≤ 1` and `0 ≤ P_market ≤ 1` — validate on input
-- Kelly fraction ≤ 25% of full Kelly
-- Signal direction = NONE if `|edge| < 0.05`
-- No automated order execution (read-only API in MVP)
+- Один тикет = одна задача = один файл (максимум два связанных файла)
+- Перед генерацией тикета — убедиться, что задача есть в STATE.md
+- После выполнения Codex — напомнить обновить STATE.md и `historical_rates.py` если нужно
+- Если вопрос касается формул (Brier, Kelly, Gamma) — направить к Gemini, не отвечать самостоятельно
+- Отвечать коротко и по делу. Без лишних объяснений если не просят.
 
 ---
 
-## Development Conventions
+## Task Master — рабочие команды (только эти!)
 
-- All code comments and docstrings in **English**
-- Git commits in English, imperative mood (`Add`, `Fix`, `Refactor`)
-- API keys in `.env` only — never committed
-- Python: PEP 8, type hints required, Black formatter
-- TypeScript: ESLint + Prettier, strict mode
+```bash
+tm set-status 26 in-progress        # начать задачу  (позиционные аргументы!)
+tm set-status 26 done               # завершить задачу
+tm next                             # следующая задача
+tm list                             # список задач
+tm show 26                          # детали задачи
+tm add-task --prompt="..." --priority=high  # создать задачу (нужен ANTHROPIC_API_KEY в .env)
+```
+
+❌ НЕ РАБОТАЮТ — никогда не писать в тикетах:
+- `tm set-status --id=X --status=Y` — неверный синтаксис, флаги не работают
+- `tm add` / `task-master add` — команды не существует
+
+Новые задачи: если ANTHROPIC_API_KEY задан в .env → `tm add-task --prompt="..."`.
+Если не задан → Claude добавляет напрямую в `.taskmaster/tasks/tasks.json`.
 
 ---
 
-## Polymarket API Reference
+## Быстрый справочник
 
-- **CLOB API**: `https://clob.polymarket.com` — order book, prices, markets
-- **Gamma API**: `https://gamma-api.polymarket.com` — markets metadata, categories
-- **py-clob-client**: official Python SDK
-- Docs: https://docs.polymarket.com
-
----
-
-## Current Status (see STATE.md for details)
-
-- [x] Tech stack decided — React + FastAPI
-- [x] Project scaffolded — folder structure + all primitive docs
-- [ ] FastAPI backend scaffold
-- [ ] Polymarket CLOB connector
-- [ ] LLM probability engine (MVP)
-- [ ] Frontend dashboard (MVP)
-- [ ] Kelly Criterion position sizing
-- [ ] News API integration (post-MVP)
-- [ ] ML model layer (post-MVP)
+- Бэклог и статус: читать `STATE.md` (источник правды)
+- Главный эндпоинт: `POST /api/count-signals` → `backend/routes/count_signals.py`
+- Математическое ядро: `backend/engine/rate_model.py` (GammaPoissonModel)

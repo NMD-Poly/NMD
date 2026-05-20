@@ -8,7 +8,7 @@ import duckdb
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.db import get_db
-from backend.models.schemas import DecisionRequest, DecisionResolve, DecisionSummary
+from backend.models.schemas import DecisionRecord, DecisionRequest, DecisionResolve, DecisionSummary
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -37,6 +37,27 @@ def _ensure_table(db: duckdb.DuckDBPyConnection) -> None:
             notes TEXT
         )
     """)
+
+
+def _serialize_decision_row(row: tuple) -> DecisionRecord:
+    """Convert a DuckDB decision row to the API response model."""
+    decided_at = row[10].isoformat() if hasattr(row[10], "isoformat") else str(row[10])
+    return DecisionRecord(
+        id=row[0],
+        market_id=row[1],
+        question=row[2],
+        direction=row[3],
+        p_model=float(row[4]),
+        p_market=float(row[5]),
+        ev_roi=float(row[6]) if row[6] is not None else None,
+        recommended_size=float(row[7]) if row[7] is not None else None,
+        actual_size=float(row[8]) if row[8] is not None else None,
+        decision=row[9],
+        decided_at=decided_at,
+        resolved_yes=row[11],
+        pnl=float(row[12]) if row[12] is not None else None,
+        notes=row[13],
+    )
 
 
 @router.post("/decisions")
@@ -95,7 +116,7 @@ def get_summary(db: duckdb.DuckDBPyConnection = Depends(get_db)) -> DecisionSumm
         SELECT
             COUNT(*)                                                         AS total_buys,
             SUM(CASE WHEN resolved_yes IS NOT NULL THEN 1 ELSE 0 END)       AS resolved,
-            SUM(CASE WHEN (resolved_yes = TRUE  AND direction = 'YES')
+            SUM(CASE WHEN (resolved_yes = TRUE  AND direction IN ('YES', 'BUY'))
                       OR  (resolved_yes = FALSE AND direction = 'NO')
                      THEN 1 ELSE 0 END)                                      AS wins,
             SUM(COALESCE(pnl, 0))                                            AS total_pnl,
@@ -117,7 +138,7 @@ def get_summary(db: duckdb.DuckDBPyConnection = Depends(get_db)) -> DecisionSumm
     if resolved >= CALIBRATION_MIN_RESOLVED:
         recent = db.execute("""
             SELECT
-                SUM(CASE WHEN (resolved_yes = TRUE  AND direction = 'YES')
+                SUM(CASE WHEN (resolved_yes = TRUE  AND direction IN ('YES', 'BUY'))
                           OR  (resolved_yes = FALSE AND direction = 'NO')
                          THEN 1 ELSE 0 END) * 1.0 / COUNT(*)
             FROM (
@@ -131,6 +152,16 @@ def get_summary(db: duckdb.DuckDBPyConnection = Depends(get_db)) -> DecisionSumm
         if recent and recent[0] is not None and recent[0] < CALIBRATION_ALERT_THRESHOLD:
             calibration_alert = True
 
+    recent_rows = db.execute("""
+        SELECT
+            id, market_id, question, direction, p_model, p_market,
+            ev_roi, recommended_size, actual_size, decision, decided_at,
+            resolved_yes, pnl, notes
+        FROM decisions
+        ORDER BY decided_at DESC
+        LIMIT 20
+    """).fetchall()
+
     return DecisionSummary(
         total_buys=total_buys,
         resolved=resolved,
@@ -140,6 +171,7 @@ def get_summary(db: duckdb.DuckDBPyConnection = Depends(get_db)) -> DecisionSumm
         total_pnl=round(total_pnl, 2),
         avg_ev_roi=round(avg_ev_roi, 4) if avg_ev_roi is not None else None,
         calibration_alert=calibration_alert,
+        recent_decisions=[_serialize_decision_row(row) for row in recent_rows],
     )
 
 

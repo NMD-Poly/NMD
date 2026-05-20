@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import duckdb
 import pytest
 from fastapi.testclient import TestClient
@@ -96,6 +98,76 @@ def test_paper_trade_rejects_size_above_bankroll(client: TestClient) -> None:
     assert resp.status_code == 400
 
 
+def test_delete_open_paper_trade_returns_stake_to_bankroll(client: TestClient) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "delete-open-market",
+            "bracket": "40-65",
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 100.0,
+            "p_model": 0.62,
+            "p_market": 0.5,
+            "kelly": 0.08,
+        },
+    )
+    assert create_resp.status_code == 200
+    trade_id = create_resp.json()["id"]
+
+    before_delete = client.get("/api/paper-trades/summary").json()
+    assert before_delete["paper_bankroll"] == pytest.approx(900.0)
+
+    delete_resp = client.delete(f"/api/paper-trades/{trade_id}")
+
+    assert delete_resp.status_code == 200
+    assert delete_resp.json() == {"deleted": True, "trade_id": trade_id}
+    after_delete = client.get("/api/paper-trades/summary").json()
+    assert after_delete["paper_bankroll"] == pytest.approx(1000.0)
+    assert after_delete["open_count"] == 0
+    assert client.get("/api/paper-trades").json() == []
+
+
+def test_delete_resolved_paper_trade_keeps_bankroll_unchanged(client: TestClient) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "delete-resolved-market",
+            "bracket": "40-65",
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 100.0,
+            "p_model": 0.62,
+            "p_market": 0.5,
+            "kelly": 0.08,
+        },
+    )
+    assert create_resp.status_code == 200
+    trade_id = create_resp.json()["id"]
+    resolve_resp = client.post(
+        f"/api/paper-trades/{trade_id}/resolve",
+        json={"resolved_yes": True},
+    )
+    assert resolve_resp.status_code == 200
+    before_delete = client.get("/api/paper-trades/summary").json()
+    assert before_delete["paper_bankroll"] == pytest.approx(1100.0)
+
+    delete_resp = client.delete(f"/api/paper-trades/{trade_id}")
+
+    assert delete_resp.status_code == 200
+    assert delete_resp.json() == {"deleted": True, "trade_id": trade_id}
+    after_delete = client.get("/api/paper-trades/summary").json()
+    assert after_delete["paper_bankroll"] == pytest.approx(1100.0)
+    assert after_delete["resolved_count"] == 0
+    assert client.get("/api/paper-trades").json() == []
+
+
+def test_delete_missing_paper_trade_returns_404(client: TestClient) -> None:
+    resp = client.delete("/api/paper-trades/not-found")
+
+    assert resp.status_code == 404
+
+
 def test_auto_resolve_uses_gamma_resolved_winner(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -186,5 +258,71 @@ def test_auto_resolve_logs_and_counts_missing_markets(
     payload = auto_resp.json()
     assert payload["resolved_count"] == 0
     assert payload["skipped_count"] == 1
+    assert payload["voided_count"] == 0
     assert payload["results"] == []
     assert "market not found: missing-market" in caplog.text
+
+
+def test_auto_resolve_voids_stale_missing_markets(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "stale-missing-market",
+            "bracket": "100+",
+            "direction": "NO",
+            "entry_price": 0.25,
+            "size": 50.0,
+            "p_model": 0.2,
+            "p_market": 0.25,
+            "kelly": None,
+        },
+    )
+    assert create_resp.status_code == 200
+    trade_id = create_resp.json()["id"]
+
+    async def fake_fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
+        assert market_id == "stale-missing-market"
+        return None
+
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_market_by_id",
+        fake_fetch_market_by_id,
+    )
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.VOID_MISSING_MARKET_AFTER",
+        timedelta(0),
+    )
+
+    auto_resp = client.post("/api/paper-trades/auto-resolve")
+
+    assert auto_resp.status_code == 200
+    payload = auto_resp.json()
+    assert payload["resolved_count"] == 1
+    assert payload["skipped_count"] == 0
+    assert payload["voided_count"] == 1
+    assert payload["results"] == [
+        {
+            "trade_id": trade_id,
+            "resolved_yes": None,
+            "pnl": 0.0,
+            "void": True,
+        }
+    ]
+
+    resolved_resp = client.get("/api/paper-trades", params={"status": "resolved"})
+    assert resolved_resp.status_code == 200
+    resolved = resolved_resp.json()
+    assert len(resolved) == 1
+    assert resolved[0]["id"] == trade_id
+    assert resolved[0]["resolved_yes"] is None
+    assert resolved[0]["pnl"] == pytest.approx(0.0)
+
+    summary_resp = client.get("/api/paper-trades/summary")
+    assert summary_resp.status_code == 200
+    summary = summary_resp.json()
+    assert summary["paper_bankroll"] == pytest.approx(1000.0)
+    assert summary["open_count"] == 0
+    assert summary["resolved_count"] == 1

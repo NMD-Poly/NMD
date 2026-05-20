@@ -1,0 +1,160 @@
+# STATE.md — Текущее состояние проекта
+
+## Мета
+- Последнее обновление: 2026-05-09
+- Владелец: Максым
+- Текущая фаза: **Активная торговля / Режим B**
+
+---
+
+## 1. Текущая цель
+
+Система **запущена и работает** в Режиме B (ручное исполнение). Основной фокус:
+- Собирать разрешённые рынки в `historical_rates.py` → улучшать Gamma prior
+- Логировать BUY/SKIP решения → накапливать данные для Brier-калибровки
+- Запустить бэктест (`backend/tests/backtest/`) → верифицировать модель на held-out данных
+
+---
+
+## 2. Снапшот статуса
+
+| Слой | Статус | Примечания |
+|------|--------|-----------|
+| Gamma-Poisson модель | ✅ Готово | Откалиброван на 10 разрешённых рынках |
+| XTracker tweet count | ✅ Готово | live count через `/api/users/elonmusk/posts` |
+| Activity profile | ✅ Готово | Часовые веса UTC, CDT-referenced |
+| Fees, Kelly, EV, Gamma | ✅ Готово | Все модули реализованы и протестированы |
+| POST /api/count-signals | ✅ Готово | Полный пайплайн: count → p_model → signal |
+| GET /api/markets | ✅ Готово | musk_only=true, limit=200, Vite proxy |
+| POST /api/decisions | ✅ Готово | BUY/SKIP + resolve + PnL summary |
+| Фронтенд: EventPicker | ✅ Готово | Периоды + фильтр 2d/7d/8d/monthly |
+| Фронтенд: BracketTable | ✅ Готово | p_model, edge, Kelly, direction |
+| Фронтенд: LiveCountBar | ✅ Готово | Прогресс + CI + time bar |
+| Фронтенд: AnalysisPanel | ✅ Готово | Probability bars + Recharts + BUY/SKIP |
+| Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
+| Brier α-коррекция | ⚠️ Структурно готово | Ждёт ≥ 50 разрешённых BUY |
+| Backtesting | 🔄 Код создан | Запустить и проверить результаты |
+
+---
+
+## 3. Завершённые фазы
+
+### Фаза 1 — Ядро бэкенда ✅
+
+| Задача | Статус |
+|--------|--------|
+| FastAPI scaffold | ✅ |
+| Polymarket Gamma коннектор | ✅ |
+| Движок Kelly | ✅ |
+| Движок EV / fees / gamma | ✅ |
+| Pydantic схемы | ✅ |
+| DuckDB + схема | ✅ |
+| Unit-тесты | ✅ |
+
+### Фаза 2 — Фронтенд ✅
+
+| Задача | Статус |
+|--------|--------|
+| React + Vite scaffold | ✅ |
+| TanStack Query | ✅ |
+| EventPicker + период-группировка | ✅ |
+| BracketTable | ✅ |
+| LiveCountBar + CI визуализация | ✅ |
+| AnalysisPanel + Recharts | ✅ |
+| Vite proxy (нет CORS) | ✅ |
+| Bankroll input | ✅ |
+
+### Фаза 3 — Gamma-Poisson модель ✅ (Пивот от сентимент-Байеса)
+
+**Пивот (2026-05-07):** Вместо сентимент-анализа твитов (BF × sentiment × entity_match × recency) — прямой Gamma-Poisson учёт количества твитов для bracket markets.
+
+| Задача | Статус |
+|--------|--------|
+| GammaPoissonModel (rate_model.py) | ✅ |
+| NegBin CDF без scipy | ✅ |
+| Activity profile (activity_profile.py) | ✅ |
+| compute_bracket_probability() | ✅ |
+| POST /api/count-signals | ✅ |
+| Historical resolved markets (historical_rates.py) | ✅ 10 записей |
+| XTracker tweet count (xtracker_count.py) | ✅ |
+| Market discovery: Gamma tag + XTracker slugs | ✅ |
+| Параллельный fetch (asyncio.gather) | ✅ |
+| token_id parsing fix | ✅ |
+
+---
+
+## 4. Активный бэклог (приоритет ↓)
+
+| ID | Задача | Приоритет | Влияние |
+|----|--------|-----------|---------|
+| BT-01 | Запустить backtest_count_signals.py — верифицировать Brier ≤ 0.20 | 🔴 Высокий | Даёт уверенность в модели |
+| BT-02 | Добавлять в historical_rates.py при каждом разрешении рынка | 🔴 Высокий | Улучшает prior |
+| LOG-01 | Начать логировать все BUY/SKIP через кнопки в AnalysisPanel | 🔴 Высокий | База для Brier α-коррекции |
+| UX-01 | Error detail in EventPicker — показывать текст ошибки (уже добавлен) | ✅ Готово | |
+| UX-02 | Автоматический выбор первого события при загрузке | 🟡 Средний | UX |
+| UX-03 | Период "закрыт" — показывать итог, не скрывать | 🟡 Средний | UX |
+| RISK-01 | Подключить Adams Gap к /count-signals (нужен volume feed) | 🟡 Средний | Риск |
+| RISK-02 | Brier α-коррекция Kelly при ≥ 50 BUY | 🟡 Средний | Риск |
+| PERF-01 | Кеш count-signals в памяти (30с TTL) — избежать лишних XTracker запросов | 🟢 Низкий | Производительность |
+| AUTO-01 | Режим A: MetaMask подпись EIP-712 | 🟢 Низкий | Удобство |
+
+---
+
+## 5. Ключевые технические решения
+
+| Дата | Решение | Причина |
+|------|---------|---------|
+| 2026-04-26 | Стек: React + FastAPI | ML-friendly бэкенд + реактивный фронтенд |
+| 2026-04-30 | Пивот: Sonnet → не в основном пайплайне | Счётная модель не требует LLM |
+| 2026-05-07 | **Пивот: сентимент BF → Gamma-Poisson tweet count** | Сигнал наблюдаем напрямую; модель не требует суждения о намерении |
+| 2026-05-07 | Цель: только tweet-count bracket markets | Наибольшая информационная асимметрия при известном live count |
+| 2026-05-09 | Vite proxy вместо прямых CORS-запросов | Убирает CORS-проблемы; cleanер архитектура |
+| 2026-05-09 | limit=200 для musk_only markets | 164 рынка не влезали в старый лимит 50 |
+| 2026-05-09 | token_id: json.loads(clobTokenIds) | clobTokenIds была JSON-строкой, не списком |
+| 2026-05-09 | asyncio.gather для 35 XTracker slug-запросов | Снизил latency с ~350s до ~3s |
+
+---
+
+## 6. Запуск (dev)
+
+```bash
+# Бэкенд
+cd "Prediction system for Polymarket"
+python -m uvicorn backend.main:app --reload --port 8000
+
+# Фронтенд
+cd frontend
+npm run dev          # http://localhost:5173
+```
+
+### Переменные окружения (.env в корне проекта)
+```
+ANTHROPIC_API_KEY=sk-ant-...   # нужен только для legacy /estimates
+BACKEND_HOST=127.0.0.1
+BACKEND_PORT=8000
+LOG_LEVEL=INFO
+```
+
+---
+
+## 7. Метрики прогресса
+
+| Метрика | Цель | Текущее |
+|---------|------|---------|
+| Разрешённых рынков в historical_rates.py | ≥ 20 | 10 |
+| Разрешённых BUY-решений | ≥ 50 (для Brier α) | 0 (начало) |
+| Brier score (backtest, held-out) | ≤ 0.20 | TBD |
+| Процент побед на BUY | ≥ 58% | TBD |
+| % active событий с signal NONE | < 40% | TBD |
+
+---
+
+## 8. Риски
+
+| Риск | Вероятность | Митигация |
+|------|-------------|-----------|
+| XTracker geo-blocking | Средняя | Gamma tag search — основной путь; XTracker — дополнение |
+| XTracker считает посты иначе чем Polymarket | Средняя | Бэктест на разрешённых рынках выявит систематическую ошибку |
+| Периоды с аномальной активностью Маска | Высокая | ANOMALY-метка в historical_rates.py; prior учитывает дисперсию |
+| Медленный XTracker count (>15s) | Низкая | Кеш с TTL; fallback на prior-прогноз |
+| Polymarket меняет структуру bracket-вопросов | Низкая | Регексы в _parse_bracket() покрывают форматы 2025-2026 |

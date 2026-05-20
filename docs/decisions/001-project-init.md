@@ -1,26 +1,28 @@
-# ADR-001: Project Initialization
+# ADR-001: Local Trading-Support Architecture
 
-**Date:** 2026-04-19  
+**Date:** 2026-04-19
+**Updated:** 2026-05-11
 **Status:** Accepted
 
 ## Context
 
-Starting a Polymarket prediction web application. Need to establish folder structure and conventions before choosing a concrete tech stack.
+The project started as a general Polymarket prediction dashboard. It has since pivoted to a narrower and more testable edge: Elon Musk tweet-count bracket markets.
+
+The system needs a local frontend, a Python backend for statistical modeling, and durable decision logs for validating whether the strategy has positive expectancy.
 
 ## Decision
 
-- Split work: Gemini + NotebookLM for research/docs, Claude for code
-- Use language-agnostic folder structure (`frontend/`, `backend/`, `docs/`, `data/`)
-- Defer stack decision until core architecture is clearer
-
-## Data Sources Decided
-
-- Polymarket CLOB API (market prices)
-- News APIs (event context)
-- ML / statistical models (base-rate forecasting)
-- LLM evaluation layer (Claude / Gemini reasoning)
+- Use React + TypeScript + Vite for the local dashboard.
+- Use Python FastAPI for the backend.
+- Use DuckDB for local decision and calibration data.
+- Use Polymarket Gamma/CLOB public data for markets and prices.
+- Use XTracker for live Elon Musk post counts.
+- Use Gamma-Poisson as the primary probability engine.
+- Keep execution manual in Mode B; no automated order placement.
 
 ## Consequences
 
-- Tech stack TBD — React+FastAPI or Next.js fullstack are top candidates
-- Next decision (ADR-002) should cover stack choice and initial scaffolding
+- The main product is a trading-support and research tool, not an automated bot.
+- Profitability must be proven through logged BUY/SKIP decisions and resolved outcomes.
+- LLM endpoints may remain as legacy/secondary features, but they are not the active source of trading edge.
+- The next architecture decisions should focus on calibration data quality, live decision logging, and execution-friction measurement.

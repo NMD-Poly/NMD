@@ -72,6 +72,10 @@ async function unresolvePaperTrade(id: string): Promise<PaperTrade> {
   return api.post<PaperTrade>(`/paper-trades/${id}/unresolve`);
 }
 
+async function deletePaperTrade(id: string): Promise<{ deleted: boolean; trade_id: string }> {
+  return api.delete<{ deleted: boolean; trade_id: string }>(`/paper-trades/${id}`);
+}
+
 async function autoResolvePaperTrades(): Promise<{ resolved_count: number }> {
   return api.post<{ resolved_count: number }>('/paper-trades/auto-resolve');
 }
@@ -84,37 +88,32 @@ export function PaperTradingPanel() {
     staleTime: 15_000,
   });
   const summaryQuery = useQuery({
-    queryKey: ['paper-trades-summary'],
+    queryKey: ['paper-summary'],
     queryFn: getPaperSummary,
     staleTime: 15_000,
   });
+  const invalidatePaperQueries = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['paper-trades'] }),
+      queryClient.invalidateQueries({ queryKey: ['paper-summary'] }),
+    ]);
+  };
   const resolveMutation = useMutation({
     mutationFn: ({ id, resolvedYes }: { id: string; resolvedYes: boolean }) =>
       resolvePaperTrade(id, resolvedYes),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['paper-trades'] }),
-        queryClient.invalidateQueries({ queryKey: ['paper-trades-summary'] }),
-      ]);
-    },
+    onSuccess: invalidatePaperQueries,
   });
   const unresolveMutation = useMutation({
     mutationFn: (id: string) => unresolvePaperTrade(id),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['paper-trades'] }),
-        queryClient.invalidateQueries({ queryKey: ['paper-trades-summary'] }),
-      ]);
-    },
+    onSuccess: invalidatePaperQueries,
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deletePaperTrade(id),
+    onSuccess: invalidatePaperQueries,
   });
   const autoResolveMutation = useMutation({
     mutationFn: autoResolvePaperTrades,
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['paper-trades'] }),
-        queryClient.invalidateQueries({ queryKey: ['paper-trades-summary'] }),
-      ]);
-    },
+    onSuccess: invalidatePaperQueries,
   });
 
   const trades = tradesQuery.data ?? [];
@@ -132,6 +131,11 @@ export function PaperTradingPanel() {
   function handleUnresolve(id: string) {
     if (!window.confirm('Revert this trade to open?')) return;
     unresolveMutation.mutate(id);
+  }
+
+  function handleDelete(trade: PaperTrade) {
+    if (!window.confirm('Delete this paper trade?')) return;
+    deleteMutation.mutate(trade.id);
   }
 
   return (
@@ -198,7 +202,9 @@ export function PaperTradingPanel() {
               <OpenTradesTable
                 trades={openTrades}
                 resolvingId={resolveMutation.variables?.id ?? null}
+                deletingId={deleteMutation.variables ?? null}
                 onResolve={handleResolve}
+                onDelete={handleDelete}
               />
             </TradeSection>
 
@@ -206,7 +212,9 @@ export function PaperTradingPanel() {
               <ResolvedTradesTable
                 trades={resolvedTrades}
                 unresolvingId={unresolveMutation.variables ?? null}
+                deletingId={deleteMutation.variables ?? null}
                 onUnresolve={handleUnresolve}
+                onDelete={handleDelete}
               />
             </TradeSection>
           </>
@@ -247,11 +255,15 @@ function TradeSection({ title, children }: { title: string; children: React.Reac
 function OpenTradesTable({
   trades,
   resolvingId,
+  deletingId,
   onResolve,
+  onDelete,
 }: {
   trades: PaperTrade[];
   resolvingId: string | null;
+  deletingId: string | null;
   onResolve: (trade: PaperTrade) => void;
+  onDelete: (trade: PaperTrade) => void;
 }) {
   if (trades.length === 0) {
     return <EmptyTable message="No open paper positions" />;
@@ -259,7 +271,7 @@ function OpenTradesTable({
 
   return (
     <div className="overflow-x-auto rounded-[12px] border border-slate-light">
-      <table className="w-full min-w-[720px] text-xs font-mono">
+      <table className="w-full min-w-[760px] text-xs font-mono">
         <thead>
           <tr className="bg-slate text-gray-600 uppercase tracking-wider">
             <th className="px-3 py-2 text-left">Market</th>
@@ -268,7 +280,7 @@ function OpenTradesTable({
             <th className="px-3 py-2 text-right">Entry</th>
             <th className="px-3 py-2 text-right">Size</th>
             <th className="px-3 py-2 text-left">Created</th>
-            <th className="px-3 py-2 text-right">Resolve</th>
+            <th className="px-3 py-2 text-right">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -288,14 +300,26 @@ function OpenTradesTable({
               <td className="px-3 py-2 text-right">${trade.size.toFixed(2)}</td>
               <td className="px-3 py-2 text-gray-500">{formatCreated(trade.created_at)}</td>
               <td className="px-3 py-2 text-right">
-                <button
-                  type="button"
-                  onClick={() => onResolve(trade)}
-                  disabled={resolvingId === trade.id}
-                  className="rounded-pill border border-ultraviolet px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-ultraviolet disabled:opacity-40"
-                >
-                  {resolvingId === trade.id ? 'Saving' : 'Resolve'}
-                </button>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onResolve(trade)}
+                    disabled={resolvingId === trade.id}
+                    className="rounded-pill border border-ultraviolet px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-ultraviolet disabled:opacity-40"
+                  >
+                    {resolvingId === trade.id ? 'Saving' : 'Resolve'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Delete paper trade"
+                    title="Delete"
+                    onClick={() => onDelete(trade)}
+                    disabled={deletingId === trade.id}
+                    className="h-6 w-6 rounded-full border border-danger/70 text-[12px] font-bold leading-none text-danger transition-colors hover:bg-danger hover:text-white disabled:opacity-40"
+                  >
+                    {deletingId === trade.id ? '...' : '✕'}
+                  </button>
+                </div>
               </td>
             </tr>
           ))}
@@ -308,11 +332,15 @@ function OpenTradesTable({
 function ResolvedTradesTable({
   trades,
   unresolvingId,
+  deletingId,
   onUnresolve,
+  onDelete,
 }: {
   trades: PaperTrade[];
   unresolvingId: string | null;
+  deletingId: string | null;
   onUnresolve: (id: string) => void;
+  onDelete: (trade: PaperTrade) => void;
 }) {
   if (trades.length === 0) {
     return <EmptyTable message="No resolved paper positions" />;
@@ -329,7 +357,7 @@ function ResolvedTradesTable({
             <th className="px-3 py-2 text-right">Entry</th>
             <th className="px-3 py-2 text-right">P&L</th>
             <th className="px-3 py-2 text-right">Result</th>
-            <th className="px-3 py-2 text-right">Undo</th>
+            <th className="px-3 py-2 text-right">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -353,14 +381,26 @@ function ResolvedTradesTable({
                 {trade.pnl !== null && trade.pnl > 0 ? '✓' : '✕'}
               </td>
               <td className="px-3 py-2 text-right">
-                <button
-                  type="button"
-                  onClick={() => onUnresolve(trade.id)}
-                  disabled={unresolvingId === trade.id}
-                  className="rounded-pill border border-slate-light px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-300 transition-colors hover:border-gray-400 hover:text-white disabled:opacity-40"
-                >
-                  {unresolvingId === trade.id ? 'Saving' : '↩ Undo'}
-                </button>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onUnresolve(trade.id)}
+                    disabled={unresolvingId === trade.id}
+                    className="rounded-pill border border-slate-light px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-300 transition-colors hover:border-gray-400 hover:text-white disabled:opacity-40"
+                  >
+                    {unresolvingId === trade.id ? 'Saving' : '↩ Undo'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Delete paper trade"
+                    title="Delete"
+                    onClick={() => onDelete(trade)}
+                    disabled={deletingId === trade.id}
+                    className="h-6 w-6 rounded-full border border-danger/70 text-[12px] font-bold leading-none text-danger transition-colors hover:bg-danger hover:text-white disabled:opacity-40"
+                  >
+                    {deletingId === trade.id ? '...' : '✕'}
+                  </button>
+                </div>
               </td>
             </tr>
           ))}

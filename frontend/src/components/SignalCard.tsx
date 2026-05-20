@@ -25,7 +25,7 @@ export function SignalCard({ result, market, tweet, bankroll, onClose }: Props) 
       await api.logDecision({
         market_id: market.id,
         question: market.question,
-        direction: signal.direction,
+        direction: decision,
         p_model: estimate.p_model,
         p_market: market.yes_price,
         ev_roi: estimate.ev_roi,

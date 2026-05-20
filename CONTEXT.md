@@ -1,155 +1,205 @@
-# CONTEXT.md
+# CONTEXT.md — Архитектура системы
 
-## Meta
-- Last updated: 2026-04-30
-- Owner: Maksym
-- Status: active
-
----
-
-## 1. System Overview
-- **Product domain:** Prediction market trading intelligence — Musk-tweet-driven signal generation and position sizing on Polymarket
-- **High-level architecture:** React SPA ↔ FastAPI REST server ↔ External APIs (Polymarket Gamma, Claude Sonnet) + Public web scraper (Musk tweet aggregator)
-- **Core modules:**
-  - `backend/data/polymarket.py` — Gamma API connector (market prices, metadata)
-  - `backend/data/musk_feed.py` — scrape public Musk tweet aggregator (Phase 3)
-  - `backend/models/thesis.py` — match tweet to market, build LLM prompt (Phase 3)
-  - `backend/data/llm.py` — Claude Sonnet API connector (probability estimation)
-  - `backend/engine/edge.py` — edge calculation
-  - `backend/engine/kelly.py` — Kelly Criterion position sizing
-  - `frontend/src/` — React dashboard UI
+## Мета
+- Последнее обновление: 2026-05-11
+- Владелец: Максым
+- Статус: активен
 
 ---
 
-## 2. Tech Stack
+## 1. Обзор системы
+- **Предметная область:** Торговля брекет-рынками на количество твитов Маска — Gamma-Poisson сигналы + Режим B (ручное исполнение)
+- **Высокоуровневая архитектура:** React SPA ↔ FastAPI REST-сервер ↔ Polymarket Gamma API + XTracker API (счётчик твитов)
+- **Основные модули:**
+  - `backend/data/polymarket.py` — Gamma API + XTracker: обнаружение tweet-count рынков
+  - `backend/data/xtracker_count.py` — XTracker: live tweet count для периода
+  - `backend/data/historical_rates.py` — разрешённые рынки для калибровки Gamma prior
+  - `backend/engine/rate_model.py` — GammaPoissonModel (ядро модели)
+  - `backend/engine/tweet_count.py` — compute_bracket_probability()
+  - `backend/engine/activity_profile.py` — часовые веса активности Маска
+  - `backend/engine/fees.py`, `kelly.py`, `ev.py`, `gamma_reduction.py` — сигнальный пайплайн
+  - `backend/routes/count_signals.py` — POST /api/count-signals (главный эндпоинт)
+  - `frontend/src/components/` — EventPicker, BracketTable, LiveCountBar, AnalysisPanel
 
-| Layer | Technology |
+---
+
+## 2. Технологический стек
+
+| Слой | Технология |
 |---|---|
-| Frontend | React 18 + TypeScript, Vite, TanStack Query, Recharts, Tailwind CSS |
-| Backend | Python 3.12, FastAPI, Uvicorn, httpx (async HTTP) |
-| Scraping | httpx + BeautifulSoup4 (for Musk tweet aggregator) |
-| Database | DuckDB (local dev + calibration history) |
-| LLM | Claude Sonnet (`claude-sonnet-4-6`) via Anthropic SDK |
-| Market API | Polymarket Gamma API (public, no auth) |
-| Infra | Docker Compose (local dev); local-only for MVP |
-| CI/CD | Not configured in MVP — manual test runs |
+| Фронтенд | React 18 + TypeScript, Vite, TanStack Query, Recharts, Tailwind CSS |
+| Бэкенд | Python 3.12, FastAPI, Uvicorn, httpx (async HTTP) |
+| Скрапинг | httpx + BeautifulSoup4 (legacy tweet-feed modules only) |
+| База данных | DuckDB (локальная разработка + история калибровки) |
+| LLM | Legacy / secondary only; not in the active count-signal pipeline |
+| Market API | Polymarket Gamma API (публичный, без auth) |
+| Инфра | Docker Compose (локальная разработка); только локально для MVP |
+| CI/CD | Не настроен в MVP — ручные прогоны тестов |
 
 ---
 
-## 3. Repository Map
+## 3. Карта репозитория
 ```
 /
-├── REQ.md              ← product requirements, acceptance criteria, scope
-├── CONTEXT.md          ← this file — architecture, API contracts, coding rules
-├── STATE.md            ← task status, backlog, decisions, next actions
-├── TDD.md              ← test strategy, risk analysis, test cases
-├── DESIGN.md           ← UI design system (The Verge-inspired)
-├── agent.md            ← Claude working loop and quality gates
-├── CLAUDE.md           ← project instructions for Claude
-├── .env                ← secrets (gitignored) — ANTHROPIC_API_KEY
+├── REQ.md              ← требования к продукту
+├── CONTEXT.md          ← этот файл
+├── STATE.md            ← статус задач и бэклог
+├── STRATEGY.md         ← математика и торговая логика (ИСТОЧНИК ИСТИНЫ)
+├── DESIGN.md           ← дизайн-система UI
+├── AGENTS.md           ← инструкции для AI coding harnesses
+├── .env                ← секреты (в gitignore)
 ├── backend/
-│   ├── main.py         ← FastAPI app entry point, route registration
+│   ├── main.py             ← FastAPI + роуты + CORS
+│   ├── db.py               ← DuckDB подключение + схема
 │   ├── data/
-│   │   ├── polymarket.py   ← Gamma API connector
-│   │   ├── llm.py          ← Claude Sonnet connector (estimation + adversarial)
-│   │   └── musk_feed.py    ← [Phase 3] Musk tweet scraper + 15-min DuckDB cache
-│   ├── models/
-│   │   ├── schemas.py      ← Pydantic request/response types
-│   │   └── thesis.py       ← [Phase 3] tweet→market matching, prompt builder
+│   │   ├── polymarket.py       ← Gamma API + XTracker: обнаружение рынков
+│   │   ├── xtracker_count.py   ← live tweet count для периода
+│   │   ├── historical_rates.py ← разрешённые рынки для prior calibration
+│   │   └── llm.py              ← Claude Sonnet (legacy, не в count pipeline)
 │   ├── engine/
-│   │   ├── edge.py         ← edge = P_model - P_market
-│   │   └── kelly.py        ← fractional Kelly position sizing
+│   │   ├── rate_model.py       ← GammaPoissonModel (NegBin CDF, fit, posterior)
+│   │   ├── tweet_count.py      ← compute_bracket_probability()
+│   │   ├── activity_profile.py ← часовые веса активности Маска (UTC)
+│   │   ├── fees.py             ← fee(q) = fee_max·4·q·(1-q)
+│   │   ├── gamma_reduction.py  ← γ = √(T_rem / T_init)
+│   │   ├── ev.py               ← EV-пороги + horizon_label + kelly_safety
+│   │   ├── kelly.py            ← дробный Kelly
+│   │   ├── anomaly.py          ← Adams Gap (реализован, не подключён)
+│   │   ├── microstructure.py   ← OBI/VAMP (реализован, не подключён)
+│   │   ├── bayesian.py         ← BF sentiment (legacy, не в count pipeline)
+│   │   └── executor.py         ← заглушка для Режима AUTO
+│   ├── models/
+│   │   ├── schemas.py          ← Pydantic схемы всех эндпоинтов
+│   │   └── thesis.py           ← LLM-оценка (legacy)
 │   ├── routes/
-│   │   ├── markets.py      ← GET /api/markets, GET /api/markets/{id}
-│   │   ├── estimates.py    ← POST /api/estimates
-│   │   └── signals.py      ← POST /api/signals
+│   │   ├── count_signals.py    ← POST /api/count-signals  ← ГЛАВНЫЙ
+│   │   ├── markets.py          ← GET /api/markets (limit=200 для musk_only)
+│   │   ├── decisions.py        ← POST /api/decisions, PATCH /resolve
+│   │   ├── signals.py          ← POST /api/signals (legacy)
+│   │   ├── estimates.py        ← POST /api/estimates (legacy LLM)
+│   │   └── tweets.py           ← GET /api/tweets/latest
 │   └── tests/
-│       └── unit/           ← test_edge.py, test_kelly.py
+│       ├── unit/               ← test_edge.py, test_kelly.py, test_fees.py, …
+│       └── backtest/           ← backtest_count_signals.py
 ├── frontend/
+│   ├── vite.config.ts          ← Vite proxy /api → :8000
 │   └── src/
-│       ├── components/     ← MarketList, ProbabilityGauge, EdgeBadge, KellyOutput
+│       ├── App.tsx             ← Dashboard: header + EventPicker + EventDetail
+│       ├── components/
+│       │   ├── EventPicker.tsx     ← периоды + фильтр-табы (2d/7d/8d/monthly)
+│       │   ├── EventDetail.tsx     ← LiveCountBar + BracketTable + AnalysisPanel
+│       │   ├── BracketTable.tsx    ← таблица брекетов с p_model/edge/Kelly
+│       │   ├── LiveCountBar.tsx    ← прогресс счётчика + CI + time bar
+│       │   └── AnalysisPanel.tsx   ← анализ брекета + Recharts + BUY/SKIP
+│       ├── hooks/
+│       │   └── useCountSignal.ts   ← useQueries → POST /api/count-signals
 │       └── api/
-│           └── client.ts   ← typed FastAPI client
+│           └── client.ts           ← axios client (baseURL = /api via Vite proxy)
 ├── data/
 │   └── migrations/
-│       └── 001_init.sql    ← DuckDB schema
+│       └── 001_init.sql        ← схема DuckDB (markets, tweets, decisions)
 └── docs/
-    └── decisions/          ← ADR files
+    └── decisions/              ← ADR-файлы
 ```
 
 ---
 
-## 4. Global Rules
-- **Coding standards:** Python — PEP 8, type hints required, Black formatter; TypeScript — ESLint + Prettier, strict mode
-- **Branching strategy:** `main` = stable; feature branches = `feat/<name>`; fixes = `fix/<name>`
-- **Versioning:** Semantic versioning; v0.x.x during MVP phase
-- **Error handling:** Backend — raise typed `HTTPException`; never swallow exceptions silently; Frontend — error boundaries + retry UI
-- **Logging:** Backend — structured logging via Python `logging`; log level via `LOG_LEVEL` env var; Frontend — `console.error` in dev only
-- **Secrets:** All keys in `.env` — `ANTHROPIC_API_KEY`; never in source code or client-side bundles
+## 4. Глобальные правила
+- **Стандарты кода:** Python — PEP 8, обязательны type hints, форматер Black; TypeScript — ESLint + Prettier, strict mode
+- **Стратегия веток:** `main` = стабильная; фичи = `feat/<name>`; фиксы = `fix/<name>`
+- **Версионирование:** Семантическое версионирование; v0.x.x в фазе MVP
+- **Обработка ошибок:** Бэкенд — бросать типизированный `HTTPException`; никогда не глотать исключения молча; Фронтенд — error boundaries + retry UI
+- **Логирование:** Бэкенд — структурированный logging через Python `logging`; уровень через env `LOG_LEVEL`; Фронтенд — только `console.error` в dev
+- **Секреты:** Все ключи в `.env` — `ANTHROPIC_API_KEY`; никогда в исходном коде или клиентских бандлах
 
 ---
 
-## 5. Domain Model
+## 5. Доменная модель
 
-### Entities
-- **Market** — Polymarket event: `id, question, yes_price, no_price, volume, close_date`
-- **Tweet** — Musk post: `id, text, timestamp, url, fetched_at`
-- **Estimate** — probability assessment: `market_id, tweet_id (optional), P_model, confidence_low, confidence_high, factors[], adversarial_counterpoint, created_at`
-- **Signal** — trading signal: `estimate_id, edge, direction (YES/NO/NONE), kelly_fraction, bankroll_input, recommended_size`
+### Сущности
+- **Market** — событие Polymarket: `id, question, yes_price, no_price, volume, close_date`
+- **Tweet** — пост Маска: `id, text, timestamp, url, fetched_at`
+- **Estimate** — оценка вероятности: `market_id, tweet_id (опционально), P_model, confidence_low, confidence_high, factors[], adversarial_counterpoint, created_at`
+- **Signal** — торговый сигнал: `estimate_id, edge, direction (YES/NO/NONE), kelly_fraction, bankroll_input, recommended_size`
 
-### Relationships
-- One Market → many Estimates (calibration history)
-- One Estimate → zero or one Tweet (tweet context is optional)
-- One Estimate → one Signal
+### Связи
+- Один Market → много Estimates (история калибровки)
+- Один Estimate → ноль или один Tweet (контекст твита опционален)
+- Один Estimate → один Signal
 
-### Invariants (never break these)
-- `0 ≤ P_model ≤ 1` always — validate on input
-- `0 ≤ P_market ≤ 1` always — from Gamma API prices
-- `kelly_fraction ≤ 0.25 × full_kelly` always (fractional Kelly safety cap)
-- `direction = NONE` if `|edge| < 0.05` (default threshold)
-- No automated order placement — **ever**
+### Инварианты (никогда не нарушать)
+- `0 ≤ P_model ≤ 1` всегда — валидировать на входе
+- `0 ≤ P_market ≤ 1` всегда — из цен Gamma API
+- `kelly_fraction ≤ 0.25 × full_kelly` всегда (ограничение дробного Kelly)
+- `direction = NONE` если `|edge| < 0.05` (порог по умолчанию)
+- Автоматическое размещение ордеров — **никогда**
 
 ---
 
-## 6. API Contracts
+## 6. API-контракты
 
-### Public endpoints (FastAPI → Frontend)
+### Публичные эндпоинты (FastAPI → Фронтенд)
 
-| Method | Path | Request | Response |
+| Метод | Путь | Запрос | Ответ |
 |---|---|---|---|
-| GET | `/api/markets` | — | `[{id, question, yes_price, no_price, volume, close_date}]` |
-| GET | `/api/markets/{id}` | — | `{...market, order_book_snapshot}` |
-| POST | `/api/estimates` | `{market_id, tweet_id?}` | `{p_model, confidence_low, confidence_high, factors[], adversarial_counterpoint?, created_at}` |
-| POST | `/api/signals` | `{p_model, p_market, bankroll}` | `{edge, direction, kelly_fraction, recommended_size}` |
-| GET | `/api/tweets/latest` | — | `[{id, text, timestamp, url}]` (Phase 3) |
+| GET | `/api/markets` | `?musk_only=true&limit=200` | `[Market]` — tweet-count рынки Маска |
+| POST | `/api/count-signals` | `CountSignalRequest` | `CountSignalResponse` ← **ГЛАВНЫЙ** |
+| POST | `/api/decisions` | `{market_id, direction, p_model, p_market, decision}` | `Decision` |
+| PATCH | `/api/decisions/{id}/resolve` | `{resolved_yes, pnl}` | — |
+| GET | `/api/decisions/summary` | — | `PnLSummary` |
+| POST | `/api/signals` | `{p_model, p_market, bankroll}` | `SignalResponse` (legacy) |
 | GET | `/health` | — | `{status, version}` |
 
-**Important:** `/api/signals` is `POST` with body `{p_model, p_market, bankroll}` — not `GET /signals/{estimate_id}`. The frontend `client.ts:73` has a known mismatch that must be fixed in Phase 2 before any Signal UI is built.
+### CountSignalRequest (тело POST /api/count-signals)
+```json
+{
+  "market_id": "0xabc...",
+  "question": "Will Elon Musk post 40-65 tweets from May 7 to May 9, 2026?",
+  "close_date": "2026-05-09T16:00:00Z",
+  "start_date": "2026-05-07T16:00:00Z",
+  "p_market": 0.32,
+  "polymarket_url": "https://polymarket.com/event/...",
+  "slug": "elon-musk-of-tweets-may-7-may-9",
+  "bankroll": 1000
+}
+```
 
-### External API calls (Backend → Polymarket)
-- `GET https://gamma-api.polymarket.com/markets` — market metadata + outcome prices (public, no auth)
-- `GET https://gamma-api.polymarket.com/markets/{id}` — single market detail
+### CountSignalResponse (ключевые поля)
+```json
+{
+  "bracket_min": 40, "bracket_max": 65,
+  "tweets_so_far": 28,
+  "rate_per_hour": 1.58, "expected_total": 52.3,
+  "ci_low": 36.1, "ci_high": 70.8,
+  "p_model": 0.41, "p_market": 0.32,
+  "edge": 0.09, "direction": "YES",
+  "fee": 0.0087, "net_edge": 0.0813,
+  "ev_roi": 0.28, "ev_roi_net": 0.254,
+  "ev_threshold": 0.09,
+  "kelly_fraction": 0.10, "recommended_size": 100.0, "size_final": 70.7,
+  "gamma_factor": 0.707, "horizon_hours": 24.0, "horizon_label": "24h"
+}
+```
 
-### External API calls (Backend → Claude)
-- `POST https://api.anthropic.com/v1/messages` — model: `claude-sonnet-4-6`
-- Used twice per tweet-contextual estimate: (1) primary estimation, (2) adversarial counterpoint
+### Внешние API-вызовы (Бэкенд → Polymarket)
+- `GET https://gamma-api.polymarket.com/events?tag=Elon+Musk&active=true` — tweet-count рынки
+- `GET https://xtracker.polymarket.com/api/users/elonmusk/posts?startDate=...&endDate=...` — tweet count
 
-### Scraping (Backend → Musk tweet aggregator)
-- `GET <aggregator_url>/elonmusk` — public HTML page; parsed with BeautifulSoup
-- Cache result in DuckDB for 15 minutes; do not hit aggregator on every request
-- Must have at least one fallback source configured
+### Правила совместимости
+- Ломающие изменения → повышать версию в префиксе (`/v2/...`)
+- Фронтенд деградирует gracefully при отсутствии опциональных полей
 
-### Backward compatibility rules
-- Breaking changes to internal API require version prefix bump (`/v2/...`)
-- Frontend degrades gracefully if optional fields (`adversarial_counterpoint`, `tweet_id`) are absent
+### Правила обратной совместимости
+- Ломающие изменения внутреннего API требуют повышения версии в префиксе (`/v2/...`)
+- Фронтенд деградирует gracefully при отсутствии опциональных полей (`adversarial_counterpoint`, `tweet_id`)
 
 ---
 
-## 7. Data & Storage (DuckDB)
+## 7. Данные и хранилище (DuckDB)
 
-### Schema
+### Схема
 ```sql
--- markets: snapshot cache
+-- markets: кеш снапшотов
 CREATE TABLE markets (
   id TEXT PRIMARY KEY,
   question TEXT,
@@ -160,7 +210,7 @@ CREATE TABLE markets (
   fetched_at TIMESTAMP
 );
 
--- tweets: Musk post cache (Phase 3)
+-- tweets: кеш постов Маска (Фаза 3)
 CREATE TABLE tweets (
   id TEXT PRIMARY KEY,
   text TEXT,
@@ -169,7 +219,7 @@ CREATE TABLE tweets (
   fetched_at TIMESTAMP
 );
 
--- estimates: calibration history (Phase 3)
+-- estimates: история калибровки (Фаза 3)
 CREATE TABLE estimates (
   id TEXT PRIMARY KEY,
   market_id TEXT REFERENCES markets(id),
@@ -180,119 +230,106 @@ CREATE TABLE estimates (
   factors JSON,
   adversarial_counterpoint TEXT,
   created_at TIMESTAMP,
-  resolved_yes BOOLEAN  -- filled in after market closes
+  resolved_yes BOOLEAN  -- заполняется после закрытия рынка
 );
 ```
 
-### Cache TTLs
-- Tweet feed: 15 minutes
-- Market prices: 2 minutes
-- Estimates: 1 hour per (market_id, tweet_id) pair (no re-calling LLM for same inputs within TTL)
+### TTL кешей
+- Цены рынков: 2 минуты
+- Count-signals: будущий in-memory TTL 30 секунд (см. `STATE.md` PERF-01)
+- Лента твитов: 15 минут (legacy tweet-feed modules)
 
-### Migration policy
-- DuckDB schema managed via SQL migration files in `/data/migrations/`
-- PostgreSQL via Alembic if multi-user is ever needed (not in MVP scope)
+### Политика миграций
+- Схема DuckDB управляется через SQL-файлы миграций в `/data/migrations/`
+- PostgreSQL через Alembic если понадобится мультипользовательский режим (не в скоупе MVP)
 
 ### Retention
-- Tweets: 30 days
-- Estimates: indefinitely (calibration data)
-- Market snapshots: 90 days
+- Твиты: 30 дней
+- Оценки: бессрочно (данные калибровки)
+- Снапшоты рынков: 90 дней
 
 ---
 
-## 8. Cost Model
+## 8. Модель затрат
 
-| Item | Cost | Notes |
+| Статья | Стоимость | Примечания |
 |---|---|---|
-| Polymarket Gamma API | $0 | Public, no auth required |
-| Musk tweet scraping | $0 | Public HTML pages, no API key |
-| Claude Sonnet (`claude-sonnet-4-6`) | ~$0.008/estimate | 700 input + 400 output tokens at $3/$15 per MTok |
-| Claude Sonnet (adversarial pass) | ~$0.008/estimate | Second call for counterpoint |
-| **Total per estimate** | **~$0.016** | Both LLM passes |
-| **Monthly at 20 estimates/day** | **~$9.60** | Within $10/month target |
+| Polymarket Gamma API | $0 | Публичный, auth не нужен |
+| XTracker count API | $0 | Публичный endpoint, но возможны rate limits / availability issues |
+| Claude Sonnet legacy endpoints | Низкая / optional | Не входит в основной count-signal pipeline |
 
-**Never use `claude-opus-4-7` for this task** — it costs 5× more ($0.04/estimate) for no meaningful quality gain on structured JSON generation from a short prompt.
+Основной пайплайн `POST /api/count-signals` не требует LLM-вызова.
 
 ---
 
-## 9. Security & Compliance
-- **AuthN/AuthZ:** No authentication in MVP — single-user local tool
-- **Secrets:** `ANTHROPIC_API_KEY` in `.env` (gitignored); never in source code
-- **PII:** None collected; all data is public market data and public posts
-- **Polymarket ToS:** Read-only API only; no automated order placement; no wallet signing in any phase of MVP
-- **Scraping:** Target public, unauthenticated HTML pages; respect `robots.txt`; apply 30s minimum request interval
+## 9. Безопасность и соответствие требованиям
+- **Аутентификация / авторизация:** Нет аутентификации в MVP — однопользовательский локальный инструмент
+- **Секреты:** `ANTHROPIC_API_KEY` в `.env` (в gitignore); никогда в исходном коде
+- **Персональные данные:** Не собираются; все данные — публичные рыночные данные и публичные посты
+- **ToS Polymarket:** Только read-only API; никакого автоматического размещения ордеров; никакой подписи кошелька ни в одной фазе MVP
+- **Скрапинг:** Только публичные неаутентифицированные HTML-страницы; соблюдать `robots.txt`; минимальный интервал запросов 30 с
 
 ---
 
-## 10. Performance Constraints
-- **Market list:** < 2s response
-- **LLM estimate (single pass):** < 15s; streaming acceptable
-- **LLM estimate (with adversarial):** < 25s total
-- **Tweet feed refresh:** ≤ 15 minutes behind live
-- **Target throughput:** Single user, ~20 estimates/day — no scaling requirement in MVP
+## 10. Ограничения производительности
+- **Список рынков:** < 2 с ответа
+- **Count-signal для одного bracket:** < 2 с при доступном XTracker
+- **Параллельная загрузка signals для события:** < 10 с для типичного набора brackets
+- **Обновление live count:** зависит от XTracker; fallback должен быть явным
+- **Целевая пропускная способность:** Один пользователь, ~20 оценок/день — нет требований масштабирования в MVP
 
 ---
 
-## 11. Architecture Decision Log (ADR-lite)
+## 11. Журнал архитектурных решений (ADR-lite)
 
-### ADR-001 — Stack: React + FastAPI
-- **Context:** Need ML-friendly backend + modern reactive frontend
-- **Choice:** Python FastAPI (scipy, numpy, LLM integration), React + TypeScript
-- **Consequences:** Two separate processes in dev; Docker Compose for unified local startup
+### ADR-001 — Стек: React + FastAPI
+- **Контекст:** Нужен ML-friendly бэкенд + современный реактивный фронтенд
+- **Выбор:** Python FastAPI (scipy, numpy, LLM-интеграция), React + TypeScript
+- **Следствия:** Два отдельных процесса в dev; Docker Compose для единого локального запуска
 
-### ADR-002 — Database: DuckDB for MVP
-- **Context:** Need fast analytical queries for calibration; no separate DB server overhead
-- **Choice:** DuckDB embedded database
-- **Consequences:** Easy local dev; single-writer only; migrate to PostgreSQL if multi-user ever needed
+### ADR-002 — База данных: DuckDB для MVP
+- **Контекст:** Нужны быстрые аналитические запросы для калибровки; без накладных расходов отдельного DB-сервера
+- **Выбор:** Встроенная база данных DuckDB
+- **Следствия:** Простая локальная разработка; только один писатель; мигрировать на PostgreSQL при необходимости мультипользовательского режима
 
-### ADR-003 — No automated execution in any phase
-- **Context:** Execution on Polymarket is manual; regulatory and safety risk
-- **Choice:** Read-only API usage; no wallet signing
-- **Consequences:** Simpler, safer; EIP-712 signing can be added as explicit opt-in later
+### ADR-003 — Без авто-исполнения ни в какой фазе
+- **Контекст:** Исполнение на Polymarket ручное; регуляторный и риск безопасности
+- **Выбор:** Read-only API; без подписи кошелька
+- **Следствия:** Проще, безопаснее; подписание EIP-712 можно добавить как явный opt-in позже
 
-### ADR-004 — LLM as primary estimator in MVP (no ML model)
-- **Context:** ML/statistical models (PyMC, scikit-learn) are higher complexity
-- **Choice:** Claude Sonnet as probability engine
-- **Consequences:** Faster to MVP; calibration depends on LLM quality + context quality; ML layer deferred to Phase 4
+### ADR-004 — Pivot: LLM interpretation → Gamma-Poisson count model
+- **Контекст:** Для tweet-count bracket markets сигнал наблюдаем напрямую через live count; LLM-интерпретация намерения твита добавляет шум и latency.
+- **Выбор:** Основной probability engine — Gamma-Poisson модель с activity-profile effective hours.
+- **Следствия:** Основной pipeline дешевле, быстрее и проверяем через backtest; LLM endpoints остаются legacy / secondary.
 
-### ADR-005 — Musk tweet feed via public scraping, not X API (2026-04-30)
-- **Context:** X API Basic costs $100/month; public aggregator sites display @elonmusk timeline without authentication
-- **Choice:** httpx + BeautifulSoup scraping of public aggregator site(s); 15-min DuckDB cache
-- **Consequences:** Zero API cost; fragile to HTML structure changes (mitigation: 2 fallback sources, daily smoke test); covers Phase 3 needs without recurring cost
-
-### ADR-006 — Model: claude-sonnet-4-6, not claude-opus-4-7 (2026-04-30)
-- **Context:** Original implementation used Opus; structured JSON generation from short prompts does not require Opus-level capability
-- **Choice:** Sonnet — 5× cheaper ($3/$15 vs $15/$75 per MTok), response quality sufficient for this task
-- **Consequences:** ~$5-10/month instead of ~$25-60/month at expected usage
-
-### ADR-007 — Adversarial Sonnet pass before signal generation (2026-04-30)
-- **Context:** Single-pass LLM estimation is overconfident; tweet intent can be sarcastic or context-dependent
-- **Choice:** Second Claude call argues the strongest counterpoint; output shown to user alongside signal
-- **Consequences:** Doubles LLM cost per estimate (~$0.016 total); significantly reduces false signal rate; user makes final decision
+### ADR-005 — Mode B manual execution
+- **Контекст:** Полная автоматизация увеличивает регуляторный, технический и capital-risk профиль.
+- **Выбор:** Dashboard даёт сигнал, пользователь вручную открывает Polymarket и вручную логирует BUY/SKIP.
+- **Следствия:** Код не может сам разместить ордер; прибыльность доказывается через журнал решений.
 
 ---
 
-## 12. Operational Runbook
+## 12. Операционный runbook
 
-### Start (dev)
+### Запуск (dev)
 ```bash
-# Backend
+# Бэкенд
 cd backend && uvicorn main:app --reload --port 8000
 
-# Frontend
+# Фронтенд
 cd frontend && npm run dev
 ```
 
-### Test
+### Тесты
 ```bash
-# Backend unit tests (no API keys needed)
+# Unit-тесты бэкенда (API-ключи не нужны)
 pytest backend/tests/unit/ -v
 
-# Frontend type check
+# Проверка типов фронтенда
 cd frontend && npx tsc --noEmit
 ```
 
-### Environment variables (.env)
+### Переменные окружения (.env)
 ```
 ANTHROPIC_API_KEY=sk-ant-...
 BACKEND_HOST=127.0.0.1
@@ -300,8 +337,8 @@ BACKEND_PORT=8000
 LOG_LEVEL=INFO
 ```
 
-### Deploy
-Not configured in MVP — local only. Docker Compose available for reproducible local env.
+### Деплой
+Не настроен в MVP — только локально. Docker Compose доступен для воспроизводимого локального окружения.
 
-### Rollback
-`git checkout main` + restart dev servers
+### Откат
+`git checkout main` + перезапуск dev-серверов

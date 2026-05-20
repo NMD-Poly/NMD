@@ -163,6 +163,29 @@ class TestSignalsWithBook:
         assert resp.json()["microstructure"] is None
 
 
+class TestCountSignalsMissingMarketPrice:
+    def test_zero_market_price_returns_null_market_dependent_fields(self, client):
+        with patch("backend.routes.count_signals.fetch_tweet_count", return_value=10):
+            resp = client.post("/api/count-signals", json={
+                "market_id": "monthly-unknown-price",
+                "question": "Will Elon Musk post 10-20 tweets in May 2026?",
+                "close_date": "2026-06-01T00:00:00Z",
+                "start_date": "2026-05-01T00:00:00Z",
+                "p_market": 0.0,
+                "bankroll": 1000,
+            })
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["p_model"] is not None
+        assert body["p_market"] is None
+        assert body["edge"] is None
+        assert body["direction"] == "NONE"
+        assert body["kelly_fraction"] is None
+        assert body["recommended_size"] is None
+        assert body["size_final"] is None
+
+
 class TestSignalHistory:
     def test_count_signal_logs_history_with_dedup(
         self,
