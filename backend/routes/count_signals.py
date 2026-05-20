@@ -15,15 +15,16 @@ from __future__ import annotations
 import logging
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from dateutil import parser as dateparser
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, field_validator
 
 from backend.data.historical_rates import load_model
 from backend.data.xtracker_count import fetch_tweet_count
+from backend.db import ensure_signal_history_table, get_db
 from backend.engine.ev import compute_ev, horizon_label, kelly_safety_for_horizon
 from backend.engine.fees import apply_fees
 from backend.engine.gamma_reduction import gamma_factor, reduce_size
@@ -44,6 +45,9 @@ _PERIOD_IN_RE     = re.compile(r"in\s+([A-Za-z]+\s+\d{4})",          re.IGNORECA
 
 _COUNT_CACHE: dict[str, tuple[float, Any]] = {}
 _CACHE_TTL = 60.0
+_SIGNAL_HISTORY_LOG_COUNT = 0
+_SIGNAL_HISTORY_DEDUP_WINDOW = timedelta(minutes=5)
+_SIGNAL_HISTORY_RETENTION = timedelta(days=14)
 
 
 def _cache_get(key: str) -> Any | None:
@@ -69,6 +73,14 @@ def _parse_bracket(question: str) -> tuple[int, int | None]:
     if m:
         return 0, int(m.group(1)) - 1
     raise ValueError(f"Cannot parse bracket from: {question!r}")
+
+
+def _format_bracket(question: str, bracket_min: int, bracket_max: int | None) -> str:
+    if _BRACKET_LT_RE.search(question):
+        return f"<{(bracket_max or 0) + 1}"
+    if bracket_max is None:
+        return f"{bracket_min}+"
+    return f"{bracket_min}-{bracket_max}"
 
 
 def _parse_period_start(question: str, close_dt: datetime) -> datetime:
@@ -163,8 +175,77 @@ class CountSignalResponse(BaseModel):
     slug: str | None
 
 
+class SignalHistoryRecord(BaseModel):
+    recorded_at: str
+    p_model: float
+    p_market: float | None
+    tweets_so_far: int
+
+
+def _log_signal_history(
+    *,
+    market_id: str,
+    bracket: str,
+    p_model: float,
+    p_market: float | None,
+    tweets_so_far: int,
+) -> None:
+    global _SIGNAL_HISTORY_LOG_COUNT
+
+    conn = None
+    try:
+        conn = get_db()
+        ensure_signal_history_table(conn)
+        now = datetime.now()
+        last = conn.execute(
+            """
+            SELECT recorded_at, p_model
+            FROM signal_history
+            WHERE market_id = ? AND bracket = ?
+            ORDER BY recorded_at DESC
+            LIMIT 1
+            """,
+            [market_id, bracket],
+        ).fetchone()
+
+        should_insert = True
+        if last is not None:
+            last_recorded_at = last[0]
+            if last_recorded_at.tzinfo is not None:
+                last_recorded_at = last_recorded_at.astimezone().replace(tzinfo=None)
+            last_p_model = float(last[1])
+            recent_duplicate = now - last_recorded_at <= _SIGNAL_HISTORY_DEDUP_WINDOW
+            model_changed = abs(p_model - last_p_model) > 0.005
+            should_insert = (not recent_duplicate) or model_changed
+
+        if should_insert:
+            conn.execute(
+                """
+                INSERT INTO signal_history
+                    (market_id, bracket, recorded_at, p_model, p_market, tweets_so_far)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                [market_id, bracket, now, p_model, p_market, tweets_so_far],
+            )
+
+        _SIGNAL_HISTORY_LOG_COUNT += 1
+        if _SIGNAL_HISTORY_LOG_COUNT % 100 == 0:
+            conn.execute(
+                "DELETE FROM signal_history WHERE recorded_at < ?",
+                [now - _SIGNAL_HISTORY_RETENTION],
+            )
+    except Exception:
+        logger.exception("Failed to log signal history")
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 @router.post("/count-signals", response_model=CountSignalResponse)
-async def get_count_signal(body: CountSignalRequest):
+async def get_count_signal(
+    body: CountSignalRequest,
+    background_tasks: BackgroundTasks,
+):
     """Poisson-based trading signal for a Musk tweet-count bracket market."""
 
     try:
@@ -259,6 +340,17 @@ async def get_count_signal(body: CountSignalRequest):
         recommended_size = kelly.recommended_size
         size_final = round(size_fin, 2)
 
+    rounded_p_model = round(p_model, 4)
+    rounded_p_market = round(p_market, 4) if p_market is not None else None
+    background_tasks.add_task(
+        _log_signal_history,
+        market_id=body.market_id,
+        bracket=_format_bracket(body.question, bracket_min, bracket_max),
+        p_model=rounded_p_model,
+        p_market=rounded_p_market,
+        tweets_so_far=count_result.tweets_so_far,
+    )
+
     return CountSignalResponse(
         market_id=body.market_id,
         question=body.question,
@@ -275,8 +367,8 @@ async def get_count_signal(body: CountSignalRequest):
         ci_high=count_result.ci_high,
         model_alpha=count_result.model_alpha,
         model_beta=count_result.model_beta,
-        p_model=round(p_model, 4),
-        p_market=round(p_market, 4) if p_market is not None else None,
+        p_model=rounded_p_model,
+        p_market=rounded_p_market,
         edge=edge,
         direction=direction,
         fee=fee,
@@ -293,3 +385,35 @@ async def get_count_signal(body: CountSignalRequest):
         polymarket_url=body.polymarket_url,
         slug=body.slug,
     )
+
+
+@router.get("/signal-history", response_model=list[SignalHistoryRecord])
+def get_signal_history(
+    market_id: str = Query(..., min_length=1),
+    bracket: str = Query(..., min_length=1),
+    db=Depends(get_db),
+) -> list[SignalHistoryRecord]:
+    ensure_signal_history_table(db)
+    rows = db.execute(
+        """
+        SELECT recorded_at, p_model, p_market, tweets_so_far
+        FROM (
+            SELECT recorded_at, p_model, p_market, tweets_so_far
+            FROM signal_history
+            WHERE market_id = ? AND bracket = ?
+            ORDER BY recorded_at DESC
+            LIMIT 200
+        ) recent
+        ORDER BY recorded_at ASC
+        """,
+        [market_id, bracket],
+    ).fetchall()
+    return [
+        SignalHistoryRecord(
+            recorded_at=row[0].isoformat() if hasattr(row[0], "isoformat") else str(row[0]),
+            p_model=float(row[1]),
+            p_market=float(row[2]) if row[2] is not None else None,
+            tweets_so_far=int(row[3]),
+        )
+        for row in rows
+    ]

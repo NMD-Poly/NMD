@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.data.clob import BookLevel, OrderBook
+from backend.db import ensure_signal_history_table, get_db
 from backend.main import app
 
 
@@ -160,3 +161,70 @@ class TestSignalsWithBook:
         # Even when CLOB is down we still produce the math-only signal.
         assert resp.status_code == 200
         assert resp.json()["microstructure"] is None
+
+
+class TestSignalHistory:
+    def test_count_signal_logs_history_with_dedup(
+        self,
+        monkeypatch,
+        tmp_path,
+    ):
+        db_path = tmp_path / "signal_history.duckdb"
+        monkeypatch.setenv("DUCKDB_PATH", str(db_path))
+        client = TestClient(app)
+
+        payload = {
+            "market_id": "history-market",
+            "question": "Will Elon Musk post 10-20 tweets in May 2026?",
+            "close_date": "2026-06-01T00:00:00Z",
+            "start_date": "2026-05-01T00:00:00Z",
+            "p_market": 0.5,
+            "bankroll": 1000,
+            "slug": "history-market",
+        }
+
+        with patch("backend.routes.count_signals.fetch_tweet_count", return_value=10):
+            first = client.post("/api/count-signals", json=payload)
+            second = client.post("/api/count-signals", json=payload)
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+
+        history = client.get(
+            "/api/signal-history",
+            params={"market_id": "history-market", "bracket": "10-20"},
+        )
+        assert history.status_code == 200
+        rows = history.json()
+        assert len(rows) == 1
+        assert rows[0]["p_model"] == pytest.approx(first.json()["p_model"])
+        assert rows[0]["p_market"] == pytest.approx(first.json()["p_market"])
+        assert rows[0]["tweets_so_far"] == first.json()["tweets_so_far"]
+
+        conn = get_db()
+        try:
+            ensure_signal_history_table(conn)
+            conn.execute(
+                """
+                UPDATE signal_history
+                SET recorded_at = CURRENT_TIMESTAMP - INTERVAL 6 MINUTE
+                WHERE market_id = ?
+                """,
+                ["history-market"],
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        with patch("backend.routes.count_signals.fetch_tweet_count", return_value=10):
+            third = client.post("/api/count-signals", json=payload)
+        assert third.status_code == 200
+
+        updated_history = client.get(
+            "/api/signal-history",
+            params={"market_id": "history-market", "bracket": "10-20"},
+        )
+        assert updated_history.status_code == 200
+        updated_rows = updated_history.json()
+        assert len(updated_rows) == 2
+        assert updated_rows[0]["recorded_at"] <= updated_rows[1]["recorded_at"]

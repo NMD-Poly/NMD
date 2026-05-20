@@ -28,6 +28,22 @@ def get_test_db() -> duckdb.DuckDBPyConnection:
     return duckdb.connect(":memory:")
 
 
+def ensure_signal_history_table(conn: duckdb.DuckDBPyConnection) -> None:
+    """Create the signal_history table when it is first needed."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS signal_history (
+            market_id TEXT NOT NULL,
+            bracket TEXT NOT NULL,
+            recorded_at TIMESTAMP NOT NULL,
+            p_model FLOAT NOT NULL,
+            p_market FLOAT,
+            tweets_so_far INTEGER NOT NULL
+        )
+        """
+    )
+
+
 def _migration_statements(sql: str) -> Iterable[str]:
     for statement in sql.split(";"):
         cleaned = statement.strip()
