@@ -1,6 +1,19 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart, Bar, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  Cell,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { CountSignal, Market, api } from '../api/client';
 
 interface BracketRow {
@@ -40,6 +53,17 @@ function formatHistoryTime(value: string): string {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
+  });
+}
+
+function formatPriceHistoryTick(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('en', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 }
 
@@ -301,6 +325,15 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
       p_market: point.p_market,
     }));
   const showHistoryChart = !historyQuery.isError && historyData.length >= 2;
+  const priceHistoryData = (historyQuery.data ?? [])
+    .filter((point) => Number.isFinite(point.p_model))
+    .map((point) => ({
+      recorded_at: point.recorded_at,
+      p_model: point.p_model,
+      p_market: point.p_market,
+    }));
+  const showPriceHistoryBlock = !historyQuery.isError;
+  const showPriceHistoryChart = priceHistoryData.length >= 2;
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -394,6 +427,88 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
                 </LineChart>
               </ResponsiveContainer>
             </div>
+          </div>
+        )}
+
+        {/* Price history */}
+        {showPriceHistoryBlock && (
+          <div>
+            <p className="font-mono text-xs text-gray-500 uppercase tracking-widest mb-2">
+              PRICE HISTORY
+            </p>
+            {showPriceHistoryChart ? (
+              <div className="h-[160px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart
+                    data={priceHistoryData}
+                    margin={{ top: 8, right: 6, left: -6, bottom: 0 }}
+                  >
+                    <XAxis
+                      dataKey="recorded_at"
+                      tickFormatter={formatPriceHistoryTick}
+                      tick={{ fontSize: 9, fill: '#6b7280' }}
+                      interval="preserveStartEnd"
+                      axisLine={false}
+                      tickLine={false}
+                      minTickGap={20}
+                    />
+                    <YAxis
+                      domain={[0, 1]}
+                      ticks={[0, 0.25, 0.5, 0.75, 1]}
+                      tickFormatter={(value: number) => `${(value * 100).toFixed(0)}%`}
+                      tick={{ fontSize: 9, fill: '#6b7280' }}
+                      width={32}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      formatter={(value: number, name: string) => [
+                        `${(value * 100).toFixed(1)}%`,
+                        name === 'p_model' ? 'Model' : 'Market',
+                      ]}
+                      labelFormatter={(label: string) => new Date(label).toLocaleString()}
+                      contentStyle={{
+                        background: '#0a1628',
+                        border: '1px solid #1e3a5f',
+                        fontSize: 11,
+                      }}
+                    />
+                    <ReferenceLine
+                      y={0.5}
+                      strokeDasharray="4 4"
+                      stroke="#374151"
+                      label={{
+                        value: '50%',
+                        position: 'insideTopRight',
+                        fill: '#6b7280',
+                        fontSize: 10,
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="p_market"
+                      fill="rgba(99,102,241,0.25)"
+                      stroke="#6366f1"
+                      strokeWidth={1.5}
+                      connectNulls
+                      isAnimationActive={false}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="p_model"
+                      fillOpacity={0}
+                      stroke="#00ff9d"
+                      strokeWidth={2}
+                      isAnimationActive={false}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p className="py-6 text-center font-mono text-[10px] text-gray-600">
+                Chart appears after first signal
+              </p>
+            )}
           </div>
         )}
 
