@@ -24,6 +24,7 @@ from pydantic import BaseModel, field_validator
 
 from backend.data.historical_rates import load_model
 from backend.data.xtracker_count import fetch_tweet_count
+from backend.engine.anomaly import VolumePoint, adams_gap
 from backend.db import ensure_signal_history_table, get_db
 from backend.engine.ev import compute_ev, horizon_label, kelly_safety_for_horizon
 from backend.engine.fees import apply_fees
@@ -173,6 +174,8 @@ class CountSignalResponse(BaseModel):
     horizon_label: str
     polymarket_url: str | None
     slug: str | None
+    adams_gap_active: bool = False
+    adams_gap_reason: str = "INSUFFICIENT_DATA"
 
 
 class SignalHistoryRecord(BaseModel):
@@ -342,6 +345,14 @@ async def get_count_signal(
         recommended_size = kelly.recommended_size
         size_final = round(size_fin, 2)
 
+    volume_history: list[VolumePoint] = []
+    gap_result = adams_gap(
+        volume_history=volume_history,
+        last_tweet_at=None,
+    )
+    if gap_result.active:
+        direction = "NONE"
+
     rounded_p_model = round(p_model, 4)
     rounded_p_market = round(p_market, 4) if p_market is not None else None
     background_tasks.add_task(
@@ -386,6 +397,8 @@ async def get_count_signal(
         horizon_label=horizon_label(hours_remaining),
         polymarket_url=body.polymarket_url,
         slug=body.slug,
+        adams_gap_active=gap_result.active,
+        adams_gap_reason=gap_result.reason,
     )
 
 

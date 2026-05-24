@@ -20,14 +20,16 @@ LEGACY_MIGRATION_ERROR_SNIPPETS = (
 
 _db_lock = threading.Lock()
 _db_conn: duckdb.DuckDBPyConnection | None = None
+_db_path: str | None = None
 
 
 def _get_connection() -> duckdb.DuckDBPyConnection:
-    global _db_conn
+    global _db_conn, _db_path
 
     path = os.getenv("DUCKDB_PATH", _DEFAULT_DB)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     _db_conn = duckdb.connect(path)
+    _db_path = path
     return _db_conn
 
 
@@ -36,22 +38,30 @@ def get_db() -> Generator[duckdb.DuckDBPyConnection, None, None]:
     global _db_conn
 
     with _db_lock:
+        path = os.getenv("DUCKDB_PATH", _DEFAULT_DB)
+        if _db_conn is not None and _db_path != path:
+            _close_connection_unlocked()
         if _db_conn is None:
             _get_connection()
         yield _db_conn
 
 
-def close_db() -> None:
-    global _db_conn
+def _close_connection_unlocked() -> None:
+    global _db_conn, _db_path
 
+    if _db_conn is not None:
+        try:
+            _db_conn.execute("CHECKPOINT")
+        except Exception:
+            pass
+        _db_conn.close()
+        _db_conn = None
+        _db_path = None
+
+
+def close_db() -> None:
     with _db_lock:
-        if _db_conn is not None:
-            try:
-                _db_conn.execute("CHECKPOINT")
-            except Exception:
-                pass
-            _db_conn.close()
-            _db_conn = None
+        _close_connection_unlocked()
 
 
 def get_test_db() -> duckdb.DuckDBPyConnection:
