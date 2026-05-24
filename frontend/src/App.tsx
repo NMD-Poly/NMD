@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { QueryProvider } from './providers/QueryProvider';
 import { EventPicker, TweetCountEvent } from './components/EventPicker';
 import { EventDetail } from './components/EventDetail';
@@ -8,9 +8,16 @@ const DEFAULT_BANKROLL = 1000;
 
 function Dashboard() {
   const [selectedEvent, setSelectedEvent] = useState<TweetCountEvent | null>(null);
-  const [bankroll, setBankroll] = useState(DEFAULT_BANKROLL);
+  const [bankroll, setBankroll] = useState<number>(() => {
+    const stored = localStorage.getItem('polymarket_bankroll');
+    return stored ? Math.max(0, Number(stored)) : DEFAULT_BANKROLL;
+  });
   const [editingBankroll, setEditingBankroll] = useState(false);
   const [activeView, setActiveView] = useState<'signals' | 'paper'>('signals');
+
+  useEffect(() => {
+    localStorage.setItem('polymarket_bankroll', String(bankroll));
+  }, [bankroll]);
 
   return (
     <div className="flex flex-col h-screen bg-canvas text-white overflow-hidden">
