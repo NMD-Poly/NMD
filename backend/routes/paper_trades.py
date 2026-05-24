@@ -1,6 +1,7 @@
 """Paper trading endpoints for simulated position tracking."""
 
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -25,6 +26,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_BANKROLL = 1000.0
 BANKROLL_KEY = "paper_bankroll"
 VOID_MISSING_MARKET_AFTER = timedelta(days=7)
+AUTO_RESOLVE_PERIOD_GRACE = timedelta(hours=24)
 
 
 def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
@@ -148,6 +150,23 @@ def _parse_market_close_date(close_date: str) -> datetime | None:
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)
+
+
+def _parse_period_end_date(period_label: str | None) -> datetime | None:
+    if not period_label:
+        return None
+
+    match = re.search(r"[\u2013\-]\s*(\w+ \d+,?\s*\d{4})", period_label)
+    if match is None:
+        return None
+
+    try:
+        return datetime.strptime(
+            match.group(1).strip(),
+            "%B %d, %Y",
+        ).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
 
 
 def _parse_utc_datetime(value: object) -> datetime | None:
@@ -336,7 +355,8 @@ async def auto_resolve_paper_trades(
     _ensure_tables(db)
     rows = db.execute(
         """
-        SELECT id, market_id, direction, entry_price, size, created_at, market_close_date
+        SELECT id, market_id, direction, entry_price, size, created_at,
+               market_close_date, period_label
         FROM paper_trades
         WHERE status = ?
         """,
@@ -348,6 +368,7 @@ async def auto_resolve_paper_trades(
         trades_by_market.setdefault(row[1], []).append(row)
 
     results: list[dict] = []
+    debug: list[dict] = []
     skipped_count = 0
     voided_count = 0
     now = datetime.now(timezone.utc)
@@ -357,7 +378,16 @@ async def auto_resolve_paper_trades(
         market = await fetch_market_by_id(market_id)
         if market is None:
             logger.warning("market not found: %s", market_id)
-            for trade_id, _, _, _, size_raw, created_at_raw, trade_close_date in trades:
+            for (
+                trade_id,
+                _,
+                _,
+                _,
+                size_raw,
+                created_at_raw,
+                trade_close_date,
+                trade_period_label,
+            ) in trades:
                 created_at = _parse_utc_datetime(created_at_raw)
                 close_dt = _parse_utc_datetime(trade_close_date) if trade_close_date else None
                 market_expired = close_dt is not None and close_dt < now
@@ -367,6 +397,16 @@ async def auto_resolve_paper_trades(
                 )
                 if not market_expired and not trade_old:
                     skipped_count += 1
+                    debug.append(
+                        {
+                            "market_id": market_id,
+                            "trade_id": trade_id,
+                            "reason": "missing_market_not_expired",
+                            "close_date_api": None,
+                            "period_end": None,
+                            "period_label": trade_period_label,
+                        }
+                    )
                     continue
 
                 size = float(size_raw)
@@ -389,6 +429,16 @@ async def auto_resolve_paper_trades(
                         "void": True,
                     }
                 )
+                debug.append(
+                    {
+                        "market_id": market_id,
+                        "trade_id": trade_id,
+                        "reason": "void_missing_market",
+                        "close_date_api": None,
+                        "period_end": close_dt.isoformat() if close_dt else None,
+                        "period_label": trade_period_label,
+                    }
+                )
                 logger.info(
                     "voided paper trade for missing market: trade_id=%s market_id=%s",
                     trade_id,
@@ -398,19 +448,111 @@ async def auto_resolve_paper_trades(
 
         if market.resolved:
             resolved_yes = market.winner == "YES"
-        else:
             close_date = _parse_market_close_date(market.close_date)
+            for (
+                trade_id,
+                _,
+                direction_raw,
+                entry_price_raw,
+                size_raw,
+                _,
+                _,
+                trade_period_label,
+            ) in trades:
+                direction = PaperTradeDirection(direction_raw)
+                entry_price = float(entry_price_raw)
+                size = float(size_raw)
+                pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
+
+                db.execute(
+                    """
+                    UPDATE paper_trades
+                    SET status = ?, resolved_yes = ?, pnl = ?
+                    WHERE id = ?
+                    """,
+                    [PaperTradeStatus.RESOLVED.value, resolved_yes, pnl, trade_id],
+                )
+                bankroll = bankroll + size + pnl
+                _set_bankroll(db, bankroll)
+                results.append(
+                    {
+                        "trade_id": trade_id,
+                        "resolved_yes": resolved_yes,
+                        "pnl": pnl,
+                    }
+                )
+                debug.append(
+                    {
+                        "market_id": market_id,
+                        "trade_id": trade_id,
+                        "reason": "gamma_resolved",
+                        "close_date_api": (
+                            close_date.isoformat() if close_date else market.close_date
+                        ),
+                        "period_end": None,
+                        "period_label": trade_period_label,
+                    }
+                )
+            continue
+
+        close_date = _parse_market_close_date(market.close_date)
+        for (
+            trade_id,
+            _,
+            direction_raw,
+            entry_price_raw,
+            size_raw,
+            _,
+            _,
+            trade_period_label,
+        ) in trades:
+            period_end = None
             if close_date is None or close_date > now:
-                continue
+                period_end = _parse_period_end_date(trade_period_label)
+                if period_end is None or period_end > now:
+                    skipped_count += 1
+                    debug.append(
+                        {
+                            "market_id": market_id,
+                            "trade_id": trade_id,
+                            "reason": "period_end_missing_or_future",
+                            "close_date_api": (
+                                close_date.isoformat() if close_date else market.close_date
+                            ),
+                            "period_end": period_end.isoformat() if period_end else None,
+                            "period_label": trade_period_label,
+                        }
+                    )
+                    continue
+                if now - period_end < AUTO_RESOLVE_PERIOD_GRACE:
+                    skipped_count += 1
+                    debug.append(
+                        {
+                            "market_id": market_id,
+                            "trade_id": trade_id,
+                            "reason": "period_end_grace",
+                            "close_date_api": (
+                                close_date.isoformat() if close_date else market.close_date
+                            ),
+                            "period_end": period_end.isoformat(),
+                            "period_label": trade_period_label,
+                        }
+                    )
+                    continue
+
             resolved_yes = market.yes_price >= 0.95
+            reason = (
+                "fallback_period_end"
+                if period_end is not None
+                else "fallback_api_close_date"
+            )
             logger.info(
-                "fallback paper trade resolution by close date: market_id=%s yes_price=%.4f resolved_yes=%s",
+                "fallback paper trade resolution by %s: market_id=%s yes_price=%.4f resolved_yes=%s",
+                "period_label" if period_end is not None else "close_date",
                 market_id,
                 market.yes_price,
                 resolved_yes,
             )
-
-        for trade_id, _, direction_raw, entry_price_raw, size_raw, _, _ in trades:
             direction = PaperTradeDirection(direction_raw)
             entry_price = float(entry_price_raw)
             size = float(size_raw)
@@ -433,12 +575,25 @@ async def auto_resolve_paper_trades(
                     "pnl": pnl,
                 }
             )
+            debug.append(
+                {
+                    "market_id": market_id,
+                    "trade_id": trade_id,
+                    "reason": reason,
+                    "close_date_api": (
+                        close_date.isoformat() if close_date else market.close_date
+                    ),
+                    "period_end": period_end.isoformat() if period_end else None,
+                    "period_label": trade_period_label,
+                }
+            )
 
     return {
         "resolved_count": len(results),
         "skipped_count": skipped_count,
         "voided_count": voided_count,
         "results": results,
+        "debug": debug,
     }
 
 

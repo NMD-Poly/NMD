@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from backend.data.polymarket import PolymarketMarket
 from backend.db import get_db, init_db
 from backend.main import app
+from backend.routes.paper_trades import _parse_period_end_date
 
 
 @pytest.fixture
@@ -308,6 +309,142 @@ def test_auto_resolve_voids_missing_market_after_stored_close_date(
             "resolved_yes": None,
             "pnl": 0.0,
             "void": True,
+        }
+    ]
+
+
+def test_parse_period_end_date_from_label() -> None:
+    parsed = _parse_period_end_date("May 15 – May 22, 2026")
+
+    assert parsed is not None
+    assert parsed.isoformat() == "2026-05-22T00:00:00+00:00"
+
+
+def test_auto_resolve_uses_period_label_when_gamma_close_date_is_future(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "period-ended-market",
+            "bracket": "40-65",
+            "period_label": "January 1 – January 2, 2020",
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 100.0,
+            "p_model": 0.62,
+            "p_market": 0.5,
+            "kelly": 0.08,
+        },
+    )
+    assert create_resp.status_code == 200
+    trade_id = create_resp.json()["id"]
+
+    async def fake_fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
+        assert market_id == "period-ended-market"
+        return PolymarketMarket(
+            id=market_id,
+            question="Will Elon Musk post 40-65 times?",
+            yes_price=0.99,
+            no_price=0.01,
+            volume=1000.0,
+            volume_24h=50.0,
+            close_date="2099-01-01T00:00:00Z",
+            resolved=False,
+            winner=None,
+        )
+
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_market_by_id",
+        fake_fetch_market_by_id,
+    )
+
+    auto_resp = client.post("/api/paper-trades/auto-resolve")
+
+    assert auto_resp.status_code == 200
+    payload = auto_resp.json()
+    assert payload["resolved_count"] == 1
+    assert payload["skipped_count"] == 0
+    assert payload["voided_count"] == 0
+    assert payload["results"] == [
+        {
+            "trade_id": trade_id,
+            "resolved_yes": True,
+            "pnl": pytest.approx(100.0),
+        }
+    ]
+    assert payload["debug"] == [
+        {
+            "market_id": "period-ended-market",
+            "trade_id": trade_id,
+            "reason": "fallback_period_end",
+            "close_date_api": "2099-01-01T00:00:00+00:00",
+            "period_end": "2020-01-02T00:00:00+00:00",
+            "period_label": "January 1 – January 2, 2020",
+        }
+    ]
+
+
+def test_auto_resolve_skips_period_label_inside_grace_window(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "period-grace-market",
+            "bracket": "40-65",
+            "period_label": "January 1 – January 2, 2020",
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 100.0,
+            "p_model": 0.62,
+            "p_market": 0.5,
+            "kelly": 0.08,
+        },
+    )
+    assert create_resp.status_code == 200
+    trade_id = create_resp.json()["id"]
+
+    async def fake_fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
+        assert market_id == "period-grace-market"
+        return PolymarketMarket(
+            id=market_id,
+            question="Will Elon Musk post 40-65 times?",
+            yes_price=0.99,
+            no_price=0.01,
+            volume=1000.0,
+            volume_24h=50.0,
+            close_date="2099-01-01T00:00:00Z",
+            resolved=False,
+            winner=None,
+        )
+
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_market_by_id",
+        fake_fetch_market_by_id,
+    )
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.AUTO_RESOLVE_PERIOD_GRACE",
+        timedelta(days=36500),
+    )
+
+    auto_resp = client.post("/api/paper-trades/auto-resolve")
+
+    assert auto_resp.status_code == 200
+    payload = auto_resp.json()
+    assert payload["resolved_count"] == 0
+    assert payload["skipped_count"] == 1
+    assert payload["results"] == []
+    assert payload["debug"] == [
+        {
+            "market_id": "period-grace-market",
+            "trade_id": trade_id,
+            "reason": "period_end_grace",
+            "close_date_api": "2099-01-01T00:00:00+00:00",
+            "period_end": "2020-01-02T00:00:00+00:00",
+            "period_label": "January 1 – January 2, 2020",
         }
     ]
 

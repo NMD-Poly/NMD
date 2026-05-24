@@ -76,8 +76,8 @@ async function deletePaperTrade(id: string): Promise<{ deleted: boolean; trade_i
   return api.delete<{ deleted: boolean; trade_id: string }>(`/paper-trades/${id}`);
 }
 
-async function autoResolvePaperTrades(): Promise<{ resolved_count: number }> {
-  return api.post<{ resolved_count: number }>('/paper-trades/auto-resolve');
+async function autoResolvePaperTrades(): Promise<{ resolved_count: number; debug?: unknown[] }> {
+  return api.post<{ resolved_count: number; debug?: unknown[] }>('/paper-trades/auto-resolve');
 }
 
 export function PaperTradingPanel() {
@@ -113,7 +113,11 @@ export function PaperTradingPanel() {
   });
   const autoResolveMutation = useMutation({
     mutationFn: autoResolvePaperTrades,
-    onSuccess: invalidatePaperQueries,
+    onError: (err) => console.error('Auto-resolve failed:', err),
+    onSuccess: (data) => {
+      console.info('Auto-resolve:', data);
+      void invalidatePaperQueries();
+    },
   });
 
   const trades = tradesQuery.data ?? [];
