@@ -263,6 +263,55 @@ def test_auto_resolve_logs_and_counts_missing_markets(
     assert "market not found: missing-market" in caplog.text
 
 
+def test_auto_resolve_voids_missing_market_after_stored_close_date(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "expired-archived-market",
+            "bracket": "100+",
+            "direction": "NO",
+            "entry_price": 0.25,
+            "size": 50.0,
+            "p_model": 0.2,
+            "p_market": 0.25,
+            "kelly": None,
+            "market_close_date": "2026-05-22T12:00:00Z",
+        },
+    )
+    assert create_resp.status_code == 200
+    created = create_resp.json()
+    assert created["market_close_date"] == "2026-05-22T12:00:00Z"
+    trade_id = created["id"]
+
+    async def fake_fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
+        assert market_id == "expired-archived-market"
+        return None
+
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_market_by_id",
+        fake_fetch_market_by_id,
+    )
+
+    auto_resp = client.post("/api/paper-trades/auto-resolve")
+
+    assert auto_resp.status_code == 200
+    payload = auto_resp.json()
+    assert payload["resolved_count"] == 1
+    assert payload["skipped_count"] == 0
+    assert payload["voided_count"] == 1
+    assert payload["results"] == [
+        {
+            "trade_id": trade_id,
+            "resolved_yes": None,
+            "pnl": 0.0,
+            "void": True,
+        }
+    ]
+
+
 def test_auto_resolve_voids_stale_missing_markets(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

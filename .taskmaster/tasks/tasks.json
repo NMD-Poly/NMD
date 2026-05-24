@@ -442,6 +442,30 @@
         "subtasks": []
       },
       {
+        "id": "35",
+        "title": "BUG-04: Auto-resolve не работает для закрытых рынков — Gamma API не возвращает closed маркеты",
+        "description": "fetch_market_by_id запрашивает Gamma API без параметра active=false. Закрытые/resolved рынки не попадают в ответ → returns None → трейд не резолвится (skipped до 7 дней void). Нужно добавить fallback-запрос с closed=true параметром.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "ФАЙЛ: backend/data/polymarket.py\n\nФУНКЦИЯ: async def fetch_market_by_id(market_id: str) -> PolymarketMarket | None:\n  Текущий запрос (строка ~366):\n    params={\"conditionId\": market_id, \"limit\": 1}\n  Проблема: Gamma API без active=false возвращает только открытые рынки.\n\nЧТО СДЕЛАТЬ:\n  1. Первый запрос — как сейчас (активные).\n  2. Если results пустой → второй запрос с дополнительным параметром для закрытых:\n     Попробовать: {\"conditionId\": market_id, \"limit\": 1, \"closed\": \"true\"}\n     Если пустой → попробовать: {\"conditionId\": market_id, \"limit\": 1, \"active\": \"false\"}\n  3. Вернуть _parse_market(results[0]) из первого непустого ответа.\n  4. Если все три пустые → return None.\n\nОГРАНИЧЕНИЯ:\n  - Не менять сигнатуру функции (возвращает PolymarketMarket | None)\n  - Не добавлять новые зависимости\n  - Не ломать логику void (market is None) в paper_trades.py — она остаётся\n  - Логировать какой параметр сработал: logger.info(\"fetched closed market via param=%s\", param)\n\nПОСЛЕ ФИКСА: POST /api/paper-trades/auto-resolve должен корректно резолвить трейды по закрытым рынкам.",
+        "testStrategy": "tm set-status 35 in-progress\n1. python3 -m py_compile backend/data/polymarket.py ✓\n2. python3 -c \"\nimport asyncio\nfrom backend.data.polymarket import fetch_market_by_id\n# взять market_id из таблицы paper_trades (open трейд с закрытым рынком)\nm = asyncio.run(fetch_market_by_id('<MARKET_ID_FROM_DB>'))\nprint(m.resolved, m.winner, m.close_date)\n\"\n3. POST /api/paper-trades/auto-resolve → resolved_count > 0 (не skipped)\n4. pytest backend/tests/ -q → все тесты проходят\ntm set-status 35 done\ngit add -A && git commit -m 'fix(paper-trades): fetch closed/resolved markets in fetch_market_by_id for auto-resolve'",
+        "updatedAt": "2026-05-24T07:58:17.867Z",
+        "subtasks": []
+      },
+      {
+        "id": "36",
+        "title": "BUG-05: Auto-resolve — добавить close_date в paper_trades, void по close_date если market=None",
+        "description": "fetch_market_by_id возвращает None для архивированных bracket-маркетов. Void срабатывает только через 7 дней по created_at. Нужно хранить close_date маркета в таблице и использовать его для void: если market=None И close_date в прошлом → void немедленно.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "ФАЙЛЫ:\n  backend/routes/paper_trades.py\n  backend/models/schemas.py\n\nПРОБЛЕМА:\n  auto_resolve_paper_trades: если fetch_market_by_id → None, void только если created_at > 7 дней.\n  Bracket-маркеты архивируются сразу после закрытия и перестают возвращаться API.\n  Трейды «May 15-22» (created 20 May, 4 дня) → не void → skipped → 0 resolved.\n\nЧТО СДЕЛАТЬ:\n\n1. МИГРАЦИЯ — добавить колонку в paper_trades:\n   db.execute('ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS market_close_date VARCHAR DEFAULT NULL')\n   Вызвать в _ensure_tables().\n\n2. SCHEMA — PaperTradeCreate + PaperTradeRecord:\n   Добавить поле: market_close_date: str | None = None\n\n3. CREATE TRADE — в POST /paper-trades:\n   INSERT передаёт body.market_close_date (фронтенд уже знает close_date из market object).\n\n4. FRONTEND — в AnalysisPanel.tsx (Paper BUY кнопка):\n   Добавить market_close_date: selectedMarket.close_date в тело POST /api/paper-trades.\n\n5. AUTO-RESOLVE ЛОГИКА — изменить void-условие:\n   Текущее: if created_at is None or now - created_at < VOID_MISSING_MARKET_AFTER: skip\n   Новое:\n     close_dt = _parse_utc_datetime(trade_close_date) if trade_close_date else None\n     market_expired = close_dt is not None and close_dt < now\n     trade_old = created_at is not None and now - created_at >= VOID_MISSING_MARKET_AFTER\n     if not market_expired and not trade_old:\n         skipped_count += 1\n         continue\n     # иначе — void\n\n   Нужно доставать market_close_date из SELECT: добавить в запрос.\n   SELECT id, market_id, direction, entry_price, size, created_at, market_close_date\n\nОГРАНИЧЕНИЯ:\n  - Не ломать _calculate_pnl, не трогать engine\n  - Миграция через ADD COLUMN IF NOT EXISTS (backward-safe)\n  - NULL market_close_date → fallback к старому 7-дневному void\n  - Все существующие тесты должны проходить",
+        "testStrategy": "tm set-status 36 in-progress\n1. python3 -m py_compile backend/routes/paper_trades.py backend/models/schemas.py ✓\n2. npm run build && npm run typecheck ✓\n3. pytest backend/tests/ -q → все тесты ✓\n4. Создать test-трейд с market_close_date в прошлом (напр. '2026-05-22T12:00:00Z')\n   POST /api/paper-trades → убедиться что поле сохраняется\n5. POST /api/paper-trades/auto-resolve с market не найден → воид срабатывает сразу (resolved_count > 0, void=True)\n6. Live: кнопка Auto-Resolve All → resolved_count > 0 для May 15-22 трейдов\ntm set-status 36 done\ngit add -A && git commit -m 'fix(paper-trades): store market_close_date, void immediately when market archived'",
+        "updatedAt": "2026-05-24T08:08:42.752Z",
+        "subtasks": []
+      },
+      {
         "id": "34",
         "title": "CHART-01b: LineChart p_model vs p_market в AnalysisPanel",
         "description": "Добавить временной график в AnalysisPanel: две линии — p_model (mint) и p_market (серый) по оси Y (0-1), ось X — время. Recharts уже подключён.",
@@ -458,9 +482,9 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-05-20T19:22:37.896Z",
-      "taskCount": 34,
-      "completedCount": 30,
+      "lastModified": "2026-05-24T08:08:42.755Z",
+      "taskCount": 36,
+      "completedCount": 32,
       "tags": [
         "master"
       ]

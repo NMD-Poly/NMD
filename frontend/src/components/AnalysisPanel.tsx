@@ -99,7 +99,15 @@ function MetricTile({
   );
 }
 
-function DecisionButtons({ signal, periodLabel }: { signal: CountSignal; periodLabel: string }) {
+function DecisionButtons({
+  signal,
+  periodLabel,
+  selectedMarket,
+}: {
+  signal: CountSignal;
+  periodLabel: string;
+  selectedMarket: Market | null;
+}) {
   const [logged, setLogged] = useState<'BUY' | 'SKIP' | null>(null);
   const [logging, setLogging] = useState(false);
   const [paperLogging, setPaperLogging] = useState(false);
@@ -148,6 +156,7 @@ function DecisionButtons({ signal, periodLabel }: { signal: CountSignal; periodL
         bracket: bracketLabel(signal),
         question: signal.question,
         period_label: periodLabel,
+        market_close_date: selectedMarket?.close_date ?? null,
         direction: 'YES',
         entry_price: pMarket,
         size: paperSize,
@@ -221,7 +230,7 @@ function DecisionButtons({ signal, periodLabel }: { signal: CountSignal; periodL
   );
 }
 
-export function AnalysisPanel({ selectedSignal, allRows, isLoading, periodLabel }: Props) {
+export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoading, periodLabel }: Props) {
   const historyQuery = useQuery({
     queryKey: [
       'signal-history',
@@ -486,7 +495,7 @@ export function AnalysisPanel({ selectedSignal, allRows, isLoading, periodLabel 
         </div>
 
         {/* Action buttons */}
-        <DecisionButtons signal={s} periodLabel={periodLabel} />
+        <DecisionButtons signal={s} periodLabel={periodLabel} selectedMarket={selectedMarket} />
       </div>
     </div>
   );

@@ -46,12 +46,14 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
             resolved_yes BOOLEAN,
             pnl FLOAT,
             question VARCHAR DEFAULT '',
-            period_label VARCHAR DEFAULT ''
+            period_label VARCHAR DEFAULT '',
+            market_close_date VARCHAR DEFAULT NULL
         )
         """
     )
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS question VARCHAR DEFAULT ''")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS period_label VARCHAR DEFAULT ''")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS market_close_date VARCHAR DEFAULT NULL")
     db.execute(
         """
         CREATE TABLE IF NOT EXISTS paper_config (
@@ -91,7 +93,7 @@ def _trade_select_sql() -> str:
     return """
         SELECT id, market_id, bracket, direction, entry_price, size, p_model,
                p_market, kelly, bankroll_before, created_at, status,
-               resolved_yes, pnl, question, period_label
+               resolved_yes, pnl, question, period_label, market_close_date
         FROM paper_trades
     """
 
@@ -104,6 +106,7 @@ def _serialize_trade(row: tuple) -> PaperTradeRecord:
         bracket=row[2],
         question=row[14] or "",
         period_label=row[15] or "",
+        market_close_date=row[16],
         direction=row[3],
         entry_price=float(row[4]),
         size=float(row[5]),
@@ -181,8 +184,8 @@ def create_paper_trade(
         INSERT INTO paper_trades
           (id, market_id, bracket, direction, entry_price, size, p_model,
            p_market, kelly, bankroll_before, created_at, status, question,
-           period_label)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           period_label, market_close_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         [
             trade_id,
@@ -199,6 +202,7 @@ def create_paper_trade(
             PaperTradeStatus.OPEN.value,
             body.question,
             body.period_label,
+            body.market_close_date,
         ],
     )
     _set_bankroll(db, bankroll - body.size)
@@ -332,7 +336,7 @@ async def auto_resolve_paper_trades(
     _ensure_tables(db)
     rows = db.execute(
         """
-        SELECT id, market_id, direction, entry_price, size, created_at
+        SELECT id, market_id, direction, entry_price, size, created_at, market_close_date
         FROM paper_trades
         WHERE status = ?
         """,
@@ -353,9 +357,15 @@ async def auto_resolve_paper_trades(
         market = await fetch_market_by_id(market_id)
         if market is None:
             logger.warning("market not found: %s", market_id)
-            for trade_id, _, _, _, size_raw, created_at_raw in trades:
+            for trade_id, _, _, _, size_raw, created_at_raw, trade_close_date in trades:
                 created_at = _parse_utc_datetime(created_at_raw)
-                if created_at is None or now - created_at < VOID_MISSING_MARKET_AFTER:
+                close_dt = _parse_utc_datetime(trade_close_date) if trade_close_date else None
+                market_expired = close_dt is not None and close_dt < now
+                trade_old = (
+                    created_at is not None
+                    and now - created_at >= VOID_MISSING_MARKET_AFTER
+                )
+                if not market_expired and not trade_old:
                     skipped_count += 1
                     continue
 
@@ -400,7 +410,7 @@ async def auto_resolve_paper_trades(
                 resolved_yes,
             )
 
-        for trade_id, _, direction_raw, entry_price_raw, size_raw, _ in trades:
+        for trade_id, _, direction_raw, entry_price_raw, size_raw, _, _ in trades:
             direction = PaperTradeDirection(direction_raw)
             entry_price = float(entry_price_raw)
             size = float(size_raw)
