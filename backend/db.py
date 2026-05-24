@@ -2,10 +2,12 @@
 
 import os
 from pathlib import Path
-from typing import Iterable
+from typing import Generator, Iterable
 
 import duckdb
 
+_PROJECT_ROOT = Path(__file__).resolve().parents[1]
+_DEFAULT_DB = str(_PROJECT_ROOT / "data" / "polymarket.duckdb")
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "data" / "migrations"
 LEGACY_MIGRATION_ERROR_SNIPPETS = (
     "FOREIGN KEY constraints cannot use CASCADE, SET NULL or SET DEFAULT",
@@ -16,11 +18,15 @@ LEGACY_MIGRATION_ERROR_SNIPPETS = (
 )
 
 
-def get_db() -> duckdb.DuckDBPyConnection:
+def get_db() -> Generator[duckdb.DuckDBPyConnection, None, None]:
     """Return a DuckDB connection. Use as FastAPI dependency: Depends(get_db)."""
-    path = os.getenv("DUCKDB_PATH", "./data/polymarket.duckdb")
+    path = os.getenv("DUCKDB_PATH", _DEFAULT_DB)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    return duckdb.connect(path)
+    conn = duckdb.connect(path)
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def get_test_db() -> duckdb.DuckDBPyConnection:

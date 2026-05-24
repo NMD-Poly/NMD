@@ -224,7 +224,8 @@ class TestSignalHistory:
         assert rows[0]["p_market"] == pytest.approx(first.json()["p_market"])
         assert rows[0]["tweets_so_far"] == first.json()["tweets_so_far"]
 
-        conn = get_db()
+        db_dependency = get_db()
+        conn = next(db_dependency)
         try:
             ensure_signal_history_table(conn)
             conn.execute(
@@ -237,7 +238,7 @@ class TestSignalHistory:
             )
             conn.commit()
         finally:
-            conn.close()
+            db_dependency.close()
 
         with patch("backend.routes.count_signals.fetch_tweet_count", return_value=10):
             third = client.post("/api/count-signals", json=payload)

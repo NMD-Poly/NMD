@@ -193,8 +193,10 @@ def _log_signal_history(
     global _SIGNAL_HISTORY_LOG_COUNT
 
     conn = None
+    db_dependency = None
     try:
-        conn = get_db()
+        db_dependency = get_db()
+        conn = next(db_dependency)
         ensure_signal_history_table(conn)
         now = datetime.now()
         last = conn.execute(
@@ -237,8 +239,8 @@ def _log_signal_history(
     except Exception:
         logger.exception("Failed to log signal history")
     finally:
-        if conn is not None:
-            conn.close()
+        if db_dependency is not None:
+            db_dependency.close()
 
 
 @router.post("/count-signals", response_model=CountSignalResponse)
