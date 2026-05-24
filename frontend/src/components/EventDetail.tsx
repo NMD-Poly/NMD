@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api, Market } from '../api/client';
+import { api, CountSignal, Market } from '../api/client';
 import { useCountSignals } from '../hooks/useCountSignal';
 import { LiveCountBar } from './LiveCountBar';
 import { BracketTable } from './BracketTable';
 import { AnalysisPanel } from './AnalysisPanel';
+
+const ALERT_EDGE_THRESHOLD = 0.15;
+const ALERT_KELLY_MIN = 0;
 
 interface Props {
   periodLabel: string;
@@ -22,8 +25,14 @@ function formatMoney(value: number): string {
   return `${sign}$${value.toFixed(2)}`;
 }
 
+function bracketLabel(signal: CountSignal): string {
+  const max = signal.bracket_max === null ? '∞' : signal.bracket_max;
+  return `${signal.bracket_min}–${max}`;
+}
+
 export function EventDetail({ periodLabel, markets, bankroll }: Props) {
   const [selectedMarketId, setSelectedMarketId] = useState<string | null>(null);
+  const [showStrongSignalAlert, setShowStrongSignalAlert] = useState(false);
   const visibleMarkets = markets;
   const isClosed = isClosedMarket(visibleMarkets[0]);
   const signalResults = useCountSignals(isClosed ? [] : visibleMarkets, bankroll);
@@ -60,8 +69,47 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
   const isLoadingSelected =
     selectedIdx >= 0 ? (signalResults[selectedIdx]?.isLoading ?? false) : false;
 
+  const strongSignal = useMemo(() => {
+    return signalResults
+      .map((r) => r.data ?? null)
+      .filter((signal): signal is CountSignal => {
+        if (!signal || signal.edge === null || signal.kelly_fraction === null) return false;
+        if (sessionStorage.getItem(`dismissed-${signal.market_id}`) === '1') return false;
+        return (
+          signal.edge > ALERT_EDGE_THRESHOLD
+          && signal.kelly_fraction > ALERT_KELLY_MIN
+          && signal.direction !== 'NONE'
+        );
+      })
+      .sort((a, b) => (b.edge ?? 0) - (a.edge ?? 0))[0] ?? null;
+  }, [signalResults]);
+
+  useEffect(() => {
+    setShowStrongSignalAlert(false);
+    if (!strongSignal) return undefined;
+
+    const timeoutId = window.setTimeout(() => {
+      setShowStrongSignalAlert(true);
+    }, 3000);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [strongSignal]);
+
   function handleSelect(market: Market) {
     setSelectedMarketId((prev) => (prev === market.id ? null : market.id));
+  }
+
+  function handleDismissStrongSignal(signal: CountSignal) {
+    sessionStorage.setItem(`dismissed-${signal.market_id}`, '1');
+    setShowStrongSignalAlert(false);
+  }
+
+  function handleViewStrongSignal(signal: CountSignal) {
+    document.getElementById(`bracket-row-${bracketLabel(signal)}`)?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    });
+    setSelectedMarketId(signal.market_id);
   }
 
   return (
@@ -181,6 +229,34 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
           />
         )}
       </div>
+      {showStrongSignalAlert && strongSignal && (
+        <div className="fixed bottom-4 left-4 right-4 z-50 rounded-lg border border-[#00ff9d] bg-[#0a1628] p-3 shadow-lg">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 font-mono text-xs font-bold text-white">
+              🎯 Strong signal: {bracketLabel(strongSignal)} — Edge{' '}
+              {((strongSignal.edge ?? 0) * 100).toFixed(0)}% | Kelly{' '}
+              {((strongSignal.kelly_fraction ?? 0) * 100).toFixed(1)}%
+            </p>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleViewStrongSignal(strongSignal)}
+                className="rounded-pill border border-[#00ff9d] px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#00ff9d] transition-colors hover:bg-[#00ff9d] hover:text-[#0a1628]"
+              >
+                View
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss strong signal alert"
+                onClick={() => handleDismissStrongSignal(strongSignal)}
+                className="rounded-pill px-2.5 py-1.5 font-mono text-xs font-bold text-gray-400 transition-colors hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

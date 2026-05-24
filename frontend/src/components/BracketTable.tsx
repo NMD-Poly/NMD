@@ -65,9 +65,11 @@ export function BracketTable({ rows, selectedMarketId, onSelect }: Props) {
           {rows.map(({ market, signal, isLoading, error }) => {
             const isSelected = market.id === selectedMarketId;
             const hasPrice = hasMarketPrice(signal, market);
+            const label = bracketLabel(signal, market);
             return (
               <tr
                 key={market.id}
+                id={`bracket-row-${label}`}
                 onClick={() => onSelect(market)}
                 className={`border-b border-slate-light cursor-pointer transition-colors ${
                   isSelected
@@ -78,7 +80,7 @@ export function BracketTable({ rows, selectedMarketId, onSelect }: Props) {
                 <td className="py-2.5 pr-3">
                   <span className={isSelected ? 'text-mint font-bold' : ''}>
                     {isSelected ? '▶ ' : '  '}
-                    {bracketLabel(signal, market)}
+                    {label}
                   </span>
                 </td>
                 <td className="text-right pr-3">
