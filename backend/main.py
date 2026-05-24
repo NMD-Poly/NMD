@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from dotenv import load_dotenv
 
+from backend.db import close_db
 from backend.routes import (
     count_signals,
     decisions,
@@ -43,6 +44,7 @@ def verify_api_key(
 async def lifespan(app: FastAPI):
     logger.info("Backend starting up...")
     yield
+    close_db()
     logger.info("Backend shutting down...")
 
 
