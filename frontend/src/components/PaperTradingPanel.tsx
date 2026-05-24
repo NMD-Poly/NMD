@@ -10,6 +10,7 @@ interface PaperTrade {
   bracket: string;
   question?: string;
   period_label?: string;
+  actual_bracket?: string | null;
   direction: PaperTradeDirection;
   entry_price: number;
   size: number;
@@ -360,6 +361,7 @@ function ResolvedTradesTable({
             <th className="px-3 py-2 text-left">Direction</th>
             <th className="px-3 py-2 text-right">Entry</th>
             <th className="px-3 py-2 text-right">P&L</th>
+            <th className="px-3 py-2 text-right">Actual</th>
             <th className="px-3 py-2 text-right">Result</th>
             <th className="px-3 py-2 text-right">Actions</th>
           </tr>
@@ -380,6 +382,21 @@ function ResolvedTradesTable({
               <td className="px-3 py-2 text-right">{price(trade.entry_price)}</td>
               <td className={`px-3 py-2 text-right font-bold ${pnlClass(trade.pnl)}`}>
                 {trade.pnl === null ? '–' : money(trade.pnl)}
+              </td>
+              <td className="px-3 py-2 text-right font-mono text-xs">
+                {trade.actual_bracket ? (
+                  <span
+                    className={
+                      trade.actual_bracket === trade.bracket
+                        ? 'text-mint font-bold'
+                        : 'text-danger'
+                    }
+                  >
+                    {trade.actual_bracket}
+                  </span>
+                ) : (
+                  '—'
+                )}
               </td>
               <td className="px-3 py-2 text-right text-base leading-none">
                 {trade.pnl !== null && trade.pnl > 0 ? '✓' : '✕'}

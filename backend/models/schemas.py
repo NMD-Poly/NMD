@@ -275,6 +275,7 @@ class PaperTradeRecord(BaseModel):
     question: str = ""
     period_label: str = ""
     market_close_date: str | None = None
+    actual_bracket: str | None = None
     direction: PaperTradeDirection
     entry_price: float
     size: float

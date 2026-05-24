@@ -69,6 +69,7 @@ def test_paper_trade_create_list_resolve_and_summary(client: TestClient) -> None
     resolved = resolve_resp.json()
     assert resolved["status"] == "resolved"
     assert resolved["resolved_yes"] is True
+    assert resolved["actual_bracket"] == "40-65"
     assert resolved["pnl"] == pytest.approx(100.0)
 
     final_summary_resp = client.get("/api/paper-trades/summary")
@@ -79,6 +80,68 @@ def test_paper_trade_create_list_resolve_and_summary(client: TestClient) -> None
     assert final_summary["open_count"] == 0
     assert final_summary["resolved_count"] == 1
     assert final_summary["win_rate"] == pytest.approx(1.0)
+
+
+def test_manual_resolve_propagates_actual_bracket_to_period_losses(
+    client: TestClient,
+) -> None:
+    period_label = "January 1 – January 2, 2020"
+    loser_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "manual-loser-market",
+            "bracket": "260-279",
+            "period_label": period_label,
+            "direction": "YES",
+            "entry_price": 0.4,
+            "size": 50.0,
+            "p_model": 0.2,
+            "p_market": 0.4,
+            "kelly": None,
+        },
+    )
+    winner_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "manual-winner-market",
+            "bracket": "140-159",
+            "period_label": period_label,
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 50.0,
+            "p_model": 0.7,
+            "p_market": 0.5,
+            "kelly": 0.1,
+        },
+    )
+    assert loser_resp.status_code == 200
+    assert winner_resp.status_code == 200
+    loser_id = loser_resp.json()["id"]
+    winner_id = winner_resp.json()["id"]
+
+    loser_resolve_resp = client.post(
+        f"/api/paper-trades/{loser_id}/resolve",
+        json={"resolved_yes": False},
+    )
+    assert loser_resolve_resp.status_code == 200
+    assert loser_resolve_resp.json()["actual_bracket"] is None
+
+    winner_resolve_resp = client.post(
+        f"/api/paper-trades/{winner_id}/resolve",
+        json={"resolved_yes": True},
+    )
+    assert winner_resolve_resp.status_code == 200
+    assert winner_resolve_resp.json()["actual_bracket"] == "140-159"
+
+    resolved_resp = client.get("/api/paper-trades", params={"status": "resolved"})
+    assert resolved_resp.status_code == 200
+    resolved_by_id = {trade["id"]: trade for trade in resolved_resp.json()}
+    assert resolved_by_id[loser_id]["actual_bracket"] == "140-159"
+    assert resolved_by_id[winner_id]["actual_bracket"] == "140-159"
+
+    unresolve_resp = client.post(f"/api/paper-trades/{winner_id}/unresolve")
+    assert unresolve_resp.status_code == 200
+    assert unresolve_resp.json()["actual_bracket"] is None
 
 
 def test_paper_trade_rejects_size_above_bankroll(client: TestClient) -> None:
@@ -384,6 +447,77 @@ def test_auto_resolve_uses_period_label_when_gamma_close_date_is_future(
             "period_label": "January 1 – January 2, 2020",
         }
     ]
+
+
+def test_auto_resolve_propagates_actual_bracket_to_period_losses(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    period_label = "January 1 – January 2, 2020"
+    winner_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "auto-winner-market",
+            "bracket": "140-159",
+            "period_label": period_label,
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 50.0,
+            "p_model": 0.7,
+            "p_market": 0.5,
+            "kelly": 0.1,
+        },
+    )
+    loser_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "auto-loser-market",
+            "bracket": "260-279",
+            "period_label": period_label,
+            "direction": "YES",
+            "entry_price": 0.4,
+            "size": 50.0,
+            "p_model": 0.2,
+            "p_market": 0.4,
+            "kelly": None,
+        },
+    )
+    assert winner_resp.status_code == 200
+    assert loser_resp.status_code == 200
+    winner_id = winner_resp.json()["id"]
+    loser_id = loser_resp.json()["id"]
+
+    async def fake_fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
+        yes_price = 0.99 if market_id == "auto-winner-market" else 0.01
+        return PolymarketMarket(
+            id=market_id,
+            question=f"Will Elon Musk post {market_id} times?",
+            yes_price=yes_price,
+            no_price=1.0 - yes_price,
+            volume=1000.0,
+            volume_24h=50.0,
+            close_date="2099-01-01T00:00:00Z",
+            resolved=False,
+            winner=None,
+        )
+
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_market_by_id",
+        fake_fetch_market_by_id,
+    )
+
+    auto_resp = client.post("/api/paper-trades/auto-resolve")
+
+    assert auto_resp.status_code == 200
+    payload = auto_resp.json()
+    assert payload["resolved_count"] == 2
+    assert payload["skipped_count"] == 0
+
+    resolved_resp = client.get("/api/paper-trades", params={"status": "resolved"})
+    assert resolved_resp.status_code == 200
+    resolved_by_id = {trade["id"]: trade for trade in resolved_resp.json()}
+    assert resolved_by_id[winner_id]["actual_bracket"] == "140-159"
+    assert resolved_by_id[loser_id]["actual_bracket"] == "140-159"
 
 
 def test_auto_resolve_skips_period_label_inside_grace_window(

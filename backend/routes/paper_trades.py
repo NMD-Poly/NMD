@@ -49,13 +49,15 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
             pnl FLOAT,
             question VARCHAR DEFAULT '',
             period_label VARCHAR DEFAULT '',
-            market_close_date VARCHAR DEFAULT NULL
+            market_close_date VARCHAR DEFAULT NULL,
+            actual_bracket VARCHAR DEFAULT NULL
         )
         """
     )
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS question VARCHAR DEFAULT ''")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS period_label VARCHAR DEFAULT ''")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS market_close_date VARCHAR DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS actual_bracket VARCHAR DEFAULT NULL")
     db.execute(
         """
         CREATE TABLE IF NOT EXISTS paper_config (
@@ -95,7 +97,8 @@ def _trade_select_sql() -> str:
     return """
         SELECT id, market_id, bracket, direction, entry_price, size, p_model,
                p_market, kelly, bankroll_before, created_at, status,
-               resolved_yes, pnl, question, period_label, market_close_date
+               resolved_yes, pnl, question, period_label, market_close_date,
+               actual_bracket
         FROM paper_trades
     """
 
@@ -109,6 +112,7 @@ def _serialize_trade(row: tuple) -> PaperTradeRecord:
         question=row[14] or "",
         period_label=row[15] or "",
         market_close_date=row[16],
+        actual_bracket=row[17] if len(row) > 17 else None,
         direction=row[3],
         entry_price=float(row[4]),
         size=float(row[5]),
@@ -120,6 +124,24 @@ def _serialize_trade(row: tuple) -> PaperTradeRecord:
         status=row[11],
         resolved_yes=row[12],
         pnl=float(row[13]) if row[13] is not None else None,
+    )
+
+
+def _fill_actual_brackets(db: duckdb.DuckDBPyConnection) -> None:
+    db.execute(
+        """
+        UPDATE paper_trades
+        SET actual_bracket = (
+            SELECT bracket FROM paper_trades AS w
+            WHERE w.period_label = paper_trades.period_label
+              AND w.resolved_yes = TRUE
+              AND w.actual_bracket IS NOT NULL
+            LIMIT 1
+        )
+        WHERE status = 'resolved'
+          AND resolved_yes = FALSE
+          AND actual_bracket IS NULL
+        """
     )
 
 
@@ -271,15 +293,23 @@ def resolve_paper_trade(
     size = float(row[5])
     pnl = _calculate_pnl(direction, body.resolved_yes, entry_price, size)
     bankroll = _get_bankroll(db)
+    actual_bracket = row[2] if body.resolved_yes else None
 
     db.execute(
         """
         UPDATE paper_trades
-        SET status = ?, resolved_yes = ?, pnl = ?
+        SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?
         WHERE id = ?
         """,
-        [PaperTradeStatus.RESOLVED.value, body.resolved_yes, pnl, trade_id],
+        [
+            PaperTradeStatus.RESOLVED.value,
+            body.resolved_yes,
+            pnl,
+            actual_bracket,
+            trade_id,
+        ],
     )
+    _fill_actual_brackets(db)
     _set_bankroll(db, bankroll + size + pnl)
 
     updated = db.execute(
@@ -312,7 +342,7 @@ def unresolve_paper_trade(
     db.execute(
         """
         UPDATE paper_trades
-        SET status = ?, resolved_yes = NULL, pnl = NULL
+        SET status = ?, resolved_yes = NULL, pnl = NULL, actual_bracket = NULL
         WHERE id = ?
         """,
         [PaperTradeStatus.OPEN.value, trade_id],
@@ -355,7 +385,7 @@ async def auto_resolve_paper_trades(
     _ensure_tables(db)
     rows = db.execute(
         """
-        SELECT id, market_id, direction, entry_price, size, created_at,
+        SELECT id, market_id, bracket, direction, entry_price, size, created_at,
                market_close_date, period_label
         FROM paper_trades
         WHERE status = ?
@@ -380,6 +410,7 @@ async def auto_resolve_paper_trades(
             logger.warning("market not found: %s", market_id)
             for (
                 trade_id,
+                _,
                 _,
                 _,
                 _,
@@ -452,6 +483,7 @@ async def auto_resolve_paper_trades(
             for (
                 trade_id,
                 _,
+                trade_bracket,
                 direction_raw,
                 entry_price_raw,
                 size_raw,
@@ -463,14 +495,21 @@ async def auto_resolve_paper_trades(
                 entry_price = float(entry_price_raw)
                 size = float(size_raw)
                 pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
+                actual_bracket = trade_bracket if resolved_yes else None
 
                 db.execute(
                     """
                     UPDATE paper_trades
-                    SET status = ?, resolved_yes = ?, pnl = ?
+                    SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?
                     WHERE id = ?
                     """,
-                    [PaperTradeStatus.RESOLVED.value, resolved_yes, pnl, trade_id],
+                    [
+                        PaperTradeStatus.RESOLVED.value,
+                        resolved_yes,
+                        pnl,
+                        actual_bracket,
+                        trade_id,
+                    ],
                 )
                 bankroll = bankroll + size + pnl
                 _set_bankroll(db, bankroll)
@@ -499,6 +538,7 @@ async def auto_resolve_paper_trades(
         for (
             trade_id,
             _,
+            trade_bracket,
             direction_raw,
             entry_price_raw,
             size_raw,
@@ -557,14 +597,21 @@ async def auto_resolve_paper_trades(
             entry_price = float(entry_price_raw)
             size = float(size_raw)
             pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
+            actual_bracket = trade_bracket if resolved_yes else None
 
             db.execute(
                 """
                 UPDATE paper_trades
-                SET status = ?, resolved_yes = ?, pnl = ?
+                SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?
                 WHERE id = ?
                 """,
-                [PaperTradeStatus.RESOLVED.value, resolved_yes, pnl, trade_id],
+                [
+                    PaperTradeStatus.RESOLVED.value,
+                    resolved_yes,
+                    pnl,
+                    actual_bracket,
+                    trade_id,
+                ],
             )
             bankroll = bankroll + size + pnl
             _set_bankroll(db, bankroll)
@@ -587,6 +634,8 @@ async def auto_resolve_paper_trades(
                     "period_label": trade_period_label,
                 }
             )
+
+    _fill_actual_brackets(db)
 
     return {
         "resolved_count": len(results),
