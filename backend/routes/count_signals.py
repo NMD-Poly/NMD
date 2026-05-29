@@ -339,33 +339,56 @@ async def get_count_signal(
     recommended_size: float | None = None
     size_final: float | None = None
 
+    volume_history: list[VolumePoint] = []
+    gap_result = adams_gap(
+        volume_history=volume_history,
+        last_tweet_at=None,
+    )
+
     if body.p_market > 0.0:
         p_market = min(0.999, body.p_market)
         edge = round(p_model - p_market, 4)
-        direction = "YES" if edge > 0.01 else ("NO" if edge < -0.01 else "NONE")
+        raw_direction = "YES" if edge > 0 else ("NO" if edge < 0 else "NONE")
 
         fee_block = apply_fees(p_model, p_market)
-        safety = kelly_safety_for_horizon(hours_remaining)
-        kelly = compute_kelly(p_model, p_market, body.bankroll, safety)
         ev = compute_ev(p_model, p_market, hours_remaining)
-        size_fin = reduce_size(kelly.recommended_size, hours_remaining, total_hours)
 
         fee = fee_block.fee
         net_edge = fee_block.net_edge
         ev_roi = round(ev.ev_roi, 4)
         ev_roi_net = fee_block.net_ev_roi
         ev_threshold = ev.ev_threshold
-        kelly_fraction = kelly.kelly_fraction
-        recommended_size = kelly.recommended_size
-        size_final = round(size_fin, 2)
 
-    volume_history: list[VolumePoint] = []
-    gap_result = adams_gap(
-        volume_history=volume_history,
-        last_tweet_at=None,
-    )
-    if gap_result.active:
-        direction = "NONE"
+        signal_allowed = (
+            raw_direction != "NONE"
+            and fee_block.net_ev_roi >= ev.ev_threshold
+            and hours_remaining >= 6.0
+            and not gap_result.active
+        )
+
+        if signal_allowed:
+            safety = kelly_safety_for_horizon(hours_remaining)
+            if raw_direction == "NO":
+                kelly = compute_kelly(
+                    1.0 - p_model,
+                    1.0 - p_market,
+                    body.bankroll,
+                    safety,
+                )
+            else:
+                kelly = compute_kelly(p_model, p_market, body.bankroll, safety)
+
+            size_fin = reduce_size(kelly.recommended_size, hours_remaining, total_hours)
+            if size_fin > 0:
+                direction = raw_direction
+                kelly_fraction = kelly.kelly_fraction
+                recommended_size = kelly.recommended_size
+                size_final = round(size_fin, 2)
+
+    if direction == "NONE":
+        kelly_fraction = 0.0
+        recommended_size = 0.0
+        size_final = 0.0
 
     rounded_p_model = round(p_model, 4)
     rounded_p_market = round(p_market, 4) if p_market is not None else None

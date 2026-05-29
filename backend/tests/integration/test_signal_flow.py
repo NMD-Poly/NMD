@@ -7,6 +7,7 @@ mocked at the http layer so the test is hermetic.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -14,6 +15,8 @@ from fastapi.testclient import TestClient
 
 from backend.data.clob import BookLevel, OrderBook
 from backend.db import ensure_signal_history_table, get_db
+from backend.engine.anomaly import AdamsGapResult
+from backend.engine.tweet_count import TweetCountResult
 from backend.main import app
 from backend.routes import count_signals
 
@@ -182,9 +185,116 @@ class TestCountSignalsMissingMarketPrice:
         assert body["p_market"] is None
         assert body["edge"] is None
         assert body["direction"] == "NONE"
-        assert body["kelly_fraction"] is None
-        assert body["recommended_size"] is None
-        assert body["size_final"] is None
+        assert body["kelly_fraction"] == 0.0
+        assert body["recommended_size"] == 0.0
+        assert body["size_final"] == 0.0
+
+
+class TestCountSignalsNetEvGate:
+    @staticmethod
+    def _payload(market_id: str, p_market: float) -> dict[str, object]:
+        now = datetime.now(timezone.utc)
+        return {
+            "market_id": market_id,
+            "question": "Will Elon Musk post 50-60 tweets from May 30 to Jun 3, 2026?",
+            "close_date": (now + timedelta(hours=96)).isoformat(),
+            "start_date": (now - timedelta(hours=24)).isoformat(),
+            "p_market": p_market,
+            "bankroll": 1000,
+            "slug": market_id,
+        }
+
+    @staticmethod
+    def _count_result(p_model: float) -> TweetCountResult:
+        return TweetCountResult(
+            tweets_so_far=50,
+            hours_elapsed=24.0,
+            hours_remaining=96.0,
+            effective_elapsed=24.0,
+            effective_remaining=96.0,
+            rate_per_hour=1.0,
+            expected_total=146.0,
+            p_model=p_model,
+            ci_low=80.0,
+            ci_high=160.0,
+            model_alpha=10.0,
+            model_beta=10.0,
+        )
+
+    def test_count_signal_net_ev_below_threshold_blocks_signal_and_size(self, client):
+        count_signals._COUNT_CACHE.clear()
+        payload = self._payload("thin-net-edge-market", 0.50)
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=self._count_result(0.515),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["edge"] == pytest.approx(0.015, abs=1e-6)
+        assert body["ev_roi_net"] < body["ev_threshold"]
+        assert body["direction"] == "NONE"
+        assert body["kelly_fraction"] == 0.0
+        assert body["recommended_size"] == 0.0
+        assert body["size_final"] == 0.0
+
+    def test_count_signal_net_ev_above_threshold_allows_no_signal_with_size(self, client):
+        count_signals._COUNT_CACHE.clear()
+        payload = self._payload("large-no-edge-market", 0.50)
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=self._count_result(0.30),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["ev_roi_net"] >= body["ev_threshold"]
+        assert body["direction"] == "NO"
+        assert body["kelly_fraction"] > 0
+        assert body["recommended_size"] > 0
+        assert body["size_final"] > 0
+
+    def test_count_signal_adams_gap_blocks_otherwise_valid_signal(self, client):
+        count_signals._COUNT_CACHE.clear()
+        payload = self._payload("adams-blocked-market", 0.50)
+        adams_block = AdamsGapResult(
+            active=True,
+            spike_ratio=6.0,
+            short_volume=600.0,
+            long_volume=100.0,
+            minutes_since_tweet=None,
+            reason="INSIDER_RISK",
+        )
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=self._count_result(0.70),
+            ),
+            patch("backend.routes.count_signals.adams_gap", return_value=adams_block),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["ev_roi_net"] >= body["ev_threshold"]
+        assert body["adams_gap_active"] is True
+        assert body["adams_gap_reason"] == "INSIDER_RISK"
+        assert body["direction"] == "NONE"
+        assert body["kelly_fraction"] == 0.0
+        assert body["recommended_size"] == 0.0
+        assert body["size_final"] == 0.0
 
 
 class TestCountSignalsXtrackerCorrection:
