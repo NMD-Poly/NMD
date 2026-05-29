@@ -43,6 +43,7 @@ def verify_api_key(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Backend starting up...")
+    count_signals._RATE_MODEL = count_signals.load_model()
     yield
     close_db()
     logger.info("Backend shutting down...")

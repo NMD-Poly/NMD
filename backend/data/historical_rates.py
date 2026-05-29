@@ -14,11 +14,22 @@ Sources
 from __future__ import annotations
 
 import logging
+import re
+
+import duckdb
+
+from backend.db import get_db
 
 if not logging.getLogger().handlers:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(message)s")
 
 logger = logging.getLogger(__name__)
+
+_BRACKET_RANGE_RE = re.compile(r"^\s*(\d+)\s*[–\-]\s*(\d+)\s*$")
+_BRACKET_OPEN_RE = re.compile(r"^\s*(\d+)\s*\+\s*$")
+_BRACKET_LESS_THAN_RE = re.compile(r"^\s*(?:less\s+than|<)\s*(\d+)\s*$", re.IGNORECASE)
+_PERIOD_HOURS_RE = re.compile(r"\((\d+(?:\.\d+)?)\s*h\)", re.IGNORECASE)
+_DEFAULT_WINDOW_HOURS = 168.0
 
 # ── Resolved market data ──────────────────────────────────────────────────────
 #
@@ -143,6 +154,107 @@ HISTORICAL_WINDOWS: list[tuple[int, float]] = [
 RESOLVED_MARKETS: list[dict[str, int | bool | str]] = []
 
 
+def _parse_actual_bracket(label: str) -> tuple[int, int | None] | None:
+    value = label.strip()
+    match = _BRACKET_RANGE_RE.match(value)
+    if match:
+        return int(match.group(1)), int(match.group(2))
+
+    match = _BRACKET_OPEN_RE.match(value)
+    if match:
+        return int(match.group(1)), None
+
+    match = _BRACKET_LESS_THAN_RE.match(value)
+    if match:
+        return 0, int(match.group(1)) - 1
+
+    return None
+
+
+def _bracket_midpoint(bracket_min: int, bracket_max: int | None) -> int:
+    if bracket_max is None:
+        return int(bracket_min * 1.25)
+    return (bracket_min + bracket_max) // 2
+
+
+def _parse_period_hours(period_label: str | None) -> float:
+    if not period_label:
+        return _DEFAULT_WINDOW_HOURS
+
+    match = _PERIOD_HOURS_RE.search(period_label)
+    if match is None:
+        return _DEFAULT_WINDOW_HOURS
+
+    try:
+        return float(match.group(1))
+    except ValueError:
+        return _DEFAULT_WINDOW_HOURS
+
+
+def _has_paper_trades_table(conn: duckdb.DuckDBPyConnection) -> bool:
+    return (
+        conn.execute(
+            """
+            SELECT table_name
+            FROM information_schema.tables
+            WHERE table_name = ?
+            """,
+            ["paper_trades"],
+        ).fetchone()
+        is not None
+    )
+
+
+def load_paper_trade_windows(
+    conn: duckdb.DuckDBPyConnection,
+) -> list[tuple[int, float]]:
+    """Return resolved paper-trade windows suitable for GammaPoissonModel.fit()."""
+    if not _has_paper_trades_table(conn):
+        return []
+
+    rows = conn.execute(
+        """
+        SELECT DISTINCT actual_bracket, period_label
+        FROM paper_trades
+        WHERE actual_bracket IS NOT NULL
+          AND resolved_yes = TRUE
+        ORDER BY period_label, actual_bracket
+        """
+    ).fetchall()
+
+    windows: list[tuple[int, float]] = []
+    for actual_bracket, period_label in rows:
+        bracket = _parse_actual_bracket(str(actual_bracket))
+        if bracket is None:
+            logger.warning("Skipping unparseable paper trade bracket: %r", actual_bracket)
+            continue
+
+        bracket_min, bracket_max = bracket
+        windows.append(
+            (
+                _bracket_midpoint(bracket_min, bracket_max),
+                _parse_period_hours(str(period_label) if period_label is not None else None),
+            )
+        )
+
+    return windows
+
+
+def load_live_calibration_windows() -> list[tuple[int, float]]:
+    """Load resolved paper-trade windows, falling back silently if DuckDB is unavailable."""
+    db_dependency = None
+    try:
+        db_dependency = get_db()
+        conn = next(db_dependency)
+        return load_paper_trade_windows(conn)
+    except Exception as exc:
+        logger.warning("Live calibration unavailable: %s", exc)
+        return []
+    finally:
+        if db_dependency is not None:
+            db_dependency.close()
+
+
 def _validate_int(name: str, value: int, *, minimum: int) -> None:
     if type(value) is not int or value < minimum:
         comparator = ">= 0" if minimum == 0 else "> 0"
@@ -201,12 +313,25 @@ def load_model():
     """
     from backend.engine.rate_model import GammaPoissonModel
 
-    model = GammaPoissonModel.fit(HISTORICAL_WINDOWS)
+    live_windows = load_live_calibration_windows()
+    calibration_windows = HISTORICAL_WINDOWS + live_windows
+    model = GammaPoissonModel.fit(calibration_windows)
+    logger.info(
+        "Live calibration: +%d windows from paper_trades (total %d)",
+        len(live_windows),
+        len(calibration_windows),
+    )
     logger.info(
         "GammaPoissonModel fitted: α=%.3f β=%.3f E[λ]=%.3f tweets/hr  (n=%d windows)",
         model.alpha,
         model.beta,
         model.alpha / model.beta,
-        len(HISTORICAL_WINDOWS),
+        len(calibration_windows),
+    )
+    logger.info(
+        "alpha0=%.3f beta0=%.3f E[lambda]=%.3f",
+        model.alpha,
+        model.beta,
+        model.alpha / model.beta,
     )
     return model

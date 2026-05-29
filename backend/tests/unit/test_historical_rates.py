@@ -1,9 +1,17 @@
 """Tests for historical resolved market helpers."""
 from __future__ import annotations
 
+import duckdb
 import pytest
 
-from backend.data.historical_rates import RESOLVED_MARKETS, add_resolved_market
+from backend.data.historical_rates import (
+    RESOLVED_MARKETS,
+    _bracket_midpoint,
+    _parse_actual_bracket,
+    _parse_period_hours,
+    add_resolved_market,
+    load_paper_trade_windows,
+)
 
 
 def test_add_resolved_market_appends_entry() -> None:
@@ -54,3 +62,73 @@ def test_add_resolved_market_validates_inputs(
 
     with pytest.raises(ValueError, match=message):
         add_resolved_market(**params)
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("90-114", (90, 114)),
+        ("90–114", (90, 114)),
+        ("115+", (115, None)),
+        ("less than 50", (0, 49)),
+        ("<50", (0, 49)),
+    ],
+)
+def test_parse_actual_bracket(label: str, expected: tuple[int, int | None]) -> None:
+    assert _parse_actual_bracket(label) == expected
+
+
+def test_bracket_midpoint_handles_bounded_and_open_brackets() -> None:
+    assert _bracket_midpoint(90, 114) == 102
+    assert _bracket_midpoint(115, None) == 143
+    assert _bracket_midpoint(0, 49) == 24
+
+
+def test_parse_period_hours_from_label() -> None:
+    assert _parse_period_hours("May 5–12 2026 (168h)") == 168.0
+    assert _parse_period_hours("May 5–7 2026 (48.5h)") == 48.5
+    assert _parse_period_hours("May 5–12 2026") == 168.0
+    assert _parse_period_hours(None) == 168.0
+
+
+def test_load_paper_trade_windows_reads_distinct_resolved_winners() -> None:
+    conn = duckdb.connect(":memory:")
+    try:
+        conn.execute(
+            """
+            CREATE TABLE paper_trades (
+                actual_bracket VARCHAR,
+                period_label VARCHAR,
+                resolved_yes BOOLEAN
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO paper_trades VALUES
+                ('90-114', 'May 5–12 2026 (168h)', TRUE),
+                ('90-114', 'May 5–12 2026 (168h)', TRUE),
+                ('115+', 'May 12–14 2026 (48h)', TRUE),
+                ('less than 50', 'May 14–21 2026', TRUE),
+                ('40-65', 'May 21–28 2026 (168h)', FALSE),
+                (NULL, 'May 28–June 4 2026 (168h)', TRUE)
+            """
+        )
+
+        assert sorted(load_paper_trade_windows(conn)) == sorted(
+            [
+                (102, 168.0),
+                (143, 48.0),
+                (24, 168.0),
+            ]
+        )
+    finally:
+        conn.close()
+
+
+def test_load_paper_trade_windows_returns_empty_without_table() -> None:
+    conn = duckdb.connect(":memory:")
+    try:
+        assert load_paper_trade_windows(conn) == []
+    finally:
+        conn.close()
