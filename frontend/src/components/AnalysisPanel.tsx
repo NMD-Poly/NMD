@@ -139,6 +139,11 @@ function DecisionButtons({
   const [error, setError] = useState<string | null>(null);
   const hasMarketPrice = signal.p_market !== null;
   const paperSize = signal.size_final ?? signal.recommended_size;
+  const canPaperBuy =
+    hasMarketPrice &&
+    signal.direction !== 'NONE' &&
+    paperSize !== null &&
+    paperSize > 0;
 
   async function handleDecision(d: 'BUY' | 'SKIP') {
     const pMarket = signal.p_market;
@@ -169,7 +174,9 @@ function DecisionButtons({
 
   async function handlePaperBuy() {
     const pMarket = signal.p_market;
-    if (pMarket === null || paperSize === null || paperSize <= 0) return;
+    if (!canPaperBuy || pMarket === null || paperSize === null) return;
+
+    const entryPrice = signal.direction === 'NO' ? 1 - pMarket : pMarket;
 
     setPaperLogging(true);
     setPaperToast(null);
@@ -182,8 +189,8 @@ function DecisionButtons({
         period_label: periodLabel,
         market_close_date: selectedMarket?.close_date ?? null,
         tweets_so_far: signal.tweets_so_far,
-        direction: 'YES',
-        entry_price: pMarket,
+        direction: signal.direction,
+        entry_price: entryPrice,
         size: paperSize,
         p_model: signal.p_model,
         p_market: pMarket,
@@ -228,7 +235,7 @@ function DecisionButtons({
       </div>
       <button
         onClick={handlePaperBuy}
-        disabled={paperLogging || !hasMarketPrice || paperSize === null || paperSize <= 0}
+        disabled={paperLogging || !canPaperBuy}
         className="w-full py-2.5 rounded-pill bg-ultraviolet text-white font-bold font-mono uppercase tracking-wider text-xs disabled:opacity-30 hover:opacity-90 transition-opacity"
       >
         {paperLogging ? 'Opening…' : '📄 Paper BUY'}

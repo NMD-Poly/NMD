@@ -85,6 +85,39 @@ def test_paper_trade_create_list_resolve_and_summary(client: TestClient) -> None
     assert final_summary["win_rate"] == pytest.approx(1.0)
 
 
+def test_no_paper_trade_uses_no_entry_price_for_pnl(client: TestClient) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "musk-no-100-plus",
+            "bracket": "100+",
+            "direction": "NO",
+            "entry_price": 0.75,
+            "size": 75.0,
+            "p_model": 0.20,
+            "p_market": 0.25,
+            "kelly": 0.04,
+        },
+    )
+    assert create_resp.status_code == 200
+    created = create_resp.json()
+    assert created["direction"] == "NO"
+    assert created["entry_price"] == pytest.approx(0.75)
+
+    resolve_resp = client.post(
+        f"/api/paper-trades/{created['id']}/resolve",
+        json={"resolved_yes": False},
+    )
+    assert resolve_resp.status_code == 200
+    resolved = resolve_resp.json()
+    assert resolved["resolved_yes"] is False
+    assert resolved["pnl"] == pytest.approx(25.0)
+
+    summary_resp = client.get("/api/paper-trades/summary")
+    assert summary_resp.status_code == 200
+    assert summary_resp.json()["paper_bankroll"] == pytest.approx(1025.0)
+
+
 def test_manual_resolve_propagates_actual_bracket_to_period_losses(
     client: TestClient,
 ) -> None:

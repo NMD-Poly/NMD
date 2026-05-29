@@ -154,13 +154,12 @@ def _calculate_pnl(
     entry_price: float,
     size: float,
 ) -> float:
-    if direction == PaperTradeDirection.YES:
-        if resolved_yes:
-            return size * (1.0 / entry_price - 1.0)
-        return -size
-
-    if not resolved_yes:
-        return size * (1.0 / (1.0 - entry_price) - 1.0)
+    won = (
+        (direction == PaperTradeDirection.YES and resolved_yes)
+        or (direction == PaperTradeDirection.NO and not resolved_yes)
+    )
+    if won:
+        return size * (1.0 / entry_price - 1.0)
     return -size
 
 
