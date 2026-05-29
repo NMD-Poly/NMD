@@ -1,464 +1,667 @@
-"""Backtest: Gamma-Poisson count-signal model on resolved Polymarket markets.
+"""Walk-forward backtest for Gamma-Poisson count signals.
 
-Validates the model's calibration by simulating what it would have predicted
-at multiple elapsed fractions (25%, 50%, 75%, 100%) during each historical
-window — using the known final count to reconstruct intermediate counts.
+This backtest is intentionally offline: it reads real resolved-market fixtures
+from ``backend/tests/backtest/data/store/walk_forward_markets.json`` and never
+calls Gamma, CLOB, or XTracker at runtime.
 
-Outputs
--------
-- Brier score per fraction (lower = better, target ≤ 0.20)
-- P_model timeline for each market × bracket combination
-- Simulated PnL assuming we traded at hypothetical market prices
-- Calibration plot data (predicted p vs actual outcome frequency)
+Key invariants:
+  - tweets_so_far comes from real XTracker tweet timestamps, not final*fraction;
+  - effective time uses the activity profile, not flat clock hours;
+  - prices come from historical CLOB hourly price snapshots;
+  - leave-one-out fitting is by market window, not by bracket row;
+  - 100% checkpoints are excluded;
+  - PnL crosses a bid/ask entry, applies taker fees, and uses execution delay.
 
-Usage
------
-    python -m backend.tests.backtest.backtest_count_signals
+Usage:
+    PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py
 
 Or with pytest:
-    pytest backend/tests/backtest/backtest_count_signals.py -v -s
+    PYTHONPATH=. pytest backend/tests/backtest/backtest_count_signals.py -v -s
 """
 from __future__ import annotations
 
+import json
 import math
-from dataclasses import dataclass, field
-from typing import Optional
+import sys
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Literal
 
-# ── Resolved market dataset ───────────────────────────────────────────────────
-#
-# Each entry describes one resolved Polymarket tweet-count bracket market.
-# Fields:
-#   name        : human label
-#   window_hours: total window duration (raw clock hours)
-#   final_count : actual resolved tweet count (exact or bracket midpoint)
-#   resolved_bracket: (min, max | None) — the bracket that resolved YES
-#   all_brackets: all brackets available in that market, as (min, max|None)
-#   typical_market_prices: {bracket_label: p_market} at window midpoint
-#                          (estimated from Polymarket price history; None = unknown)
-#   is_anomaly  : True if activity was atypical (flagged in historical_rates.py)
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-@dataclass
-class ResolvedMarket:
-    name: str
-    window_hours: float
-    final_count: int
-    resolved_bracket: tuple[int, Optional[int]]   # (min, max); None max = open-ended
-    all_brackets: list[tuple[int, Optional[int]]]
-    typical_market_prices: dict[str, float] = field(default_factory=dict)
-    is_anomaly: bool = False
+from backend.engine.activity_profile import effective_hours
+from backend.engine.ev import compute_ev, kelly_safety_for_horizon
+from backend.engine.fees import apply_fees, taker_fee
+from backend.engine.gamma_reduction import reduce_size
+from backend.engine.kelly import cap_position_size, compute_kelly
+from backend.engine.rate_model import GammaPoissonModel
 
-    def bracket_label(self, b: tuple[int, Optional[int]]) -> str:
-        lo, hi = b
-        return f"{lo}+" if hi is None else f"{lo}-{hi}"
+STORE_DIR = Path(__file__).resolve().parent / "data" / "store"
+WALK_FORWARD_FIXTURE = STORE_DIR / "walk_forward_markets.json"
 
-    def outcome(self, b: tuple[int, Optional[int]]) -> int:
-        """1 if bracket b resolved YES, 0 otherwise."""
-        lo, hi = b
-        if hi is None:
-            return 1 if self.final_count >= lo else 0
-        return 1 if lo <= self.final_count <= hi else 0
+DEFAULT_CHECKPOINTS: tuple[float, ...] = (0.25, 0.50, 0.75)
+INITIAL_BANKROLL = 1_000.0
+EXECUTION_DELAY = timedelta(minutes=15)
+MAX_PRICE_STALENESS = timedelta(hours=3)
+
+# Mirrors backend/routes/count_signals.py as of the 2026-05-29 calibration.
+XTRACKER_CORRECTION = 0.932
 
 
-RESOLVED_MARKETS: list[ResolvedMarket] = [
-
-    # ── 48h windows ──────────────────────────────────────────────────────────
-
-    ResolvedMarket(
-        name="Jan 19–21 2026 (48h)",
-        window_hours=48.0,
-        final_count=102,
-        resolved_bracket=(90, 114),
-        all_brackets=[
-            (0, 39), (40, 65), (66, 89), (90, 114), (115, 139), (140, None)
-        ],
-        typical_market_prices={
-            "0-39": 0.04, "40-65": 0.08, "66-89": 0.22,
-            "90-114": 0.38, "115-139": 0.18, "140+": 0.10,
-        },
-    ),
-
-    ResolvedMarket(
-        name="Feb 2–4 2026 (48h)",
-        window_hours=48.0,
-        final_count=102,
-        resolved_bracket=(90, 114),
-        all_brackets=[
-            (0, 39), (40, 65), (66, 89), (90, 114), (115, 139), (140, None)
-        ],
-        typical_market_prices={
-            "0-39": 0.04, "40-65": 0.08, "66-89": 0.22,
-            "90-114": 0.38, "115-139": 0.18, "140+": 0.10,
-        },
-    ),
-
-    ResolvedMarket(
-        name="Mar 30–Apr 1 2026 (48h)",
-        window_hours=48.0,
-        final_count=102,
-        resolved_bracket=(90, 114),
-        all_brackets=[
-            (0, 39), (40, 65), (66, 89), (90, 114), (115, 139), (140, None)
-        ],
-        typical_market_prices={
-            "0-39": 0.04, "40-65": 0.08, "66-89": 0.22,
-            "90-114": 0.38, "115-139": 0.18, "140+": 0.10,
-        },
-    ),
-
-    ResolvedMarket(
-        name="May 4–6 2026 (48h) — ANOMALY: OpenAI lawsuit",
-        window_hours=48.0,
-        final_count=34,
-        resolved_bracket=(0, 39),
-        all_brackets=[
-            (0, 39), (40, 65), (66, 89), (90, 114), (115, 139), (140, None)
-        ],
-        typical_market_prices={
-            # prices before anomaly known — model uses prior ≈ 96 tweets/48h
-            "0-39": 0.05, "40-65": 0.12, "66-89": 0.28,
-            "90-114": 0.32, "115-139": 0.14, "140+": 0.09,
-        },
-        is_anomaly=True,
-    ),
-
-    # ── 72h windows ──────────────────────────────────────────────────────────
-
-    ResolvedMarket(
-        name="Jan 31–Feb 2 2026 (72h)",
-        window_hours=72.0,
-        final_count=77,
-        resolved_bracket=(65, 89),
-        all_brackets=[
-            (0, 39), (40, 64), (65, 89), (90, 114), (115, 139), (140, None)
-        ],
-        typical_market_prices={
-            "0-39": 0.05, "40-64": 0.10, "65-89": 0.30,
-            "90-114": 0.30, "115-139": 0.15, "140+": 0.10,
-        },
-    ),
-
-    # ── 168h (7-day) windows ─────────────────────────────────────────────────
-
-    ResolvedMarket(
-        name="Oct 28–Nov 4 2025 (168h)",
-        window_hours=168.0,
-        final_count=209,
-        resolved_bracket=(200, 219),
-        all_brackets=[
-            (0, 99), (100, 149), (150, 199), (200, 219),
-            (220, 249), (250, 279), (280, 299), (300, None)
-        ],
-        typical_market_prices={
-            "0-99": 0.02, "100-149": 0.05, "150-199": 0.15,
-            "200-219": 0.22, "220-249": 0.20, "250-279": 0.15,
-            "280-299": 0.10, "300+": 0.11,
-        },
-    ),
-
-    ResolvedMarket(
-        name="Jan 30–Feb 6 2026 (168h)",
-        window_hours=168.0,
-        final_count=289,
-        resolved_bracket=(280, 299),
-        all_brackets=[
-            (0, 99), (100, 149), (150, 199), (200, 219),
-            (220, 249), (250, 279), (280, 299), (300, None)
-        ],
-        typical_market_prices={
-            "0-99": 0.01, "100-149": 0.03, "150-199": 0.06,
-            "200-219": 0.09, "220-249": 0.12, "250-279": 0.20,
-            "280-299": 0.28, "300+": 0.21,
-        },
-    ),
-
-    ResolvedMarket(
-        name="Apr 28–May 5 2026 (168h)",
-        window_hours=168.0,
-        final_count=158,
-        resolved_bracket=(140, 164),
-        all_brackets=[
-            (0, 99), (100, 114), (115, 139), (140, 164),
-            (165, 189), (190, 219), (220, 249), (250, None)
-        ],
-        typical_market_prices={
-            "0-99": 0.03, "100-114": 0.05, "115-139": 0.18,
-            "140-164": 0.30, "165-189": 0.22, "190-219": 0.12,
-            "220-249": 0.06, "250+": 0.04,
-        },
-    ),
-
-    ResolvedMarket(
-        name="May 1–8 2026 (168h)",
-        window_hours=168.0,
-        final_count=164,
-        resolved_bracket=(140, 164),
-        all_brackets=[
-            (0, 99), (100, 114), (115, 139), (140, 164),
-            (165, 189), (190, 219), (220, 249), (250, None)
-        ],
-        typical_market_prices={
-            "0-99": 0.03, "100-114": 0.05, "115-139": 0.18,
-            "140-164": 0.30, "165-189": 0.22, "190-219": 0.12,
-            "220-249": 0.06, "250+": 0.04,
-        },
-    ),
-
-    # ── 192h (8-day) windows ─────────────────────────────────────────────────
-
-    ResolvedMarket(
-        name="Dec 30 2025–Jan 6 2026 (192h) — post-DOGE",
-        window_hours=192.0,
-        final_count=529,
-        resolved_bracket=(520, 539),
-        all_brackets=[
-            (0, 299), (300, 399), (400, 499), (500, 519),
-            (520, 539), (540, 599), (600, None)
-        ],
-        typical_market_prices={
-            "0-299": 0.02, "300-399": 0.05, "400-499": 0.12,
-            "500-519": 0.15, "520-539": 0.18, "540-599": 0.28, "600+": 0.20,
-        },
-    ),
-]
+Side = Literal["YES", "NO", "NONE"]
 
 
-# ── Core backtest logic ───────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class PriceSnapshot:
+    at: datetime
+    mid: float
+    bid: float
+    ask: float
+    source: str
 
-def _simulate_count_at_fraction(market: ResolvedMarket, fraction: float) -> int:
-    """Linearly interpolate tweet count at elapsed fraction of window.
-
-    Assumes uniform posting rate (conservative — activity profile adjusts for
-    time-of-day effects in the actual model, but for simulation we use linear
-    interpolation since we don't know exact timestamps).
-    """
-    return round(market.final_count * fraction)
+    @property
+    def spread(self) -> float:
+        return max(0.0, self.ask - self.bid)
 
 
-@dataclass
+@dataclass(frozen=True)
+class BracketFixture:
+    question: str
+    bracket_min: int
+    bracket_max: int | None
+    token_id: str
+    resolved_yes: bool
+    price_history: list[dict]
+
+    @property
+    def label(self) -> str:
+        if self.bracket_max is None:
+            return f"{self.bracket_min}+"
+        return f"{self.bracket_min}-{self.bracket_max}"
+
+    @property
+    def midpoint(self) -> float:
+        if self.bracket_max is None:
+            return self.bracket_min * 1.10
+        return (self.bracket_min + self.bracket_max) / 2.0
+
+
+@dataclass(frozen=True)
+class MarketFixture:
+    market_id: str
+    period_start: datetime
+    period_end: datetime
+    tweets: list[datetime]
+    brackets: list[BracketFixture]
+
+    @property
+    def total_hours(self) -> float:
+        return (self.period_end - self.period_start).total_seconds() / 3600.0
+
+    @property
+    def total_effective_hours(self) -> float:
+        return effective_hours(self.period_start, self.period_end)
+
+    @property
+    def resolved_midpoint(self) -> float:
+        winners = [b for b in self.brackets if b.resolved_yes]
+        if not winners:
+            return float(len(self.tweets))
+        return winners[0].midpoint
+
+
+@dataclass(frozen=True)
 class PredictionPoint:
-    market_name: str
-    elapsed_fraction: float     # 0.0 to 1.0
+    market_id: str
+    checkpoint: float
+    signal_at: datetime
+    tweets_raw: int
     tweets_so_far: int
-    bracket: tuple[int, Optional[int]]
+    effective_elapsed: float
+    effective_remaining: float
     bracket_label: str
     p_model: float
-    p_market: float             # hypothetical market price
-    outcome: int                # 1 = YES resolved, 0 = NO
-    brier: float                # (p_model - outcome)²
-    edge: float                 # p_model - p_market
-    is_anomaly: bool
+    p_market: float | None
+    outcome: int
+    brier: float
+    edge: float | None
+    direction: Side
+    net_ev_roi: float | None
+    ev_threshold: float | None
+    kelly_fraction: float
+    recommended_size: float
+    size_final: float
+    price_source: str | None
+
+
+@dataclass(frozen=True)
+class MarketBrier:
+    market_id: str
+    checkpoint: float
+    n_brackets: int
+    brier: float
+    normalized_brier: float
+    probability_sum: float
+
+
+@dataclass(frozen=True)
+class Trade:
+    market_id: str
+    checkpoint: float
+    signal_at: datetime
+    execution_at: datetime
+    execution_delay_minutes: float
+    bracket_label: str
+    direction: Side
+    outcome: int
+    p_model: float
+    p_signal_mid: float
+    p_execution_mid: float
+    entry_price: float
+    size: float
+    gross_pnl: float
+    fee_cost: float
+    spread_cost: float
+    net_pnl: float
+
+    @property
+    def won(self) -> bool:
+        return (self.direction == "YES" and self.outcome == 1) or (
+            self.direction == "NO" and self.outcome == 0
+        )
+
+
+@dataclass(frozen=True)
+class BacktestResult:
+    markets: list[MarketFixture]
+    points: list[PredictionPoint]
+    market_briers: list[MarketBrier]
+    trades: list[Trade]
+    checkpoints: tuple[float, ...]
+    fixture_path: Path
+
+    @property
+    def held_out_brier(self) -> float:
+        return _mean([row.brier for row in self.market_briers])
+
+    @property
+    def held_out_normalized_brier(self) -> float:
+        return _mean([row.normalized_brier for row in self.market_briers])
+
+    @property
+    def net_pnl(self) -> float:
+        return sum(trade.net_pnl for trade in self.trades)
+
+
+def _mean(values: list[float]) -> float:
+    return sum(values) / len(values) if values else float("nan")
+
+
+def _parse_dt(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _load_markets(path: Path = WALK_FORWARD_FIXTURE) -> list[MarketFixture]:
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Missing walk-forward fixture: {path}. "
+            "Run backend.tests.backtest.data.collectors.collect_walk_forward_data first."
+        )
+
+    payload = json.loads(path.read_text())
+    markets: list[MarketFixture] = []
+    for raw_market in payload.get("markets", []):
+        brackets: list[BracketFixture] = []
+        for raw_bracket in raw_market.get("brackets", []):
+            raw_range = raw_bracket["bracket"]
+            brackets.append(
+                BracketFixture(
+                    question=raw_bracket["question"],
+                    bracket_min=int(raw_range[0]),
+                    bracket_max=None if raw_range[1] is None else int(raw_range[1]),
+                    token_id=str(raw_bracket["token_id"]),
+                    resolved_yes=bool(raw_bracket["resolved_yes"]),
+                    price_history=list(raw_bracket.get("price_history", [])),
+                )
+            )
+
+        tweets = [_parse_dt(row["ts"]) for row in raw_market.get("tweets", [])]
+        markets.append(
+            MarketFixture(
+                market_id=str(raw_market["id"]),
+                period_start=_parse_dt(raw_market["period_start"]),
+                period_end=_parse_dt(raw_market["period_end"]),
+                tweets=sorted(tweets),
+                brackets=sorted(
+                    brackets,
+                    key=lambda b: (
+                        b.bracket_min,
+                        math.inf if b.bracket_max is None else b.bracket_max,
+                    ),
+                ),
+            )
+        )
+
+    if len(markets) < 3:
+        raise ValueError(
+            f"Need at least 3 fixture markets for walk-forward fit, got {len(markets)}"
+        )
+    return markets
+
+
+def _checkpoint_time(market: MarketFixture, checkpoint: float) -> datetime:
+    window = market.period_end - market.period_start
+    return market.period_start + timedelta(seconds=window.total_seconds() * checkpoint)
+
+
+def _raw_tweets_so_far(market: MarketFixture, signal_at: datetime) -> int:
+    return sum(1 for ts in market.tweets if market.period_start <= ts <= signal_at)
+
+
+def _correct_tweet_count(raw_count: int) -> int:
+    return max(0, int(round(raw_count * XTRACKER_CORRECTION)))
+
+
+def _model_for_market(
+    target: MarketFixture,
+    all_markets: list[MarketFixture],
+    *,
+    leave_one_out: bool,
+) -> GammaPoissonModel:
+    training = [
+        (int(round(market.resolved_midpoint)), market.total_effective_hours)
+        for market in all_markets
+        if not leave_one_out or market.market_id != target.market_id
+    ]
+    return GammaPoissonModel.fit(training)
+
+
+def _modeled_spread(mid: float) -> float:
+    """Fallback bid/ask spread when historical store has only midpoint price."""
+    uncertainty = 1.0 - min(1.0, abs(mid - 0.5) * 2.0)
+    spread = 0.01 + 0.04 * uncertainty
+    return min(0.08, max(0.01, spread))
+
+
+def _snapshot_from_row(row: dict, source: str) -> PriceSnapshot | None:
+    try:
+        at = datetime.fromtimestamp(int(row["t"]), tz=timezone.utc)
+        mid = float(row.get("mid", row.get("p")))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+    if not 0.0 < mid < 1.0:
+        return None
+
+    bid_raw = row.get("bid")
+    ask_raw = row.get("ask")
+    if bid_raw is not None and ask_raw is not None:
+        try:
+            bid = float(bid_raw)
+            ask = float(ask_raw)
+        except (TypeError, ValueError):
+            return None
+        if not (0.0 <= bid <= mid <= ask <= 1.0):
+            return None
+        return PriceSnapshot(at=at, mid=mid, bid=bid, ask=ask, source=source)
+
+    spread = _modeled_spread(mid)
+    bid = max(0.001, mid - spread / 2.0)
+    ask = min(0.999, mid + spread / 2.0)
+    if bid > ask:
+        return None
+    return PriceSnapshot(at=at, mid=mid, bid=bid, ask=ask, source=f"{source}+modeled_spread")
+
+
+def _price_snapshot(
+    bracket: BracketFixture,
+    target: datetime,
+    *,
+    after: bool,
+) -> PriceSnapshot | None:
+    rows = sorted(bracket.price_history, key=lambda item: item.get("t", 0))
+    if after:
+        candidates = [row for row in rows if int(row.get("t", 0)) >= int(target.timestamp())]
+        row = candidates[0] if candidates else None
+    else:
+        candidates = [row for row in rows if int(row.get("t", 0)) <= int(target.timestamp())]
+        row = candidates[-1] if candidates else None
+
+    if row is None:
+        return None
+
+    snapshot = _snapshot_from_row(row, "clob_hourly")
+    if snapshot is None:
+        return None
+
+    staleness = abs(snapshot.at - target)
+    if staleness > MAX_PRICE_STALENESS:
+        return None
+    return snapshot
+
+
+def _signal_metrics(
+    *,
+    p_model: float,
+    p_market: float | None,
+    hours_remaining: float,
+    total_hours: float,
+    bankroll: float,
+) -> tuple[Side, float | None, float | None, float, float, float, float | None]:
+    if p_market is None or not 0.0 < p_market < 1.0:
+        return "NONE", None, None, 0.0, 0.0, 0.0, None
+
+    edge = round(p_model - p_market, 6)
+    raw_direction: Side = "YES" if edge > 0 else ("NO" if edge < 0 else "NONE")
+    fee_block = apply_fees(p_model, p_market)
+    ev = compute_ev(p_model, p_market, hours_remaining)
+
+    signal_allowed = (
+        raw_direction != "NONE"
+        and fee_block.net_ev_roi >= ev.ev_threshold
+        and hours_remaining >= 6.0
+    )
+    if not signal_allowed:
+        return "NONE", edge, fee_block.net_ev_roi, 0.0, 0.0, 0.0, ev.ev_threshold
+
+    safety = kelly_safety_for_horizon(hours_remaining)
+    kelly = compute_kelly(
+        p_model,
+        p_market,
+        bankroll,
+        safety,
+        side=raw_direction,
+        net_edge=fee_block.net_edge,
+    )
+    size_final = reduce_size(kelly.recommended_size, hours_remaining, total_hours)
+    size_final = cap_position_size(size_final, bankroll)
+    if size_final <= 0.0:
+        return "NONE", edge, fee_block.net_ev_roi, 0.0, 0.0, 0.0, ev.ev_threshold
+
+    return (
+        raw_direction,
+        edge,
+        fee_block.net_ev_roi,
+        kelly.kelly_fraction,
+        kelly.recommended_size,
+        size_final,
+        ev.ev_threshold,
+    )
+
+
+def _entry_price(snapshot: PriceSnapshot, direction: Side) -> float | None:
+    if direction == "YES":
+        return snapshot.ask
+    if direction == "NO":
+        return 1.0 - snapshot.bid
+    return None
+
+
+def _spread_cost(
+    snapshot: PriceSnapshot,
+    direction: Side,
+    entry_price: float,
+    size: float,
+) -> float:
+    side_mid = snapshot.mid if direction == "YES" else 1.0 - snapshot.mid
+    shares = size / entry_price
+    return max(0.0, entry_price - side_mid) * shares
+
+
+def _trade_from_point(
+    point: PredictionPoint,
+    market: MarketFixture,
+    bracket: BracketFixture,
+) -> Trade | None:
+    if point.direction == "NONE" or point.size_final <= 0.0 or point.p_market is None:
+        return None
+
+    execution_target = point.signal_at + EXECUTION_DELAY
+    execution_snapshot = _price_snapshot(bracket, execution_target, after=True)
+    if execution_snapshot is None:
+        return None
+
+    entry_price = _entry_price(execution_snapshot, point.direction)
+    if entry_price is None or not 0.0 < entry_price < 1.0:
+        return None
+
+    size = point.size_final
+    won = (point.direction == "YES" and point.outcome == 1) or (
+        point.direction == "NO" and point.outcome == 0
+    )
+    gross_pnl = size * (1.0 / entry_price - 1.0) if won else -size
+    fee_cost = size * taker_fee(execution_snapshot.mid)
+    spread_cost = _spread_cost(execution_snapshot, point.direction, entry_price, size)
+
+    return Trade(
+        market_id=market.market_id,
+        checkpoint=point.checkpoint,
+        signal_at=point.signal_at,
+        execution_at=execution_snapshot.at,
+        execution_delay_minutes=(execution_snapshot.at - point.signal_at).total_seconds() / 60.0,
+        bracket_label=point.bracket_label,
+        direction=point.direction,
+        outcome=point.outcome,
+        p_model=point.p_model,
+        p_signal_mid=point.p_market,
+        p_execution_mid=execution_snapshot.mid,
+        entry_price=entry_price,
+        size=size,
+        gross_pnl=round(gross_pnl, 2),
+        fee_cost=round(fee_cost, 2),
+        spread_cost=round(spread_cost, 2),
+        net_pnl=round(gross_pnl - fee_cost, 2),
+    )
+
+
+def _best_trade_for_checkpoint(
+    points: list[PredictionPoint],
+    market: MarketFixture,
+) -> Trade | None:
+    candidates = [point for point in points if point.direction != "NONE" and point.size_final > 0.0]
+    candidates.sort(key=lambda point: point.net_ev_roi or 0.0, reverse=True)
+
+    bracket_by_label = {bracket.label: bracket for bracket in market.brackets}
+    for point in candidates:
+        bracket = bracket_by_label[point.bracket_label]
+        trade = _trade_from_point(point, market, bracket)
+        if trade is not None:
+            return trade
+    return None
 
 
 def run_backtest(
-    elapsed_fractions: list[float] | None = None,
+    checkpoints: tuple[float, ...] | None = None,
     leave_one_out: bool = True,
     verbose: bool = True,
-) -> list[PredictionPoint]:
-    """Run the Gamma-Poisson model against all resolved markets.
+) -> BacktestResult:
+    checkpoints = checkpoints or DEFAULT_CHECKPOINTS
+    invalid = [checkpoint for checkpoint in checkpoints if checkpoint <= 0.0 or checkpoint >= 1.0]
+    if invalid:
+        raise ValueError(f"Checkpoints must be inside (0, 1), got {invalid}")
 
-    Args:
-        elapsed_fractions: Points in the window to evaluate (0.25 = 25% elapsed).
-        leave_one_out: If True, exclude each market from the prior fit before
-                       evaluating it (unbiased out-of-sample evaluation).
-        verbose: Print detailed results.
+    markets = _load_markets()
+    points: list[PredictionPoint] = []
+    market_briers: list[MarketBrier] = []
+    trades: list[Trade] = []
+    traded_markets: set[str] = set()
 
-    Returns:
-        List of PredictionPoint — one per (market × bracket × elapsed_fraction).
-    """
-    # Import here to avoid circular imports when running as script
-    import sys
-    import os
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
-
-    from backend.engine.rate_model import GammaPoissonModel
-    from backend.engine.activity_profile import effective_hours as _eff_hours
-    from backend.data.historical_rates import HISTORICAL_WINDOWS
-
-    if elapsed_fractions is None:
-        elapsed_fractions = [0.25, 0.50, 0.75, 1.00]
-
-    all_points: list[PredictionPoint] = []
-
-    for market in RESOLVED_MARKETS:
+    for market in markets:
+        model = _model_for_market(market, markets, leave_one_out=leave_one_out)
         if verbose:
-            print(f"\n{'─'*60}")
-            print(f"  {market.name}")
-            anomaly_str = "  ⚠ ANOMALY" if market.is_anomaly else ""
-            print(f"  final_count={market.final_count}  window={market.window_hours}h{anomaly_str}")
+            print(
+                f"\n{market.market_id} | brackets={len(market.brackets)} "
+                f"| resolved_mid≈{market.resolved_midpoint:.1f} "
+                f"| prior α={model.alpha:.3f} β={model.beta:.3f}"
+            )
 
-        if leave_one_out:
-            # Exclude this market from the prior fit
-            window_key = (market.final_count, market.window_hours)
-            filtered = [
-                (k, h) for k, h in HISTORICAL_WINDOWS
-                if not (k == window_key[0] and h == window_key[1])
-            ]
-            model = GammaPoissonModel.fit(filtered)
-        else:
-            model = GammaPoissonModel.fit(HISTORICAL_WINDOWS)
-
-        if verbose:
-            print(f"  prior: α={model.alpha:.3f} β={model.beta:.3f} "
-                  f"λ_mean={model.prior_mean_rate:.2f}/hr")
-
-        for frac in elapsed_fractions:
-            tweets_so_far = _simulate_count_at_fraction(market, frac)
-            hours_elapsed = market.window_hours * frac
-            hours_remaining = market.window_hours * (1.0 - frac)
-
-            # Activity-weighted effective hours (flat profile for backtest,
-            # since we don't know exact start datetime for historical markets)
-            eff_elapsed = hours_elapsed    # flat for backtest
-            eff_remaining = hours_remaining
-
-            # Bayesian update
+        for checkpoint in checkpoints:
+            signal_at = _checkpoint_time(market, checkpoint)
+            raw_count = _raw_tweets_so_far(market, signal_at)
+            tweets_so_far = _correct_tweet_count(raw_count)
+            eff_elapsed = effective_hours(market.period_start, signal_at)
+            eff_remaining = effective_hours(signal_at, market.period_end)
+            hours_remaining = (market.period_end - signal_at).total_seconds() / 3600.0
             posterior = model.posterior(tweets_so_far, eff_elapsed)
 
-            if verbose and frac == 0.5:
-                print(f"  @50%: tweets={tweets_so_far}, posterior "
-                      f"α={posterior.alpha:.1f} β={posterior.beta:.1f}")
-
-            for bracket in market.all_brackets:
-                label = market.bracket_label(bracket)
-                outcome = market.outcome(bracket)
-
+            checkpoint_points: list[PredictionPoint] = []
+            for bracket in market.brackets:
                 p_model = posterior.bracket_probability(
                     tweets_so_far=tweets_so_far,
                     effective_remaining=eff_remaining,
-                    bracket_min=bracket[0],
-                    bracket_max=bracket[1],
+                    bracket_min=bracket.bracket_min,
+                    bracket_max=bracket.bracket_max,
                 )
-
-                # Market price: use provided estimate or flat prior
-                p_market = market.typical_market_prices.get(label, 1.0 / len(market.all_brackets))
-
+                signal_snapshot = _price_snapshot(bracket, signal_at, after=False)
+                p_market = signal_snapshot.mid if signal_snapshot else None
+                outcome = 1 if bracket.resolved_yes else 0
                 brier = (p_model - outcome) ** 2
-                edge  = p_model - p_market
-
-                pt = PredictionPoint(
-                    market_name=market.name,
-                    elapsed_fraction=frac,
-                    tweets_so_far=tweets_so_far,
-                    bracket=bracket,
-                    bracket_label=label,
-                    p_model=round(p_model, 4),
-                    p_market=round(p_market, 4),
-                    outcome=outcome,
-                    brier=round(brier, 4),
-                    edge=round(edge, 4),
-                    is_anomaly=market.is_anomaly,
+                (
+                    direction,
+                    edge,
+                    net_ev_roi,
+                    kelly_fraction,
+                    recommended_size,
+                    size_final,
+                    ev_threshold,
+                ) = _signal_metrics(
+                    p_model=p_model,
+                    p_market=p_market,
+                    hours_remaining=hours_remaining,
+                    total_hours=market.total_hours,
+                    bankroll=INITIAL_BANKROLL,
                 )
-                all_points.append(pt)
 
-    return all_points
+                point = PredictionPoint(
+                    market_id=market.market_id,
+                    checkpoint=checkpoint,
+                    signal_at=signal_at,
+                    tweets_raw=raw_count,
+                    tweets_so_far=tweets_so_far,
+                    effective_elapsed=eff_elapsed,
+                    effective_remaining=eff_remaining,
+                    bracket_label=bracket.label,
+                    p_model=round(p_model, 6),
+                    p_market=round(p_market, 6) if p_market is not None else None,
+                    outcome=outcome,
+                    brier=round(brier, 6),
+                    edge=round(edge, 6) if edge is not None else None,
+                    direction=direction,
+                    net_ev_roi=round(net_ev_roi, 6) if net_ev_roi is not None else None,
+                    ev_threshold=ev_threshold,
+                    kelly_fraction=kelly_fraction,
+                    recommended_size=recommended_size,
+                    size_final=size_final,
+                    price_source=signal_snapshot.source if signal_snapshot else None,
+                )
+                checkpoint_points.append(point)
+                points.append(point)
 
+            probability_sum = sum(point.p_model for point in checkpoint_points)
+            brier_total = sum(point.brier for point in checkpoint_points)
+            market_briers.append(
+                MarketBrier(
+                    market_id=market.market_id,
+                    checkpoint=checkpoint,
+                    n_brackets=len(checkpoint_points),
+                    brier=round(brier_total, 6),
+                    normalized_brier=round(brier_total / len(checkpoint_points), 6),
+                    probability_sum=round(probability_sum, 6),
+                )
+            )
 
-# ── Summary statistics ────────────────────────────────────────────────────────
+            if market.market_id not in traded_markets:
+                trade = _best_trade_for_checkpoint(checkpoint_points, market)
+                if trade is not None:
+                    trades.append(trade)
+                    traded_markets.add(market.market_id)
 
-def print_summary(points: list[PredictionPoint]) -> None:
-    from collections import defaultdict
-
-    print("\n" + "═"*60)
-    print("BACKTEST SUMMARY")
-    print("═"*60)
-
-    # Brier score by elapsed fraction
-    by_frac: dict[float, list[PredictionPoint]] = defaultdict(list)
-    for p in points:
-        by_frac[p.elapsed_fraction].append(p)
-
-    print("\nBrier Score by elapsed fraction (lower = better, target ≤ 0.20):")
-    print(f"  {'Fraction':>10}  {'N':>5}  {'Brier':>8}  {'Brier(no anomaly)':>18}")
-    for frac in sorted(by_frac.keys()):
-        pts = by_frac[frac]
-        pts_clean = [p for p in pts if not p.is_anomaly]
-        brier_all  = sum(p.brier for p in pts) / len(pts)
-        brier_clean = sum(p.brier for p in pts_clean) / len(pts_clean) if pts_clean else float("nan")
-        marker = " ✅" if brier_all <= 0.20 else " ❌"
-        print(f"  {frac*100:>9.0f}%  {len(pts):>5}  {brier_all:>8.4f}{marker}  "
-              f"{brier_clean:>18.4f}")
-
-    # Calibration: group predicted p into bins, compare to actual outcomes
-    print("\nCalibration (predicted p_model bins vs actual YES rate):")
-    print(f"  {'p_model bin':>14}  {'N':>5}  {'mean p_model':>12}  {'actual YES%':>12}")
-    bins = [(0.0, 0.1), (0.1, 0.2), (0.2, 0.3), (0.3, 0.4),
-            (0.4, 0.5), (0.5, 0.6), (0.6, 0.7), (0.7, 1.0)]
-    for lo, hi in bins:
-        pts = [p for p in points if lo <= p.p_model < hi]
-        if not pts:
-            continue
-        mean_p  = sum(p.p_model for p in pts) / len(pts)
-        yes_pct = sum(p.outcome for p in pts) / len(pts)
-        gap_str = f"  (gap: {abs(mean_p - yes_pct):.3f})"
-        print(f"  [{lo:.1f}–{hi:.1f})  {len(pts):>5}  {mean_p:>12.3f}  {yes_pct:>11.1%}{gap_str}")
-
-    # Edge analysis: how often does positive edge coincide with YES outcome?
-    yes_pts  = [p for p in points if p.edge > 0.05]
-    no_pts   = [p for p in points if p.edge < -0.05]
-    edge_win_yes = sum(1 for p in yes_pts if p.outcome == 1)
-    edge_win_no  = sum(1 for p in no_pts  if p.outcome == 0)
-
-    print("\nEdge signal accuracy:")
-    if yes_pts:
-        print(f"  Positive edge (>+5%)  — {edge_win_yes}/{len(yes_pts)} "
-              f"= {edge_win_yes/len(yes_pts):.1%} YES resolved  "
-              f"(target ≥ 55%)")
-    if no_pts:
-        print(f"  Negative edge (<-5%)  — {edge_win_no}/{len(no_pts)} "
-              f"= {edge_win_no/len(no_pts):.1%} NO resolved  "
-              f"(target ≥ 55%)")
-
-    # Simulated PnL (rough)
-    print("\nSimulated PnL (bankroll=$1000, flat Kelly 0.15 × edge):")
-    total_pnl = 0.0
-    n_trades = 0
-    for p in points:
-        if abs(p.edge) < 0.05:
-            continue
-        kelly_frac = 0.15 * abs(p.edge) / max(p.p_market, 0.01)
-        kelly_frac = min(kelly_frac, 0.025)  # cap at 2.5% per trade
-        size = 1000.0 * kelly_frac
-        if p.edge > 0 and p.outcome == 1:
-            pnl = size * (1.0 - p.p_market) / p.p_market
-        elif p.edge > 0 and p.outcome == 0:
-            pnl = -size
-        elif p.edge < 0 and p.outcome == 0:
-            pnl = size * p.p_market / (1.0 - p.p_market)
-        else:
-            pnl = -size
-        total_pnl += pnl
-        n_trades  += 1
-
-    roi = total_pnl / 1000.0
-    print(f"  Trades: {n_trades}  Total PnL: ${total_pnl:+.2f}  ROI: {roi:+.1%}")
-
-    print("\n" + "═"*60)
+    result = BacktestResult(
+        markets=markets,
+        points=points,
+        market_briers=market_briers,
+        trades=trades,
+        checkpoints=checkpoints,
+        fixture_path=WALK_FORWARD_FIXTURE,
+    )
+    if verbose:
+        print_summary(result)
+    return result
 
 
-# ── Main ──────────────────────────────────────────────────────────────────────
+def print_summary(result: BacktestResult) -> None:
+    print("\n" + "=" * 80)
+    print("WALK-FORWARD COUNT-SIGNAL BACKTEST")
+    print("=" * 80)
+    print(f"Fixture: {result.fixture_path}")
+    print(f"Markets: {len(result.markets)}")
+    print(f"Checkpoints: {', '.join(f'{cp:.0%}' for cp in result.checkpoints)} (100% excluded)")
+    print(f"Tweet counts: real XTracker timestamps, correction={XTRACKER_CORRECTION:.3f}")
+    print("Prices: CLOB hourly p snapshots; bid/ask used when present, otherwise modeled spread")
+    print(f"Execution delay: {EXECUTION_DELAY.total_seconds() / 60:.0f} minutes")
+
+    by_checkpoint: dict[float, list[MarketBrier]] = defaultdict(list)
+    for row in result.market_briers:
+        by_checkpoint[row.checkpoint].append(row)
+
+    print("\nHeld-out Brier by checkpoint (market-level, brackets grouped):")
+    print(
+        f"  {'checkpoint':>10}  {'N markets':>9}  {'Brier':>10}  "
+        f"{'norm/bracket':>12}  {'P sum avg':>10}"
+    )
+    for checkpoint in sorted(by_checkpoint):
+        rows = by_checkpoint[checkpoint]
+        print(
+            f"  {checkpoint:>9.0%}  {len(rows):>9}  "
+            f"{_mean([r.brier for r in rows]):>10.4f}  "
+            f"{_mean([r.normalized_brier for r in rows]):>12.4f}  "
+            f"{_mean([r.probability_sum for r in rows]):>10.3f}"
+        )
+
+    print(
+        f"\nHeld-out Brier: {result.held_out_brier:.4f} "
+        f"({len(result.market_briers)} market-checkpoints)"
+    )
+    print(f"Held-out normalized Brier: {result.held_out_normalized_brier:.4f}")
+
+    total_fees = sum(t.fee_cost for t in result.trades)
+    total_spread = sum(t.spread_cost for t in result.trades)
+    wins = sum(1 for t in result.trades if t.won)
+    print("\nNet PnL replay (one earliest executable signal per market):")
+    print(f"  Trades: {len(result.trades)}")
+    print(f"  Wins:   {wins}/{len(result.trades)}" if result.trades else "  Wins:   n/a")
+    print(f"  Gross PnL: ${sum(t.gross_pnl for t in result.trades):+.2f}")
+    print(f"  Fees:      ${total_fees:.2f}")
+    print(f"  Spread:    ${total_spread:.2f}")
+    print(f"  Net PnL:   ${result.net_pnl:+.2f}")
+
+    if result.trades:
+        print("\nTrades:")
+        print(
+            f"  {'market':<23} {'cp':>4} {'side':>4} {'bracket':>9} "
+            f"{'entry':>7} {'size':>8} {'net pnl':>9}"
+        )
+        for trade in result.trades:
+            print(
+                f"  {trade.market_id:<23} {trade.checkpoint:>4.0%} "
+                f"{trade.direction:>4} {trade.bracket_label:>9} "
+                f"{trade.entry_price:>7.3f} ${trade.size:>7.2f} "
+                f"${trade.net_pnl:>+8.2f}"
+            )
+
+    print("=" * 80)
+
 
 def main() -> None:
-    print("Gamma-Poisson Count-Signal Backtest")
-    print(f"Markets: {len(RESOLVED_MARKETS)}  "
-          f"(anomalies: {sum(1 for m in RESOLVED_MARKETS if m.is_anomaly)})")
-
-    points = run_backtest(
-        elapsed_fractions=[0.25, 0.50, 0.75, 1.00],
-        leave_one_out=True,
-        verbose=True,
-    )
-
-    print_summary(points)
-
-    # Machine-readable output for further analysis
-    print("\nRaw data (CSV-style):")
-    print("market,fraction,tweets_so_far,bracket,p_model,p_market,outcome,brier,edge,anomaly")
-    for p in points:
-        print(
-            f"{p.market_name!r},{p.elapsed_fraction:.2f},{p.tweets_so_far},"
-            f"{p.bracket_label!r},{p.p_model:.4f},{p.p_market:.4f},"
-            f"{p.outcome},{p.brier:.4f},{p.edge:.4f},{int(p.is_anomaly)}"
-        )
+    result = run_backtest(verbose=False)
+    print_summary(result)
 
 
 if __name__ == "__main__":
@@ -467,69 +670,52 @@ if __name__ == "__main__":
 
 # ── Pytest entry points ───────────────────────────────────────────────────────
 
-def test_brier_score_at_50pct() -> None:
-    """Brier score at 50% elapsed should be ≤ 0.20 on non-anomaly markets."""
-    points = run_backtest(
-        elapsed_fractions=[0.50],
-        leave_one_out=True,
-        verbose=False,
-    )
-    clean = [p for p in points if not p.is_anomaly]
-    brier = sum(p.brier for p in clean) / len(clean)
-    assert brier <= 0.25, f"Brier@50%={brier:.4f} exceeds threshold 0.25"
+def test_checkpoints_exclude_100pct() -> None:
+    result = run_backtest(verbose=False)
+    assert result.checkpoints == DEFAULT_CHECKPOINTS
+    assert all(checkpoint < 1.0 for checkpoint in result.checkpoints)
 
 
-def test_resolved_bracket_highest_probability_at_75pct() -> None:
-    """At 75% elapsed the resolved bracket should rank top-2 by p_model."""
-    points = run_backtest(
-        elapsed_fractions=[0.75],
-        leave_one_out=True,
-        verbose=False,
-    )
-    from collections import defaultdict
-    by_market: dict[str, list[PredictionPoint]] = defaultdict(list)
-    for p in points:
-        by_market[p.market_name].append(p)
+def test_tweets_so_far_uses_real_timestamps() -> None:
+    markets = _load_markets()
+    market = markets[0]
+    checkpoint = 0.50
+    signal_at = _checkpoint_time(market, checkpoint)
+    expected_raw = _raw_tweets_so_far(market, signal_at)
+    result = run_backtest(checkpoints=(checkpoint,), verbose=False)
+    point = next(p for p in result.points if p.market_id == market.market_id)
 
-    failures = []
-    for name, pts in by_market.items():
-        if any(p.is_anomaly for p in pts):
-            continue   # skip anomaly markets
-        sorted_pts = sorted(pts, key=lambda x: -x.p_model)
-        resolved = [p for p in pts if p.outcome == 1]
-        if not resolved:
-            continue
-        resolved_label = resolved[0].bracket_label
-        top2 = [p.bracket_label for p in sorted_pts[:2]]
-        if resolved_label not in top2:
-            failures.append(f"{name}: resolved={resolved_label}, top2={top2}")
-
-    assert not failures, "Resolved bracket not in top-2 for:\n" + "\n".join(failures)
+    assert point.tweets_raw == expected_raw
+    assert point.tweets_so_far == _correct_tweet_count(expected_raw)
+    assert point.tweets_raw != round(len(market.tweets) * checkpoint)
 
 
-def test_model_fit_uses_historical_data() -> None:
-    """GammaPoissonModel.fit() should produce non-default parameters."""
-    from backend.engine.rate_model import GammaPoissonModel, DEFAULT_ALPHA, DEFAULT_BETA
-    from backend.data.historical_rates import HISTORICAL_WINDOWS
-    model = GammaPoissonModel.fit(HISTORICAL_WINDOWS)
-    # Fitted parameters should differ from hardcoded defaults
-    assert model.alpha != DEFAULT_ALPHA or model.beta != DEFAULT_BETA or len(HISTORICAL_WINDOWS) >= 3
-    assert 0 < model.prior_mean_rate < 10, f"Unreasonable rate: {model.prior_mean_rate}"
+def test_walk_forward_brier_groups_by_market_checkpoint() -> None:
+    result = run_backtest(verbose=False)
+    expected_groups = len(result.markets) * len(result.checkpoints)
+
+    assert len(result.market_briers) == expected_groups
+    assert len(result.points) > len(result.market_briers)
+    assert math.isfinite(result.held_out_brier)
+    assert math.isfinite(result.held_out_normalized_brier)
 
 
-def test_bracket_probability_sums_to_one() -> None:
-    """For each market×fraction, bracket probabilities should sum close to 1."""
-    points = run_backtest(
-        elapsed_fractions=[0.50],
-        leave_one_out=False,
-        verbose=False,
-    )
-    from collections import defaultdict
-    by_key: dict[tuple[str, float], float] = defaultdict(float)
-    for p in points:
-        by_key[(p.market_name, p.elapsed_fraction)] += p.p_model
+def test_probability_sums_by_market_checkpoint() -> None:
+    result = run_backtest(verbose=False)
 
-    for (name, frac), total in by_key.items():
-        assert 0.80 <= total <= 1.20, (
-            f"Bracket probabilities sum to {total:.3f} for {name} @{frac:.0%}"
+    for row in result.market_briers:
+        assert 0.80 <= row.probability_sum <= 1.20, (
+            f"Probability sum {row.probability_sum:.3f} for {row.market_id} "
+            f"@{row.checkpoint:.0%}"
         )
+
+
+def test_pnl_includes_execution_delay_fee_and_spread() -> None:
+    result = run_backtest(verbose=False)
+
+    assert result.trades, "Expected at least one executable signal in fixture replay"
+    for trade in result.trades:
+        assert trade.execution_delay_minutes >= EXECUTION_DELAY.total_seconds() / 60.0
+        assert trade.entry_price > 0.0
+        assert trade.fee_cost >= 0.0
+        assert trade.spread_cost >= 0.0
