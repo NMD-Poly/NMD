@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from backend.data.clob import BookLevel, OrderBook
 from backend.db import ensure_signal_history_table, get_db
 from backend.main import app
+from backend.routes import count_signals
 
 
 @pytest.fixture
@@ -184,6 +185,42 @@ class TestCountSignalsMissingMarketPrice:
         assert body["kelly_fraction"] is None
         assert body["recommended_size"] is None
         assert body["size_final"] is None
+
+
+class TestCountSignalsXtrackerCorrection:
+    def test_applies_correction_and_caches_corrected_count(self, client):
+        count_signals._COUNT_CACHE.clear()
+        expected = max(0, int(round(113 * count_signals.XTRACKER_CORRECTION)))
+
+        payload = {
+            "market_id": "correction-market",
+            "question": "Will Elon Musk post 100-119 tweets in May 2026?",
+            "close_date": "2026-06-01T00:00:00Z",
+            "start_date": "2026-05-01T00:00:00Z",
+            "p_market": 0.0,
+            "bankroll": 1000,
+            "slug": "correction-market",
+        }
+
+        with patch(
+            "backend.routes.count_signals.fetch_tweet_count",
+            return_value=113,
+        ) as fetch_count:
+            first = client.post("/api/count-signals", json=payload)
+            second = client.post("/api/count-signals", json=payload)
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+        assert fetch_count.await_count == 1
+
+        body = first.json()
+        assert body["xtracker_raw"] == 113
+        assert body["xtracker_corrected"] == expected
+        assert body["tweets_so_far"] == expected
+        cached_body = second.json()
+        assert cached_body["xtracker_corrected"] == expected
+        assert cached_body["tweets_so_far"] == expected
+        assert [entry[1] for entry in count_signals._COUNT_CACHE.values()] == [expected]
 
 
 class TestSignalHistory:

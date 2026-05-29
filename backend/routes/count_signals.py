@@ -38,6 +38,10 @@ _RATE_MODEL = load_model()
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+# Calibrated 2026-05-29: backend/scripts/xtracker_ratio.py, 14 samples Apr-May 2026
+# median XTracker/Polymarket ratio = 1.073  →  correction = 1/1.073 = 0.932
+XTRACKER_CORRECTION: float = 0.932
+
 _BRACKET_RANGE_RE = re.compile(r"post\s+(\d+)[–\-](\d+)\s+tweets", re.IGNORECASE)
 _BRACKET_OPEN_RE  = re.compile(r"post\s+(\d+)\+\s+tweets",          re.IGNORECASE)
 _BRACKET_LT_RE    = re.compile(r"post\s+<(\d+)\s+tweets",           re.IGNORECASE)
@@ -147,6 +151,8 @@ class CountSignalResponse(BaseModel):
     bracket_min: int
     bracket_max: int | None
     tweets_so_far: int
+    xtracker_raw: int = 0
+    xtracker_corrected: int = 0
     hours_elapsed: float
     hours_remaining: float
     effective_elapsed: float      # activity-weighted elapsed hours
@@ -293,11 +299,19 @@ async def get_count_signal(
     cached_count = _cache_get(cache_key)
     if cached_count is not None:
         tweets_so_far = int(cached_count)
+        raw_count = max(0, int(round(tweets_so_far / XTRACKER_CORRECTION)))
     else:
         try:
-            tweets_so_far = await fetch_tweet_count(period_start, now)
+            raw_count = await fetch_tweet_count(period_start, now)
         except Exception as exc:
             raise HTTPException(status_code=503, detail=f"XTracker unavailable: {exc}")
+        tweets_so_far = max(0, int(round(raw_count * XTRACKER_CORRECTION)))
+        logger.info(
+            "XTracker raw=%d corrected=%d (factor=%.3f)",
+            raw_count,
+            tweets_so_far,
+            XTRACKER_CORRECTION,
+        )
         _cache_set(cache_key, tweets_so_far)
 
     count_result = compute_bracket_probability(
@@ -370,6 +384,8 @@ async def get_count_signal(
         bracket_min=bracket_min,
         bracket_max=bracket_max,
         tweets_so_far=count_result.tweets_so_far,
+        xtracker_raw=raw_count,
+        xtracker_corrected=count_result.tweets_so_far,
         hours_elapsed=count_result.hours_elapsed,
         hours_remaining=count_result.hours_remaining,
         effective_elapsed=count_result.effective_elapsed,
