@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-05-20
+- Последнее обновление: 2026-05-29 (prior recalibrated)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -12,6 +12,7 @@
 Система работает в Режиме B. Последний блок работ закрыл paper trading cleanup, historical import, расширение prior data и chart history. Текущий фокус:
 - ✅ **ACC-01/02/03**: Activity profile + α₀/β₀ лог + h_eff в live предсказаниях
 - ✅ **HT-01**: Kaggle CSV importer + 2024 Q4 / 2025 Q1 окна в `HISTORICAL_WINDOWS`
+- ✅ **CALIB-02**: fetch_resolved_2025.py + 26 окон Q2-Q4 2025 → 67 total; α₀=2.004 β₀=1.290 E[λ]=1.553
 - ✅ **CHART-01a/b**: `signal_history` backend + LineChart p_model vs p_market
 - 🟡 **HAWK-01**: Исследовать Hawkes Process через Gemini (burst-моделирование)
 - 🔜 **DEPLOY-01**: Docker + хост
@@ -23,7 +24,7 @@
 
 | Слой | Статус | Примечания |
 |------|--------|-----------|
-| Gamma-Poisson модель | ✅ Обновлено | 41 окно; α₀=6.353 β₀=4.747 E[λ]=1.338 твит/эфф-час — параметры логируются при старте |
+| Gamma-Poisson модель | ✅ Обновлено | 67 окон; α₀=2.004 β₀=1.290 E[λ]=1.553 твит/эфф-час — параметры логируются при старте |
 | XTracker tweet count | ✅ Исправлено | RT включены, 113 vs 99 Polymarket (~14% delta, API не отдаёт reply metadata) |
 | Activity profile | ✅ Обновлено | EMA blend η=0.15 из 781 постов; mean=1.0 min=0.067 max=1.798 |
 | Fees, Kelly, EV, Gamma | ✅ Готово | Все модули реализованы и протестированы |
@@ -99,6 +100,13 @@
 | ~~BUG-01~~ | ~~XTracker: исправить _is_countable_post()~~ | ✅ Готово | 46→113 твитов; delta 14% — API не отдаёт reply metadata |
 | ~~BUG-02~~ | ~~MARKET=0¢ / ложные YES сигналы~~ | ✅ Готово | nullable p_market → "—" в UI |
 | ~~BUG-03~~ | ~~Auto-resolve: логировать market_removed, использовать Gamma resolved/winner~~ | ✅ Готово | skipped_count в ответе; 5 тестов ✅ |
+| ~~BUG-04~~ | ~~Auto-resolve не резолвил закрытые рынки — Gamma API fallback с closed=true~~ | ✅ Готово | fetch_market_by_id: 2-шаговый lookup; regression test ✅; 240 тестов ✅ |
+| ~~BUG-05~~ | ~~Auto-resolve void по close_date если market=None~~ | ✅ Готово | market_close_date в paper_trades; void немедленно; 241 тест ✅ |
+| ~~BUG-06~~ | ~~Bankroll сбрасывается между сессиями — абсолютный DB path + yield~~ | ✅ Готово | get_db() generator + parents[1] path; 243 теста ✅ |
+| ~~BUG-07~~ | ~~Auto-resolve — парсить period_label для fallback + debug output~~ | ✅ Готово | _parse_period_end_date() + 24h grace; debug[] в ответе; 246 тестов ✅ |
+| ~~FEAT-02~~ | ~~Alert-баннер для bracket с edge > 15%~~ | ✅ Готово | sticky баннер + dismiss sessionStorage + View scroll; build ✅ |
+| ~~BUG-08~~ | ~~DuckDB WAL corruption — singleton + Lock + CHECKPOINT~~ | ✅ Готово | threading.Lock + close_db() в lifespan; WAL исчезает после shutdown ✅ |
+| ~~FEAT-01~~ | ~~PRICE HISTORY area chart в AnalysisPanel~~ | ✅ Готово | AreaChart p_market + p_model, 50% ReferenceLine, placeholder < 2 точек ✅ |
 | ~~PT-09~~ | ~~Auto-resolve void: трейды старше 7 дней без рынка → pnl=0, bankroll возврат~~ | ✅ Готово | voided_count в ответе; resolved_yes=NULL; 5 тестов ✅ |
 | LOG-01 | Накопить ≥50 разрешённых BUY/SKIP решений через AnalysisPanel | 🔴 Высокий | База для Brier α-коррекции |
 | UX-01 | Error detail in EventPicker — показывать текст ошибки (уже добавлен) | ✅ Готово | |
@@ -123,6 +131,9 @@
 | ~~HT-01b~~ | ~~Вставить 26 окон (Q4 2024 + Q1 2025) в HISTORICAL_WINDOWS~~ | ✅ Готово | 41 окно; E[λ]=1.338 т/ч (было 1.509) |
 | ~~CHART-01a~~ | ~~Backend: signal_history таблица + логирование + GET endpoint~~ | ✅ Готово | p_model vs p_market во времени |
 | ~~CHART-01b~~ | ~~Frontend: LineChart p_model vs p_market в AnalysisPanel~~ | ✅ Готово | визуализация точности модели |
+| ~~CALIB-01~~ | ~~tweets_so_far в paper_trades + calibration_report.py~~ | ✅ Готово | 251 тест ✅; ratio = tweets_so_far / midpoint(actual_bracket) |
+| ~~CALIB-02~~ | ~~xtracker_ratio.py — 14 сэмплов апр-май 2026~~ | ✅ Готово | median ratio=1.073 → CORRECTION=0.932 |
+| ~~FIX-01~~ | ~~XTracker correction factor 0.932 в count_signals.py~~ | ✅ Готово | 261 тест ✅; raw/corrected в API ответе |
 | DEPLOY-01 | Docker Compose + Cloudflare Tunnel (хост найден) | 🟡 Средний | Продакшн |
 
 ---
@@ -168,7 +179,7 @@ LOG_LEVEL=INFO
 
 | Метрика | Цель | Текущее |
 |---------|------|---------|
-| Окон в historical_rates.py | ≥ 20 | 41 ✅ |
+| Окон в historical_rates.py | ≥ 20 | 67 ✅ |
 | Разрешённых BUY-решений | ≥ 50 (для Brier α) | 0 (начало) |
 | Brier score (backtest, held-out) | ≤ 0.20 | **0.0161–0.0748 ✅** на 25/50/75% |
 | Процент побед на BUY | ≥ 58% | **64.4% ✅** |

@@ -579,15 +579,15 @@
       },
       {
         "id": "45",
-        "title": "FIX-01: XTracker correction factor — компенсация 14% overcounting",
-        "description": "Применить поправочный коэффициент 0.877 (1/1.14) к XTracker tweet count перед подачей в модель. Устраняет систематическую ошибку: XTracker считает RT+quotes, Polymarket считает иначе → модель всегда переоценивает bracket → все YES позиции проигрывают.",
-        "status": "pending",
+        "title": "FIX-01: XTracker correction factor 0.932 — обоснованный коэффициент из 14 сэмплов",
+        "description": "Применить XTRACKER_CORRECTION=0.932 (1/median_ratio 1.073) в count_signals.py. Вычислен xtracker_ratio.py на 14 resolved markets апр-май 2026. Устраняет систематическое смещение bracket prediction вверх.",
+        "status": "done",
         "priority": "high",
         "dependencies": [],
-        "details": "Файл: backend/routes/count_signals.py\n\nДобавить константу после импортов (строка ~38):\n  XTRACKER_CORRECTION: float = 0.877  # compensates ~14% overcounting vs Polymarket count\n\nИзменить строку ~298 (после fetch_tweet_count):\n  raw_count = await fetch_tweet_count(period_start, now)\n  tweets_so_far = int(raw_count * XTRACKER_CORRECTION)\n  _cache_set(cache_key, tweets_so_far)  # кешируем уже скорректированное значение\n\nТакже добавить в CountSignalResponse поле:\n  xtracker_raw: int  # raw XTracker count (before correction)\n  xtracker_corrected: int  # count after 0.877 factor\n\nЛогировать при каждом запросе:\n  logger.info(\"XTracker raw=%d corrected=%d (factor=%.3f)\", raw_count, tweets_so_far, XTRACKER_CORRECTION)",
-        "testStrategy": "python3 -m pytest backend/tests/ -k count_signals -v\nПроверить вручную: запустить сервер, открыть /docs, вызвать POST /api/count-signals с реальным market. Убедиться что xtracker_raw != xtracker_corrected, и corrected = round(raw * 0.877).\nLogs должны содержать строку \"XTracker raw=X corrected=Y\".",
+        "details": "Файл: backend/routes/count_signals.py\n\n1. Добавить константу после блока импортов (~строка 38):\n   # Calibrated 2026-05-29 via backend/scripts/xtracker_ratio.py\n   # 14 resolved Apr-May 2026 markets, median ratio=1.073\n   XTRACKER_CORRECTION: float = 0.932\n\n2. Изменить строку ~298:\n   raw_count = await fetch_tweet_count(period_start, now)\n   tweets_so_far = max(0, int(round(raw_count * XTRACKER_CORRECTION)))\n   logger.info('XTracker raw=%d corrected=%d', raw_count, tweets_so_far)\n   _cache_set(cache_key, tweets_so_far)\n\n3. Добавить в CountSignalResponse:\n   xtracker_raw: int = 0\n   xtracker_corrected: int = 0\n\n4. Заполнить оба поля в handler перед return.",
+        "testStrategy": "python3 -m pytest backend/tests/ -v\nВручную: xtracker_corrected == round(xtracker_raw * 0.932)\nLogs содержат: XTracker raw=X corrected=Y",
         "subtasks": [],
-        "updatedAt": "2026-05-29T00:00:00.000Z"
+        "updatedAt": "2026-05-29T11:34:52.289Z"
       },
       {
         "id": "46",
@@ -605,20 +605,46 @@
         "id": "47",
         "title": "CALIB-02: Собрать resolved bracket markets Q2-Q4 2025 из Gamma API → HISTORICAL_WINDOWS",
         "description": "Написать скрипт fetch_resolved_2025.py, который запрашивает Polymarket Gamma API на закрытые Musk tweet-count события за 2025-04-07..2025-12-31, извлекает winning bracket каждого события и печатает строки для HISTORICAL_WINDOWS в historical_rates.py.",
-        "status": "pending",
+        "status": "done",
         "priority": "high",
         "dependencies": [],
         "details": "Задача: заполнить пробел в HISTORICAL_WINDOWS (Q2-Q4 2025 — ~24 окна отсутствуют). Параметры α₀/β₀ модели опираются только на 41 окно, половина которых — 2024 Q4 + 2025 Q1. Без Q2-Q4 2025 prior смещён.\n\nСкрипт:\n1. GET gamma-api.polymarket.com/events?tag_slug=elon-musk&closed=true&limit=200 (постранично)\n2. Фильтровать: startDate >= 2025-04-07 AND endDate <= 2026-01-01\n3. Пропускать: суточные '25+ times' / '35+ times' рынки\n4. Для каждого события: среди markets найти тот где winner=='YES'\n5. Распарсить bracket из question (переиспользовать _parse_bracket из discover_and_collect.py)\n6. midpoint = (bmin + bmax) // 2; для open-ended: midpoint = int(bmin * 1.25)\n7. window_hours = (endDate - startDate).total_seconds() / 3600\n8. Печатать строку: ({midpoint}, {window_hours:.1f}),  # {start[:10]} – {end[:10]}\n9. Скрипт НЕ мутирует historical_rates.py, только stdout\n\nПосле: Максым вручную переносит выведенные строки в HISTORICAL_WINDOWS.",
         "testStrategy": "python3 backend/scripts/fetch_resolved_2025.py\nОжидать: ≥ 15 строк вида '(N, 168.0),  # YYYY-MM-DD – YYYY-MM-DD'\nПроверить: window_hours ∈ {48, 72, 168, 192} для всех строк\npython3 -m pytest backend/tests/ -v  # существующие тесты не должны сломаться",
         "subtasks": [],
-        "updatedAt": "2026-05-29T11:10:42.420701+00:00"
+        "updatedAt": "2026-05-29T11:25:38.000Z"
+      },
+      {
+        "id": "47",
+        "title": "CALIB-02: Скрипт xtracker_ratio.py — вычислить correction factor на resolved markets апр-май 2026",
+        "description": "Скрипт запрашивает resolved tweet-count markets через Gamma API за апрель-май 2026, для каждого запускает XTracker за тот же период, вычисляет ratio = xtracker_count / midpoint(winning_bracket). Выводит таблицу и median ratio — это и будет обоснованный XTRACKER_CORRECTION.",
+        "status": "pending",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Файл: backend/scripts/xtracker_ratio.py (новый, standalone — запускается напрямую, не через FastAPI)\n\nАлгоритм:\n\n1. Запросить Gamma API resolved markets:\n   GET https://gamma-api.polymarket.com/markets?closed=true&tag_slug=elon-musk&limit=100\n   Фильтровать: question содержит tweet или post, winner IS NOT NULL\n\n2. Для каждого resolved market:\n   - Найти winning bracket: outcomePrices где цена ≈ 1.0 (winner)\n   - Парсить bracket_min / bracket_max из winning outcome string\n   - Вычислить midpoint = (bracket_min + bracket_max) / 2\n   - Определить period_start: из question/startDate и endDate\n\n3. Запустить XTracker за тот же период:\n   asyncio.run(fetch_tweet_count(period_start, period_end))\n   (импортировать из backend.data.xtracker_count)\n\n4. Вычислить ratio = xtracker_count / midpoint\n\n5. Вывести таблицу:\n   | period | bracket_won | midpoint | xtracker | ratio |\n   И итоговые строки:\n   Mean ratio:   X.XXX\n   Median ratio: X.XXX  ← это и есть 1/CORRECTION_FACTOR\n   Suggested XTRACKER_CORRECTION = 1/median = X.XXX\n   N samples: N\n\nПример использования bracket parser — взять _parse_bracket() из\nbackend/routes/count_signals.py (скопировать или импортировать).\n\nПример XTracker вызова (async):\n  import asyncio\n  from backend.data.xtracker_count import fetch_tweet_count\n  count = asyncio.run(fetch_tweet_count(period_start, period_end))",
+        "testStrategy": "python3 backend/scripts/xtracker_ratio.py\nДолжен вывести таблицу с ≥5 строками (resolved markets апр-май 2026 точно есть).\nKaждая строка: непустые значения period, bracket_won, midpoint, xtracker, ratio.\nИтог: Suggested XTRACKER_CORRECTION = X.XXX\nЕсли XTracker недоступен — graceful skip с пометкой XTRACKER_TIMEOUT в строке.\nНе должен падать с исключением.",
+        "subtasks": [],
+        "updatedAt": "2026-05-29T00:00:00.000Z"
+      },
+      {
+        "id": "48",
+        "title": "CALIB-02b: Вставить Q2-Q4 2025 окна в HISTORICAL_WINDOWS → 67 окон, новый prior",
+        "description": "Запустить fetch_resolved_2025.py, вставить 26 строк в historical_rates.py, проверить новый α₀/β₀/E[λ].",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "47"
+        ],
+        "details": "26 строк добавлены в HISTORICAL_WINDOWS хронологически (Q2/Q3/Q4 2025). Дубликат Oct 28–Nov 4 не добавлялся. Commit: 2b67bc8",
+        "testStrategy": "python3 -m pytest backend/tests/ -v → 261 passed",
+        "subtasks": [],
+        "updatedAt": "2026-05-29T11:36:37.007580+00:00"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-05-29T11:10:59.345Z",
-      "taskCount": 47,
-      "completedCount": 41,
+      "lastModified": "2026-05-29T11:34:52.295Z",
+      "taskCount": 48,
+      "completedCount": 43,
       "tags": [
         "master"
       ]
