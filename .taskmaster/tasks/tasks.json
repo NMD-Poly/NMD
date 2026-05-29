@@ -442,6 +442,20 @@
         "subtasks": []
       },
       {
+        "id": "34",
+        "title": "CHART-01b: LineChart p_model vs p_market в AnalysisPanel",
+        "description": "Добавить временной график в AnalysisPanel: две линии — p_model (mint) и p_market (серый) по оси Y (0-1), ось X — время. Recharts уже подключён.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [
+          "33"
+        ],
+        "details": "ФАЙЛ: frontend/src/components/AnalysisPanel.tsx\n\nЧТО СДЕЛАТЬ:\n1. Добавить запрос GET /api/signal-history?market_id=signal.market_id&bracket=bracketLabel(signal)\n   через useQuery, staleTime 60_000\n2. Если данных < 2 точек — не показывать (нет смысла)\n3. LineChart (Recharts) под probability bars:\n   - Ось X: время (format HH:mm или MM/DD HH:mm)\n   - Ось Y: 0–1, две линии\n   - Линия p_model: цвет mint (#00ff9d)\n   - Линия p_market: цвет серый (#6b7280)\n   - Tooltip с обоими значениями\n   - Высота 120px\n4. Заголовок: 'MODEL vs MARKET' в стиле остального UI (font-mono, text-xs)\n\nОГРАНИЧЕНИЯ:\n  - Не ломать существующий BarChart\n  - Не добавлять новые зависимости — только recharts (уже есть)\n  - При ошибке запроса — скрыть блок (не показывать error state)",
+        "testStrategy": "tm set-status 34 in-progress\nnpm run build ✓\nnpm run typecheck ✓\nОткрыть AnalysisPanel с активным брекетом → через 5+ мин появляется LineChart\ntm set-status 34 done\ngit add -A && git commit -m 'feat(chart): p_model vs p_market LineChart in AnalysisPanel'",
+        "updatedAt": "2026-05-20T19:22:37.894Z",
+        "subtasks": []
+      },
+      {
         "id": "35",
         "title": "BUG-04: Auto-resolve не работает для закрытых рынков — Gamma API не возвращает closed маркеты",
         "description": "fetch_market_by_id запрашивает Gamma API без параметра active=false. Закрытые/resolved рынки не попадают в ответ → returns None → трейд не резолвится (skipped до 7 дней void). Нужно добавить fallback-запрос с closed=true параметром.",
@@ -466,25 +480,145 @@
         "subtasks": []
       },
       {
-        "id": "34",
-        "title": "CHART-01b: LineChart p_model vs p_market в AnalysisPanel",
-        "description": "Добавить временной график в AnalysisPanel: две линии — p_model (mint) и p_market (серый) по оси Y (0-1), ось X — время. Recharts уже подключён.",
+        "id": "37",
+        "title": "BUG-06: Bankroll не сохраняется между сессиями — DuckDB path + connection leak",
+        "description": "get_db() использует относительный путь ./data/polymarket.duckdb (меняется при смене CWD) и не закрывает соединения (нет yield). При рестарте бэкенда из другой директории создаётся новый DB-файл и bankroll сбрасывается к $1000.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "ФАЙЛ: backend/db.py\n\nДВЕ ПРОБЛЕМЫ:\n\n1. ОТНОСИТЕЛЬНЫЙ ПУТЬ:\n   Текущий: path = os.getenv('DUCKDB_PATH', './data/polymarket.duckdb')\n   Проблема: './data/' зависит от CWD при запуске uvicorn.\n   Фикс: сделать путь относительным к корню проекта:\n     _PROJECT_ROOT = Path(__file__).resolve().parents[2]\n     _DEFAULT_DB = str(_PROJECT_ROOT / 'data' / 'polymarket.duckdb')\n     path = os.getenv('DUCKDB_PATH', _DEFAULT_DB)\n\n2. CONNECTION NOT CLOSED (утечка):\n   Текущий get_db() — обычная функция, возвращает connection.\n   FastAPI не закрывает соединение после запроса.\n   DuckDB допускает только одного writer — при concurrent запросах возможны конфликты.\n   Фикс: превратить в generator-dependency:\n     def get_db():\n         path = ...\n         conn = duckdb.connect(path)\n         try:\n             yield conn\n         finally:\n             conn.close()\n\nОГРАНИЧЕНИЯ:\n  - get_test_db() не трогать (остаётся :memory:)\n  - После изменения get_db() на generator — проверить что Depends(get_db) работает корректно\n  - Не менять сигнатуры функций в paper_trades.py / других routes\n  - ensure_signal_history_table() и init_db() не трогать",
+        "testStrategy": "tm set-status 37 in-progress\n1. python3 -m py_compile backend/db.py ✓\n2. Запустить backend: cd 'Prediction system for Polymarket' && uvicorn backend.main:app --port 8000\n3. POST /api/paper-trades с size=50 → bankroll должен стать ~950\n4. Рестарт backend (Ctrl+C + снова uvicorn)\n5. GET /api/paper-trades/summary → paper_bankroll должен быть ~950 (не 1000)\n6. pytest backend/tests/ -q → 241 passed ✓\ntm set-status 37 done\ngit add -A && git commit -m 'fix(db): absolute DB path + generator dependency to prevent connection leaks'",
+        "updatedAt": "2026-05-24T19:00:00.000Z",
+        "subtasks": []
+      },
+      {
+        "id": "38",
+        "title": "FEAT-01: Price flow chart для bracket маркета (как на Polymarket)",
+        "description": "Добавить candlestick/area chart цены YES-токена во времени для выбранного bracket в AnalysisPanel. Данные из signal_history (p_market over time). Позволит видеть движение рынка и сравнивать с моделью наглядно.",
         "status": "done",
         "priority": "medium",
         "dependencies": [
           "33"
         ],
-        "details": "ФАЙЛ: frontend/src/components/AnalysisPanel.tsx\n\nЧТО СДЕЛАТЬ:\n1. Добавить запрос GET /api/signal-history?market_id=signal.market_id&bracket=bracketLabel(signal)\n   через useQuery, staleTime 60_000\n2. Если данных < 2 точек — не показывать (нет смысла)\n3. LineChart (Recharts) под probability bars:\n   - Ось X: время (format HH:mm или MM/DD HH:mm)\n   - Ось Y: 0–1, две линии\n   - Линия p_model: цвет mint (#00ff9d)\n   - Линия p_market: цвет серый (#6b7280)\n   - Tooltip с обоими значениями\n   - Высота 120px\n4. Заголовок: 'MODEL vs MARKET' в стиле остального UI (font-mono, text-xs)\n\nОГРАНИЧЕНИЯ:\n  - Не ломать существующий BarChart\n  - Не добавлять новые зависимости — только recharts (уже есть)\n  - При ошибке запроса — скрыть блок (не показывать error state)",
-        "testStrategy": "tm set-status 34 in-progress\nnpm run build ✓\nnpm run typecheck ✓\nОткрыть AnalysisPanel с активным брекетом → через 5+ мин появляется LineChart\ntm set-status 34 done\ngit add -A && git commit -m 'feat(chart): p_model vs p_market LineChart in AnalysisPanel'",
-        "updatedAt": "2026-05-20T19:22:37.894Z",
+        "details": "ФАЙЛ: frontend/src/components/AnalysisPanel.tsx\n\nЧТО СДЕЛАТЬ:\n1. Использовать существующий GET /api/signal-history?market_id=X&bracket=Y\n   (уже есть, возвращает [{recorded_at, p_model, p_market, tweets_so_far}])\n\n2. Добавить Area chart (Recharts AreaChart) под существующим LineChart:\n   - Одна area: p_market (цвет: rgba(99, 102, 241, 0.3) — индиго, заливка)\n   - Линия поверх area: p_model (#00ff9d mint)\n   - Ось X: время (format 'MM/DD HH:mm')\n   - Ось Y: 0–1, шаг 0.25, labels '0%'/'25%'/'50%'/'75%'/'100%'\n   - Tooltip: recorded_at (human readable) + p_model % + p_market %\n   - Высота: 160px\n   - Заголовок: 'PRICE HISTORY' в font-mono text-xs\n\n3. Если < 2 точек — показать placeholder: 'Chart appears after first signal'\n\n4. ReferenceLine (Recharts) горизонтальная: y=0.5 (50%), пунктир, label '50%'\n\nОГРАНИЧЕНИЯ:\n  - Только recharts (уже есть в зависимостях)\n  - Не ломать существующий LineChart (MODEL vs MARKET)\n  - Не добавлять новые API endpoints\n  - При ошибке запроса — скрыть блок, не показывать error state\n  - ResponsiveContainer width='100%'",
+        "testStrategy": "tm set-status 38 in-progress\nnpm run build ✓\nnpm run typecheck ✓\nОткрыть AnalysisPanel → блок 'PRICE HISTORY' виден под вероятностными барами\nЕсли < 2 точек → placeholder текст\nЕсли ≥ 2 точек → area chart с двумя линиями\ntm set-status 38 done\ngit add -A && git commit -m 'feat(chart): PRICE HISTORY area chart in AnalysisPanel'",
+        "updatedAt": "2026-05-24T18:00:00.000Z",
         "subtasks": []
+      },
+      {
+        "id": "39",
+        "title": "FEAT-02: In-page уведомление о хорошем маркете (высокий EV)",
+        "description": "Показывать sticky-баннер или toast в UI когда система находит bracket с edge > 15% и kelly > 0 — маркет недооценён. Уведомление кликабельно — скролит к нужному bracket.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [],
+        "details": "ФАЙЛЫ:\n  frontend/src/components/EventDetail.tsx\n  frontend/src/components/BracketTable.tsx (или новый AlertBanner.tsx)\n\nЛОГИКА:\n  В EventDetail.tsx при получении signalResults:\n    найти brackets где: signal.edge > 0.15 AND signal.kelly > 0 AND signal.signal !== 'SKIP'\n    если таких ≥ 1 → показать AlertBanner\n\nАLERT BANNER:\n  - Sticky внизу экрана (fixed bottom-4 left-4 right-4 или top под header)\n  - Тёмный фон + mint border: bg-[#0a1628] border border-mint rounded-lg\n  - Текст: '🎯 Strong signal: {bracket} — Edge {edge}% | Kelly {kelly}%'\n  - Если несколько → показать первый (с наибольшим edge)\n  - Кнопка ✕ для dismiss (sessionStorage — не показывать снова для этого market_id до рефреша)\n  - Кнопка 'View' → scrollIntoView для строки в BracketTable\n  - Показывать только если пользователь ≥ 3 сек на странице (setTimeout)\n\nОГРАНИЧЕНИЯ:\n  - Не добавлять внешние notification-библиотеки\n  - sessionStorage только для dismiss (не localStorage)\n  - Не блокировать UI, не modal\n  - Пороги edge > 0.15 и kelly > 0 — константы вверху компонента для лёгкого изменения",
+        "testStrategy": "tm set-status 39 in-progress\nnpm run build ✓\nnpm run typecheck ✓\nОткрыть EventDetail с брекетом где edge > 15% → через 3 сек появляется баннер\nКлик ✕ → баннер исчезает\nКлик 'View' → скролл к строке в таблице\nЕсли нет сильных сигналов → баннер не показывается\ntm set-status 39 done\ngit add -A && git commit -m 'feat(ui): alert banner for high-EV brackets in EventDetail'",
+        "updatedAt": "2026-05-24T16:00:00.000Z",
+        "subtasks": []
+      },
+      {
+        "id": "40",
+        "title": "BUG-07: Auto-resolve — парсить end-дату из period_label, добавить диагностику + onError в UI",
+        "description": "Корень: Gamma API возвращает close_date=2026-07-31 для ВСЕХ bracket маркетов (endDate события, не периода). Fallback по close_date никогда не срабатывает. Нужно парсить реальную дату окончания периода из period_label в paper_trades + добавить onError в UI и debug в ответ.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "ФАЙЛЫ:\n  backend/routes/paper_trades.py\n  frontend/src/components/PaperTradingPanel.tsx\n\n--- ПРОБЛЕМА ---\nGamma API endDate = дата события (2026-07-31), а не периода.\nstored market_close_date = тот же July 31 (берётся из selectedMarket.close_date при создании трейда).\nFallback: close_date > now → continue → resolved_count = 0 всегда.\nAutoResolve работает ТОЛЬКО если market.resolved=True + winner set.\n\n--- ЧТО СДЕЛАТЬ ---\n\n1. BACKEND — новый helper _parse_period_end_date(period_label: str) -> datetime | None:\n   period_label examples:\n     'May 15 – May 22, 2026'  →  datetime(2026, 5, 22, tzinfo=UTC)\n     'May 22 – May 29, 2026'  →  datetime(2026, 5, 29, tzinfo=UTC)\n     'May 23 – May 25, 2026'  →  datetime(2026, 5, 25, tzinfo=UTC)\n     'All of May 2026'         →  datetime(2026, 5, 31, tzinfo=UTC)\n   Regex: r'(\\w+ \\d+)[\\s–-]+(\\w+ \\d+,\\s*\\d{4})' → парсить второй match как end date.\n   Если не парсится → return None.\n\n2. BACKEND — изменить fallback в auto_resolve_paper_trades:\n   Текущее условие:\n     close_date = _parse_market_close_date(market.close_date)\n     if close_date is None or close_date > now: continue\n   Новое (market найден, но resolved=False):\n     # Сначала пробуем API close_date\n     close_date = _parse_market_close_date(market.close_date)\n     # Если API close_date в будущем — пробуем period_label из трейда\n     if close_date is None or close_date > now:\n         # достать period_label из трейда (добавить в SELECT)\n         period_end = _parse_period_end_date(trade_period_label)\n         if period_end is None or period_end > now:\n             skip_debug.append({...})\n             skipped_count += 1\n             continue\n         # period end в прошлом → добавляем grace period 24ч для Polymarket resolution\n         if now - period_end < timedelta(hours=24):\n             skipped_count += 1\n             continue\n     resolved_yes = market.yes_price >= 0.95\n\n3. BACKEND — SELECT добавить period_label в запрос auto_resolve:\n   SELECT id, market_id, direction, entry_price, size, created_at, market_close_date, period_label\n   В распаковке trades добавить trade_period_label.\n\n4. BACKEND — debug output в ответе:\n   return {\n     'resolved_count': len(results),\n     'skipped_count': skipped_count,\n     'voided_count': voided_count,\n     'results': results,\n     'debug': skip_debug  # [{market_id, reason, close_date_api, period_label, period_end}]\n   }\n\n5. FRONTEND — добавить onError к autoResolveMutation:\n   onError: (error) => {\n     console.error('Auto-resolve failed:', error);\n     // показать inline сообщение об ошибке рядом с кнопкой\n   }\n   + показать resolved_count в brief сообщении onSuccess:\n   onSuccess: (data) => {\n     console.info('Auto-resolve result:', data);\n     invalidatePaperQueries();\n   }\n\nОГРАНИЧЕНИЯ:\n  - Grace period 24h: не резолвить сразу в первые 24ч после окончания периода\n  - Не трогать _calculate_pnl и engine\n  - Не ломать existing void логику (market is None)\n  - Все тесты должны проходить",
+        "testStrategy": "tm set-status 40 in-progress\n1. python3 -m py_compile backend/routes/paper_trades.py ✓\n2. pytest backend/tests/ -q → 241+ passed ✓\n3. npm run build && npm run typecheck ✓\n4. POST /api/paper-trades/auto-resolve → смотреть 'debug' поле в ответе\n   Должно показывать per-market: reason (skipped/period_not_ended/resolved), close_date_api, period_end\n5. Для трейда May 15-22 (period_end = May 22 < May 24): resolved_count > 0\n6. Кнопка Auto-Resolve All → console.info показывает data с resolved_count\ntm set-status 40 done\ngit add -A && git commit -m 'fix(paper-trades): parse period_label end date for auto-resolve fallback + debug output'",
+        "updatedAt": "2026-05-24T16:00:00.000Z",
+        "subtasks": []
+      },
+      {
+        "id": "41",
+        "title": "BUG-08: DuckDB WAL corruption — заменить get_db() на singleton connection с threading.Lock",
+        "description": "get_db() открывает новое соединение на каждый запрос. При параллельных FastAPI-запросах несколько write-connections к одному файлу → WAL corruption. Нужен один долгоживущий connection на весь процесс, защищённый Lock.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "ФАЙЛ: backend/db.py\n\nПРОБЛЕМА:\n  duckdb.connect(path) создаётся заново на каждый HTTP-запрос через Depends(get_db).\n  FastAPI обрабатывает запросы конкурентно → несколько write-connections одновременно.\n  DuckDB допускает только один writer → WAL рассинхронизируется → InternalException при следующем старте.\n\nРЕШЕНИЕ — module-level singleton + Lock:\n\n  import threading\n  \n  _db_lock = threading.Lock()\n  _db_conn: duckdb.DuckDBPyConnection | None = None\n  \n  def _get_db_path() -> str:\n      return os.getenv('DUCKDB_PATH', _DEFAULT_DB)\n  \n  def _open_connection() -> duckdb.DuckDBPyConnection:\n      global _db_conn\n      path = _get_db_path()\n      Path(path).parent.mkdir(parents=True, exist_ok=True)\n      _db_conn = duckdb.connect(path)\n      return _db_conn\n  \n  def get_db() -> Generator[duckdb.DuckDBPyConnection, None, None]:\n      global _db_conn\n      with _db_lock:\n          if _db_conn is None:\n              _open_connection()\n          yield _db_conn\n          # НЕ закрываем — соединение живёт весь процесс\n  \n  def close_db() -> None:\n      global _db_conn\n      with _db_lock:\n          if _db_conn is not None:\n              try:\n                  _db_conn.execute('CHECKPOINT')\n              except Exception:\n                  pass\n              _db_conn.close()\n              _db_conn = None\n\n  В lifespan (backend/main.py) добавить:\n    from backend.db import close_db\n    async def lifespan(app):\n        yield\n        close_db()  # CHECKPOINT + close при остановке\n\nОГРАНИЧЕНИЯ:\n  - get_test_db() не трогать (остаётся :memory:)\n  - init_db() не трогать\n  - ensure_signal_history_table() не трогать\n  - Тесты используют get_test_db() — не должны быть затронуты\n  - CHECKPOINT перед закрытием обязателен (сбрасывает WAL в основной файл)",
+        "testStrategy": "tm set-status 41 in-progress\n1. rm data/polymarket.duckdb.wal  # очистить битый WAL\n2. python3 -m py_compile backend/db.py backend/main.py ✓\n3. pytest backend/tests/ -q → 243 passed ✓\n4. uvicorn backend.main:app --port 8000  # стартует без ошибок\n5. Несколько параллельных POST /api/count-signals → нет InternalException\n6. Ctrl+C → проверить что .wal файл НЕ остался (CHECKPOINT сработал)\n7. Повторный старт uvicorn → бэкенд поднимается без WAL-ошибки\ntm set-status 41 done\ngit add -A && git commit -m 'fix(db): singleton DuckDB connection with Lock + CHECKPOINT on shutdown'",
+        "updatedAt": "2026-05-24T17:00:00.000Z",
+        "subtasks": []
+      },
+      {
+        "id": "42",
+        "title": "RISK-01: Подключить Adams Gap к /api/count-signals (graceful degradation без volume feed)",
+        "description": "Вызывать adams_gap() в /api/count-signals и возвращать adams_gap_active + adams_gap_reason в ответе. Так как per-minute volume feed отсутствует, функция всегда вернёт INSUFFICIENT_DATA — но интеграция закладывает инфраструктуру для будущего подключения feed. Если adams_gap_active=True → direction='NONE'.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [],
+        "details": "ФАЙЛ: backend/routes/count_signals.py\n\nЧТО СДЕЛАТЬ:\n\n1. Импортировать adams_gap и VolumePoint:\n   from backend.engine.anomaly import adams_gap, VolumePoint\n\n2. В CountSignalResponse добавить два поля:\n   adams_gap_active: bool = False\n   adams_gap_reason: str = 'INSUFFICIENT_DATA'\n\n3. В get_count_signal() вызвать adams_gap() ПОСЛЕ вычисления p_model, ДО формирования direction:\n   gap_result = adams_gap(\n       volume_history=[],  # нет feed — INSUFFICIENT_DATA\n       last_tweet_at=None,\n   )\n   # Если gap активен — подавить сигнал\n   if gap_result.active:\n       direction = 'NONE'\n\n4. Включить в return CountSignalResponse(...):\n   adams_gap_active=gap_result.active,\n   adams_gap_reason=gap_result.reason,\n\nОГРАНИЧЕНИЯ:\n  - НЕ менять математику (rate_model.py, kelly.py, ev.py)\n  - НЕ добавлять новые API endpoints\n  - Пустой volume_history=[] → adams_gap вернёт active=False, reason='INSUFFICIENT_DATA' — это ожидаемое поведение\n  - Все существующие тесты должны проходить (новые поля имеют default, обратная совместимость сохранена)\n  - Не трогать _log_signal_history и GET /signal-history",
+        "testStrategy": "tm set-status 42 in-progress\n1. python3 -m py_compile backend/routes/count_signals.py ✓\n2. pytest backend/tests/ -q → все тесты проходят ✓\n3. POST /api/count-signals (тестовый curl) → ответ содержит:\n   { ...existing fields..., 'adams_gap_active': false, 'adams_gap_reason': 'INSUFFICIENT_DATA' }\n4. direction НЕ меняется (gap inactive при пустом history)\ntm set-status 42 done\ngit add -A && git commit -m 'feat(signals): wire Adams Gap check into count-signals (INSUFFICIENT_DATA graceful degradation)'",
+        "updatedAt": "2026-05-24T08:40:21.431Z",
+        "subtasks": []
+      },
+      {
+        "id": "43",
+        "title": "BUG-09: Bankroll сбрасывается при рефреше — сохранять в localStorage",
+        "description": "useState(DEFAULT_BANKROLL) в App.tsx сбрасывает введённый bankroll при каждом обновлении страницы. Нужно инициализировать из localStorage и сохранять при изменении.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "ФАЙЛ: frontend/src/App.tsx\n\n1. Добавить useEffect в импорт: import { useState, useEffect } from \"react\";\n\n2. Заменить инициализацию bankroll:\n   БЫЛО:\n     const [bankroll, setBankroll] = useState(DEFAULT_BANKROLL);\n   СТАЛО:\n     const [bankroll, setBankroll] = useState<number>(() => {\n       const stored = localStorage.getItem(\"polymarket_bankroll\");\n       return stored ? Math.max(0, Number(stored)) : DEFAULT_BANKROLL;\n     });\n\n3. Добавить useEffect для персистенции (после объявления state):\n     useEffect(() => {\n       localStorage.setItem(\"polymarket_bankroll\", String(bankroll));\n     }, [bankroll]);\n\nОГРАНИЧЕНИЯ:\n  - Трогать только App.tsx\n  - DEFAULT_BANKROLL оставить как fallback\n  - setBankroll оставить как есть — onChange уже работает корректно\n  - Math.max(0, ...) защищает от NaN/отрицательных",
+        "testStrategy": "tm set-status 43 in-progress\n1. npm run build && npm run typecheck ✓\n2. Открыть дашборд → поменять bankroll на 000\n3. Обновить страницу (F5) → bankroll должен быть 000 (не 000)\n4. Закрыть вкладку → открыть снова → 000 сохраняется\ntm set-status 43 done\ngit add -A && git commit -m \"fix(ui): persist bankroll across sessions via localStorage\"",
+        "updatedAt": "2026-05-24T08:46:36.447Z",
+        "subtasks": []
+      },
+      {
+        "id": "44",
+        "title": "FEAT-03: actual_bracket в Paper Trading — отклонение модели от реальности",
+        "description": "Хранить реально победивший bracket в paper_trades.actual_bracket. В resolved-таблице показывать колонку Actual и цветовую индикацию: зелёный если совпадает с ставкой, красный — если нет. Позволяет анализировать точность модели.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [],
+        "details": "ФАЙЛЫ:\n  backend/routes/paper_trades.py\n  frontend/src/components/PaperTradingPanel.tsx\n\n--- BACKEND ---\n\n1. В _ensure_paper_tables() добавить колонку:\n   db.execute(\"ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS actual_bracket VARCHAR DEFAULT NULL\")\n   + в CREATE TABLE IF NOT EXISTS добавить строку:\n     actual_bracket VARCHAR DEFAULT NULL\n\n2. Обновить _trade_select_sql() — добавить actual_bracket:\n   SELECT id, market_id, bracket, direction, entry_price, size, p_model,\n          p_market, kelly, bankroll_before, created_at, status,\n          resolved_yes, pnl, question, period_label, market_close_date, actual_bracket\n\n3. Обновить _serialize_trade() — добавить поле:\n   actual_bracket=row[17] if len(row) > 17 else None\n\n4. Добавить в PaperTradeRecord Pydantic модель:\n   actual_bracket: str | None = None\n\n5. В auto_resolve_paper_trades() при resolved_yes=True:\n   Передать actual_bracket=trade_bracket в UPDATE:\n   UPDATE paper_trades SET status='resolved', resolved_yes=True, pnl=?, actual_bracket=? WHERE id=?\n\n6. После завершения всех резолюций — cross-period UPDATE:\n   UPDATE paper_trades\n   SET actual_bracket = (\n       SELECT bracket FROM paper_trades AS w\n       WHERE w.period_label = paper_trades.period_label\n         AND w.resolved_yes = TRUE\n         AND w.actual_bracket IS NOT NULL\n       LIMIT 1\n   )\n   WHERE status = 'resolved' AND resolved_yes = FALSE AND actual_bracket IS NULL\n\n7. В ручном resolve (POST /paper-trades/{id}/resolve):\n   Если resolved_yes=True → actual_bracket = trade.bracket (из SELECT перед UPDATE)\n   После UPDATE — выполнить тот же cross-period UPDATE из п.6\n\n8. В unresolve — сбросить actual_bracket = NULL:\n   UPDATE paper_trades SET status='open', resolved_yes=NULL, pnl=NULL, actual_bracket=NULL WHERE id=?\n\n--- FRONTEND ---\n\n9. В PaperTrade интерфейс добавить:\n   actual_bracket?: string | null\n\n10. В ResolvedTradesTable заголовок таблицы:\n    добавить <th className=\"px-3 py-2 text-right\">Actual</th> между P&L и Result\n\n11. В строке resolved трейда добавить ячейку:\n    <td className=\"px-3 py-2 text-right font-mono\">\n      {trade.actual_bracket ? (\n        <span className={\n          trade.actual_bracket === trade.bracket ? 'text-mint font-bold' : 'text-danger'\n        }>\n          {trade.actual_bracket}\n        </span>\n      ) : '—'}\n    </td>\n\nОГРАНИЧЕНИЯ:\n  - Не ломать существующую логику resolve/unresolve/delete\n  - actual_bracket=NULL → показывать '—', не ошибку\n  - Все тесты должны проходить",
+        "testStrategy": "tm set-status 44 in-progress\n1. python3 -m py_compile backend/routes/paper_trades.py\n2. pytest backend/tests/ -q -> все тесты\n3. npm run build && npm run typecheck\n4. Auto-resolve: трейд YES -> actual_bracket = bracket (зелёный в UI)\n5. Auto-resolve: трейд NO в том же периоде -> actual_bracket = победивший bracket (красный)\n6. Unresolve -> actual_bracket сбрасывается в NULL\ntm set-status 44 done\ngit add -A && git commit -m \"feat(paper-trades): store and display actual_bracket for model accuracy analysis\"",
+        "updatedAt": "2026-05-24T08:54:39.683Z",
+        "subtasks": []
+      },
+      {
+        "id": "45",
+        "title": "FIX-01: XTracker correction factor — компенсация 14% overcounting",
+        "description": "Применить поправочный коэффициент 0.877 (1/1.14) к XTracker tweet count перед подачей в модель. Устраняет систематическую ошибку: XTracker считает RT+quotes, Polymarket считает иначе → модель всегда переоценивает bracket → все YES позиции проигрывают.",
+        "status": "pending",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Файл: backend/routes/count_signals.py\n\nДобавить константу после импортов (строка ~38):\n  XTRACKER_CORRECTION: float = 0.877  # compensates ~14% overcounting vs Polymarket count\n\nИзменить строку ~298 (после fetch_tweet_count):\n  raw_count = await fetch_tweet_count(period_start, now)\n  tweets_so_far = int(raw_count * XTRACKER_CORRECTION)\n  _cache_set(cache_key, tweets_so_far)  # кешируем уже скорректированное значение\n\nТакже добавить в CountSignalResponse поле:\n  xtracker_raw: int  # raw XTracker count (before correction)\n  xtracker_corrected: int  # count after 0.877 factor\n\nЛогировать при каждом запросе:\n  logger.info(\"XTracker raw=%d corrected=%d (factor=%.3f)\", raw_count, tweets_so_far, XTRACKER_CORRECTION)",
+        "testStrategy": "python3 -m pytest backend/tests/ -k count_signals -v\nПроверить вручную: запустить сервер, открыть /docs, вызвать POST /api/count-signals с реальным market. Убедиться что xtracker_raw != xtracker_corrected, и corrected = round(raw * 0.877).\nLogs должны содержать строку \"XTracker raw=X corrected=Y\".",
+        "subtasks": [],
+        "updatedAt": "2026-05-29T00:00:00.000Z"
+      },
+      {
+        "id": "46",
+        "title": "CALIB-01: Собрать данные XTracker vs Polymarket — добавить tweets_so_far в paper_trades",
+        "description": "Добавить поле tweets_so_far в таблицу paper_trades и в Paper BUY эндпоинт. Затем создать скрипт calibration_report.py который по разрешённым трейдам строит таблицу: bracket_bought vs actual_bracket vs tweets_at_buy — основа для вычисления реального correction factor.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "--- ШАГ 1: Миграция схемы (backend/routes/paper_trades.py) ---\n\nВ _ensure_tables() добавить после существующих ALTER TABLE:\n  db.execute(\"ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS tweets_so_far INTEGER DEFAULT NULL\")\n\n--- ШАГ 2: Сохранять tweets_so_far при BUY (backend/routes/paper_trades.py) ---\n\nВ PaperBuyRequest (Pydantic модель) добавить поле:\n  tweets_so_far: int | None = None\n\nВ INSERT INTO paper_trades добавить колонку tweets_so_far и её значение из тела запроса.\n\n--- ШАГ 3: Frontend передаёт tweets_so_far (frontend/src/components/AnalysisPanel.tsx) ---\n\nПри вызове paper BUY передавать поле tweets_so_far из ответа count-signals (уже есть в CountSignalResponse).\n\n--- ШАГ 4: Скрипт анализа (backend/scripts/calibration_report.py) ---\n\nСкрипт читает из DuckDB все resolved paper_trades где actual_bracket IS NOT NULL AND tweets_so_far IS NOT NULL.\nДля каждого трейда вычисляет:\n  - bracket_bought (что мы покупали)\n  - actual_bracket (что реально разрешилось)\n  - tweets_so_far (счётчик XTracker в момент покупки)\n  - bracket_midpoint_bought (середина bracket_bought)\n  - bracket_midpoint_actual (середина actual_bracket)\n  - ratio = midpoint_actual / tweets_so_far (если период был закрыт в момент покупки)\nПечатает таблицу и итоговый median ratio с доверительным интервалом.",
+        "testStrategy": "python3 -m pytest backend/tests/ -v  # все тесты должны пройти\nВручную: сделать Paper BUY → проверить в DB что tweets_so_far сохранился.\nЗапустить: python3 backend/scripts/calibration_report.py — должен вывести таблицу (пустую если нет данных, но без ошибок).",
+        "subtasks": [],
+        "updatedAt": "2026-05-29T11:10:59.342Z"
+      },
+      {
+        "id": "47",
+        "title": "CALIB-02: Собрать resolved bracket markets Q2-Q4 2025 из Gamma API → HISTORICAL_WINDOWS",
+        "description": "Написать скрипт fetch_resolved_2025.py, который запрашивает Polymarket Gamma API на закрытые Musk tweet-count события за 2025-04-07..2025-12-31, извлекает winning bracket каждого события и печатает строки для HISTORICAL_WINDOWS в historical_rates.py.",
+        "status": "pending",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Задача: заполнить пробел в HISTORICAL_WINDOWS (Q2-Q4 2025 — ~24 окна отсутствуют). Параметры α₀/β₀ модели опираются только на 41 окно, половина которых — 2024 Q4 + 2025 Q1. Без Q2-Q4 2025 prior смещён.\n\nСкрипт:\n1. GET gamma-api.polymarket.com/events?tag_slug=elon-musk&closed=true&limit=200 (постранично)\n2. Фильтровать: startDate >= 2025-04-07 AND endDate <= 2026-01-01\n3. Пропускать: суточные '25+ times' / '35+ times' рынки\n4. Для каждого события: среди markets найти тот где winner=='YES'\n5. Распарсить bracket из question (переиспользовать _parse_bracket из discover_and_collect.py)\n6. midpoint = (bmin + bmax) // 2; для open-ended: midpoint = int(bmin * 1.25)\n7. window_hours = (endDate - startDate).total_seconds() / 3600\n8. Печатать строку: ({midpoint}, {window_hours:.1f}),  # {start[:10]} – {end[:10]}\n9. Скрипт НЕ мутирует historical_rates.py, только stdout\n\nПосле: Максым вручную переносит выведенные строки в HISTORICAL_WINDOWS.",
+        "testStrategy": "python3 backend/scripts/fetch_resolved_2025.py\nОжидать: ≥ 15 строк вида '(N, 168.0),  # YYYY-MM-DD – YYYY-MM-DD'\nПроверить: window_hours ∈ {48, 72, 168, 192} для всех строк\npython3 -m pytest backend/tests/ -v  # существующие тесты не должны сломаться",
+        "subtasks": [],
+        "updatedAt": "2026-05-29T11:10:42.420701+00:00"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-05-24T08:08:42.755Z",
-      "taskCount": 36,
-      "completedCount": 32,
+      "lastModified": "2026-05-29T11:10:59.345Z",
+      "taskCount": 47,
+      "completedCount": 41,
       "tags": [
         "master"
       ]
