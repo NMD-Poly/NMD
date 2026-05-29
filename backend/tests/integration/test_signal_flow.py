@@ -264,6 +264,25 @@ class TestCountSignalsNetEvGate:
         assert body["recommended_size"] > 0
         assert body["size_final"] > 0
 
+    def test_count_signal_caps_size_final_at_10pct_bankroll(self, client):
+        count_signals._COUNT_CACHE.clear()
+        payload = self._payload("capped-yes-market", 0.10)
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=self._count_result(0.99),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["direction"] == "YES"
+        assert body["recommended_size"] > payload["bankroll"] * 0.10
+        assert body["size_final"] == pytest.approx(payload["bankroll"] * 0.10)
+
     def test_count_signal_adams_gap_blocks_otherwise_valid_signal(self, client):
         count_signals._COUNT_CACHE.clear()
         payload = self._payload("adams-blocked-market", 0.50)

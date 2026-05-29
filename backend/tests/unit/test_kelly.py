@@ -5,7 +5,7 @@ No external API calls or environment variables needed.
 """
 
 import pytest
-from backend.engine.kelly import compute_kelly
+from backend.engine.kelly import cap_position_size, compute_kelly
 
 
 # --- Happy path (from TDD.md FR-004) ---
@@ -48,10 +48,30 @@ def test_default_safety_factor_is_025():
     assert abs(result.kelly_fraction - result.full_kelly * 0.25) < 1e-6
 
 
-def test_custom_safety_factor():
-    result_full = compute_kelly(p_model=0.70, p_market=0.55, bankroll=1000, safety_factor=1.0)
-    result_half = compute_kelly(p_model=0.70, p_market=0.55, bankroll=1000, safety_factor=0.5)
-    assert abs(result_full.kelly_fraction - result_half.kelly_fraction * 2) < 1e-4
+def test_custom_safety_factor_below_cap():
+    result_20 = compute_kelly(
+        p_model=0.70,
+        p_market=0.55,
+        bankroll=1000,
+        safety_factor=0.20,
+    )
+    result_10 = compute_kelly(
+        p_model=0.70,
+        p_market=0.55,
+        bankroll=1000,
+        safety_factor=0.10,
+    )
+    assert abs(result_20.kelly_fraction - result_10.kelly_fraction * 2) < 1e-4
+
+
+def test_safety_factor_is_capped_at_025():
+    result = compute_kelly(
+        p_model=0.80,
+        p_market=0.50,
+        bankroll=1000,
+        safety_factor=1.0,
+    )
+    assert result.kelly_fraction == pytest.approx(result.full_kelly * 0.25, abs=1e-6)
 
 
 # --- Bankroll scaling ---
@@ -75,6 +95,58 @@ def test_kelly_formula():
     result = compute_kelly(p_model=p_model, p_market=p_market, bankroll=500, safety_factor=1.0)
     expected_full_kelly = (p_model - p_market) / (1 - p_market)
     assert abs(result.full_kelly - expected_full_kelly) < 1e-4
+
+
+def test_yes_sizing_uses_net_edge_when_provided():
+    result = compute_kelly(
+        p_model=0.70,
+        p_market=0.55,
+        bankroll=1000,
+        safety_factor=0.25,
+        side="YES",
+        net_edge=0.12,
+    )
+    expected_full_kelly = 0.12 / (1 - 0.55)
+    assert result.full_kelly == pytest.approx(expected_full_kelly, abs=1e-4)
+    assert result.recommended_size == pytest.approx(66.67, abs=0.01)
+
+
+def test_no_side_uses_no_formula_and_net_edge():
+    result = compute_kelly(
+        p_model=0.30,
+        p_market=0.55,
+        bankroll=1000,
+        safety_factor=0.20,
+        side="NO",
+        net_edge=0.20,
+    )
+    expected_full_kelly = 0.20 / 0.55
+    assert result.full_kelly == pytest.approx(expected_full_kelly, abs=1e-4)
+    assert result.kelly_fraction == pytest.approx(
+        expected_full_kelly * 0.20,
+        abs=1e-4,
+    )
+    assert result.recommended_size > 0
+
+
+def test_wrong_side_returns_zero():
+    result = compute_kelly(
+        p_model=0.30,
+        p_market=0.55,
+        bankroll=1000,
+        side="YES",
+        net_edge=0.20,
+    )
+    assert result.full_kelly == 0.0
+    assert result.recommended_size == 0.0
+
+
+def test_cap_position_size_limits_to_10pct_bankroll():
+    assert cap_position_size(size=250.0, bankroll=1000.0) == 100.0
+
+
+def test_cap_position_size_preserves_size_below_cap():
+    assert cap_position_size(size=75.0, bankroll=1000.0) == 75.0
 
 
 # --- Invalid inputs raise ValueError ---
@@ -103,3 +175,8 @@ def test_invalid_p_market_at_one():
 def test_negative_bankroll_raises():
     with pytest.raises(ValueError, match="bankroll"):
         compute_kelly(p_model=0.7, p_market=0.5, bankroll=-100)
+
+
+def test_invalid_side_raises():
+    with pytest.raises(ValueError, match="side"):
+        compute_kelly(p_model=0.7, p_market=0.5, bankroll=1000, side="MAYBE")

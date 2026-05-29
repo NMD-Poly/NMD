@@ -29,7 +29,7 @@ from backend.db import ensure_signal_history_table, get_db
 from backend.engine.ev import compute_ev, horizon_label, kelly_safety_for_horizon
 from backend.engine.fees import apply_fees
 from backend.engine.gamma_reduction import gamma_factor, reduce_size
-from backend.engine.kelly import compute_kelly
+from backend.engine.kelly import cap_position_size, compute_kelly
 from backend.engine.tweet_count import compute_bracket_probability
 
 # Load once at import time — uses historical prior if data is available
@@ -368,17 +368,17 @@ async def get_count_signal(
 
         if signal_allowed:
             safety = kelly_safety_for_horizon(hours_remaining)
-            if raw_direction == "NO":
-                kelly = compute_kelly(
-                    1.0 - p_model,
-                    1.0 - p_market,
-                    body.bankroll,
-                    safety,
-                )
-            else:
-                kelly = compute_kelly(p_model, p_market, body.bankroll, safety)
+            kelly = compute_kelly(
+                p_model,
+                p_market,
+                body.bankroll,
+                safety,
+                side=raw_direction,
+                net_edge=fee_block.net_edge,
+            )
 
             size_fin = reduce_size(kelly.recommended_size, hours_remaining, total_hours)
+            size_fin = cap_position_size(size_fin, body.bankroll)
             if size_fin > 0:
                 direction = raw_direction
                 kelly_fraction = kelly.kelly_fraction
