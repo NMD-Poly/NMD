@@ -11,6 +11,7 @@ interface PaperTrade {
   question?: string;
   period_label?: string;
   actual_bracket?: string | null;
+  tweets_so_far?: number | null;
   direction: PaperTradeDirection;
   entry_price: number;
   size: number;

@@ -235,6 +235,7 @@ class PaperTradeCreate(BaseModel):
     question: str = ""
     period_label: str = ""
     market_close_date: str | None = None
+    tweets_so_far: int | None = None
     direction: PaperTradeDirection
     entry_price: float
     size: float
@@ -254,6 +255,13 @@ class PaperTradeCreate(BaseModel):
     def size_valid(cls, v: float) -> float:
         if v <= 0:
             raise ValueError("size must be positive")
+        return v
+
+    @field_validator("tweets_so_far")
+    @classmethod
+    def tweets_so_far_valid(cls, v: int | None) -> int | None:
+        if v is not None and v < 0:
+            raise ValueError("tweets_so_far must be non-negative")
         return v
 
     @field_validator("p_model", "p_market")
@@ -276,6 +284,7 @@ class PaperTradeRecord(BaseModel):
     period_label: str = ""
     market_close_date: str | None = None
     actual_bracket: str | None = None
+    tweets_so_far: int | None = None
     direction: PaperTradeDirection
     entry_price: float
     size: float

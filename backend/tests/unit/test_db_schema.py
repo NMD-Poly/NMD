@@ -49,9 +49,21 @@ def test_init_db_creates_paper_tables_and_default_bankroll() -> None:
             "SELECT value FROM paper_config WHERE key = ?",
             ["paper_bankroll"],
         ).fetchone()
+        paper_trade_columns = {
+            row[0]
+            for row in db.execute(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_name = ?
+                """,
+                ["paper_trades"],
+            ).fetchall()
+        }
 
         assert paper_trades == ("paper_trades",)
         assert paper_config == ("paper_config",)
         assert bankroll == ("1000.0",)
+        assert "tweets_so_far" in paper_trade_columns
     finally:
         db.close()

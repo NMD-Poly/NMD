@@ -50,7 +50,8 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
             question VARCHAR DEFAULT '',
             period_label VARCHAR DEFAULT '',
             market_close_date VARCHAR DEFAULT NULL,
-            actual_bracket VARCHAR DEFAULT NULL
+            actual_bracket VARCHAR DEFAULT NULL,
+            tweets_so_far INTEGER DEFAULT NULL
         )
         """
     )
@@ -58,6 +59,7 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS period_label VARCHAR DEFAULT ''")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS market_close_date VARCHAR DEFAULT NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS actual_bracket VARCHAR DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS tweets_so_far INTEGER DEFAULT NULL")
     db.execute(
         """
         CREATE TABLE IF NOT EXISTS paper_config (
@@ -98,7 +100,7 @@ def _trade_select_sql() -> str:
         SELECT id, market_id, bracket, direction, entry_price, size, p_model,
                p_market, kelly, bankroll_before, created_at, status,
                resolved_yes, pnl, question, period_label, market_close_date,
-               actual_bracket
+               actual_bracket, tweets_so_far
         FROM paper_trades
     """
 
@@ -113,6 +115,7 @@ def _serialize_trade(row: tuple) -> PaperTradeRecord:
         period_label=row[15] or "",
         market_close_date=row[16],
         actual_bracket=row[17] if len(row) > 17 else None,
+        tweets_so_far=int(row[18]) if len(row) > 18 and row[18] is not None else None,
         direction=row[3],
         entry_price=float(row[4]),
         size=float(row[5]),
@@ -225,8 +228,8 @@ def create_paper_trade(
         INSERT INTO paper_trades
           (id, market_id, bracket, direction, entry_price, size, p_model,
            p_market, kelly, bankroll_before, created_at, status, question,
-           period_label, market_close_date)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           period_label, market_close_date, tweets_so_far)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         [
             trade_id,
@@ -244,6 +247,7 @@ def create_paper_trade(
             body.question,
             body.period_label,
             body.market_close_date,
+            body.tweets_so_far,
         ],
     )
     _set_bankroll(db, bankroll - body.size)

@@ -35,6 +35,7 @@ def test_paper_trade_create_list_resolve_and_summary(client: TestClient) -> None
         json={
             "market_id": "musk-40-65",
             "bracket": "40-65",
+            "tweets_so_far": 42,
             "direction": "YES",
             "entry_price": 0.5,
             "size": 100.0,
@@ -47,11 +48,13 @@ def test_paper_trade_create_list_resolve_and_summary(client: TestClient) -> None
     created = create_resp.json()
     assert created["id"]
     assert created["status"] == "open"
+    assert created["tweets_so_far"] == 42
     assert created["bankroll_before"] == pytest.approx(1000.0)
 
     list_resp = client.get("/api/paper-trades", params={"status": "open"})
     assert list_resp.status_code == 200
     assert [trade["id"] for trade in list_resp.json()] == [created["id"]]
+    assert list_resp.json()[0]["tweets_so_far"] == 42
 
     summary_resp = client.get("/api/paper-trades/summary")
     assert summary_resp.status_code == 200

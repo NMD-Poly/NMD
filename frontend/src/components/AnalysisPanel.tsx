@@ -181,6 +181,7 @@ function DecisionButtons({
         question: signal.question,
         period_label: periodLabel,
         market_close_date: selectedMarket?.close_date ?? null,
+        tweets_so_far: signal.tweets_so_far,
         direction: 'YES',
         entry_price: pMarket,
         size: paperSize,
