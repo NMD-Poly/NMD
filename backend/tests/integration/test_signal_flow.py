@@ -243,6 +243,52 @@ class TestCountSignalsNetEvGate:
         assert body["recommended_size"] == 0.0
         assert body["size_final"] == 0.0
 
+    def test_count_signal_early_empty_window_blocks_signal_and_size(self, client):
+        count_signals._COUNT_CACHE.clear()
+        now = datetime.now(timezone.utc)
+        payload = {
+            "market_id": "early-empty-window-market",
+            "question": "Will Elon Musk post 50-60 tweets from May 30 to Jun 6, 2026?",
+            "close_date": (now + timedelta(hours=167)).isoformat(),
+            "start_date": (now - timedelta(hours=1)).isoformat(),
+            "p_market": 0.50,
+            "bankroll": 1000,
+            "slug": "early-empty-window-market",
+        }
+        early_empty_result = TweetCountResult(
+            tweets_so_far=0,
+            hours_elapsed=1.0,
+            hours_remaining=167.0,
+            effective_elapsed=1.0,
+            effective_remaining=167.0,
+            rate_per_hour=1.0,
+            expected_total=168.0,
+            p_model=0.80,
+            ci_low=120.0,
+            ci_high=220.0,
+            model_alpha=10.0,
+            model_beta=10.0,
+        )
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=0),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=early_empty_result,
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["edge"] == pytest.approx(0.30, abs=1e-6)
+        assert body["ev_roi_net"] >= body["ev_threshold"]
+        assert body["tweets_so_far"] == 0
+        assert body["direction"] == "NONE"
+        assert body["kelly_fraction"] == 0.0
+        assert body["recommended_size"] == 0.0
+        assert body["size_final"] == 0.0
+
     def test_count_signal_net_ev_above_threshold_allows_no_signal_with_size(self, client):
         count_signals._COUNT_CACHE.clear()
         payload = self._payload("large-no-edge-market", 0.50)

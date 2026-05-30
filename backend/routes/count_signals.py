@@ -41,6 +41,8 @@ router = APIRouter()
 # Calibrated 2026-05-29: backend/scripts/xtracker_ratio.py, 14 samples Apr-May 2026
 # median XTracker/Polymarket ratio = 1.073  →  correction = 1/1.073 = 0.932
 XTRACKER_CORRECTION: float = 0.932
+MIN_OBSERVED: float = 0.15
+MIN_TWEETS: int = 1
 
 _BRACKET_RANGE_RE = re.compile(r"post\s+(\d+)[–\-](\d+)\s+tweets", re.IGNORECASE)
 _BRACKET_OPEN_RE  = re.compile(r"post\s+(\d+)\+\s+tweets",          re.IGNORECASE)
@@ -325,6 +327,7 @@ async def get_count_signal(
     )
 
     g_factor  = gamma_factor(hours_remaining, total_hours)
+    elapsed_fraction = min(1.0, max(0.0, hours_elapsed / total_hours))
 
     p_model = count_result.p_model
     p_market: float | None = None
@@ -358,11 +361,16 @@ async def get_count_signal(
         ev_roi = round(ev.ev_roi, 4)
         ev_roi_net = fee_block.net_ev_roi
         ev_threshold = ev.ev_threshold
+        has_observed_data = (
+            elapsed_fraction >= MIN_OBSERVED
+            or count_result.tweets_so_far >= MIN_TWEETS
+        )
 
         signal_allowed = (
             raw_direction != "NONE"
             and fee_block.net_ev_roi >= ev.ev_threshold
             and hours_remaining >= 6.0
+            and has_observed_data
             and not gap_result.active
         )
 
