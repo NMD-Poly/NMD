@@ -54,12 +54,25 @@
 λ ~ Gamma(α₀, β₀)
 ```
 
-Гиперпараметры откалиброваны методом моментов по 41 историческому окну:
+Гиперпараметры откалиброваны методом моментов по очищенному набору
+из 58 независимых исторических окон:
 ```
-α₀ = 6.353,  β₀ = 4.747
-→ E[λ] = 1.338 твит/эфф-час
+α₀ = 5.2082,  β₀ = 3.8610
+→ E[λ] = 1.349 твит/эфф-час
+→ σ[λ] = 0.591 твит/эфф-час
+→ implied 48h mean = 64.7 твитов
 → параметры логируются при загрузке модели
 ```
+
+Состав prior-набора в коде:
+- 32 exact-count окна: 27 `kaggle_csv`, 4 `xtracker_count`, 1 `reviewed_exact_count`;
+- 26 `polymarket_resolved_bracket` окон, помеченных как `interval_censored`;
+- 10 кандидатов сохранены как excluded metadata: overlapping 48h/72h/168h/192h окна и один структурный DOGE-era outlier.
+
+Для `interval_censored` строк код хранит `count_min/count_max`; midpoint
+используется только как representative point estimate для текущего
+method-of-moments fit. Метод оценки остаётся прежним; изменён только входной
+набор.
 
 Файл: `backend/engine/rate_model.py`, `backend/data/historical_rates.py`.
 

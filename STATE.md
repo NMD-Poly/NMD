@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-05-29 (prior recalibrated)
+- Последнее обновление: 2026-05-30 (clean independent prior recalibrated)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -12,7 +12,7 @@
 Система работает в Режиме B. Последний блок работ закрыл paper trading cleanup, historical import, расширение prior data и chart history. Текущий фокус:
 - ✅ **ACC-01/02/03**: Activity profile + α₀/β₀ лог + h_eff в live предсказаниях
 - ✅ **HT-01**: Kaggle CSV importer + 2024 Q4 / 2025 Q1 окна в `HISTORICAL_WINDOWS`
-- ✅ **CALIB-02**: fetch_resolved_2025.py + 26 окон Q2-Q4 2025 → 67 total; α₀=2.004 β₀=1.290 E[λ]=1.553
+- ✅ **CALIB-03**: `historical_rates.py` очищен до 58 независимых окон (+10 excluded metadata); α₀=5.208 β₀=3.861 E[λ]=1.349
 - ✅ **CHART-01a/b**: `signal_history` backend + LineChart p_model vs p_market
 - 🟡 **HAWK-01**: Исследовать Hawkes Process через Gemini (burst-моделирование)
 - 🔜 **DEPLOY-01**: Docker + хост
@@ -24,7 +24,7 @@
 
 | Слой | Статус | Примечания |
 |------|--------|-----------|
-| Gamma-Poisson модель | ✅ Обновлено | 67 окон; α₀=2.004 β₀=1.290 E[λ]=1.553 твит/эфф-час — параметры логируются при старте |
+| Gamma-Poisson модель | ✅ Обновлено | 58 независимых окон; α₀=5.208 β₀=3.861 E[λ]=1.349 твит/эфф-час — параметры логируются при старте |
 | XTracker tweet count | ✅ Исправлено | RT включены, 113 vs 99 Polymarket (~14% delta, API не отдаёт reply metadata) |
 | Activity profile | ✅ Обновлено | EMA blend η=0.15 из 781 постов; mean=1.0 min=0.067 max=1.798 |
 | Fees, Kelly, EV, Gamma | ✅ Готово | Все модули реализованы и протестированы |
@@ -39,7 +39,7 @@
 | Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
 | Brier α-коррекция | ⚠️ Структурно готово | Ждёт ≥ 50 разрешённых BUY |
 | Backtesting | ✅ Верифицировано | 10 market scenarios; Brier 0.0161–0.0748 на 25/50/75%; ROI +412.4% |
-| historical_rates.py helper | ✅ Готово | 41 окно в prior; add_resolved_market() + валидация + 8 unit-тестов |
+| historical_rates.py helper | ✅ Готово | 58 clean prior windows + 10 excluded metadata; add_resolved_market() + validation tests |
 | Signal history chart | ✅ Готово | `GET /api/signal-history` + LineChart p_model vs p_market |
 | BUG-02: MARKET=0¢ / ложные YES | ✅ Исправлено | p_market=null → "—" в UI; 239 тестов ✅; TS чистый |
 
@@ -83,7 +83,7 @@
 | Activity profile (activity_profile.py) | ✅ |
 | compute_bracket_probability() | ✅ |
 | POST /api/count-signals | ✅ |
-| Historical resolved windows (historical_rates.py) | ✅ 41 окно |
+| Historical resolved windows (historical_rates.py) | ✅ 58 clean + 10 excluded metadata |
 | XTracker tweet count (xtracker_count.py) | ✅ |
 | Market discovery: Gamma tag + XTracker slugs | ✅ |
 | Параллельный fetch (asyncio.gather) | ✅ |
@@ -179,7 +179,7 @@ LOG_LEVEL=INFO
 
 | Метрика | Цель | Текущее |
 |---------|------|---------|
-| Окон в historical_rates.py | ≥ 20 | 67 ✅ |
+| Окон в historical_rates.py | ≥ 20 | 58 clean + 10 excluded metadata ✅ |
 | Разрешённых BUY-решений | ≥ 50 (для Brier α) | 0 (начало) |
 | Brier score (backtest, held-out) | ≤ 0.20 | **0.0161–0.0748 ✅** на 25/50/75% |
 | Процент побед на BUY | ≥ 58% | **64.4% ✅** |

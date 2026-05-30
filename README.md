@@ -122,7 +122,7 @@ docs/
 
 The project becomes investable only after live validation:
 
-- 20+ historical windows added to `historical_rates.py` (current: 41)
+- 20+ historical windows added to `historical_rates.py` (current: 58 clean + 10 excluded metadata)
 - 50+ resolved BUY decisions logged through `AnalysisPanel`
 - Brier score stays `≤ 0.20` out of sample
 - BUY win rate stays `≥ 58%`

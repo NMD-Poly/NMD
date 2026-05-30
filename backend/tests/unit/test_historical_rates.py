@@ -5,13 +5,20 @@ import duckdb
 import pytest
 
 from backend.data.historical_rates import (
+    CALIBRATION_WINDOWS,
+    HISTORICAL_WINDOWS,
     RESOLVED_MARKETS,
+    SEM_INTERVAL,
     _bracket_midpoint,
     _parse_actual_bracket,
     _parse_period_hours,
     add_resolved_market,
+    excluded_historical_windows,
+    find_overlapping_windows,
+    included_historical_windows,
     load_paper_trade_windows,
 )
+from backend.engine.rate_model import GammaPoissonModel
 
 
 def test_add_resolved_market_appends_entry() -> None:
@@ -89,6 +96,43 @@ def test_parse_period_hours_from_label() -> None:
     assert _parse_period_hours("May 5–7 2026 (48.5h)") == 48.5
     assert _parse_period_hours("May 5–12 2026") == 168.0
     assert _parse_period_hours(None) == 168.0
+
+
+def test_included_historical_windows_are_independent() -> None:
+    included = included_historical_windows()
+
+    assert len(HISTORICAL_WINDOWS) == 58
+    assert len(included) == len(HISTORICAL_WINDOWS)
+    assert find_overlapping_windows(included) == []
+    assert len({(window.start, window.end) for window in included}) == len(included)
+
+
+def test_excluded_historical_windows_keep_audit_reason() -> None:
+    excluded = excluded_historical_windows()
+
+    assert excluded
+    assert all(window.exclusion_reason for window in excluded)
+
+
+def test_interval_censored_windows_use_midpoint_representative() -> None:
+    window = next(
+        item
+        for item in CALIBRATION_WINDOWS
+        if item.count_semantics == SEM_INTERVAL
+        and item.start.isoformat() == "2026-01-19"
+    )
+
+    assert (window.count_min, window.count_max) == (90, 114)
+    assert window.representative_count == 102
+    assert window.as_fit_tuple() == (102, 48.0)
+
+
+def test_clean_historical_prior_parameters() -> None:
+    model = GammaPoissonModel.fit(HISTORICAL_WINDOWS)
+
+    assert model.alpha == pytest.approx(5.2082)
+    assert model.beta == pytest.approx(3.8610)
+    assert model.prior_mean_rate == pytest.approx(1.3489, rel=1e-4)
 
 
 def test_load_paper_trade_windows_reads_distinct_resolved_winners() -> None:

@@ -1,20 +1,25 @@
 """Historical Musk tweet-count windows for Bayesian prior calibration.
 
-Data collected from resolved Polymarket tweet-count markets (xtracker source).
-Each entry: (tweet_count, window_hours).
+The production prior is fitted from the independent subset of
+``CALIBRATION_WINDOWS``. ``HISTORICAL_WINDOWS`` remains the tuple view consumed
+by ``GammaPoissonModel.fit()``.
 
-Where the market resolved to a bracket (not exact count), we use the bracket
-midpoint as the best estimate.
+Count semantics matter:
+- ``exact`` rows are observed counts from a reviewed count source.
+- ``interval_censored`` rows are resolved market brackets. They expose only
+  ``count_min``/``count_max``; the midpoint is a representative point estimate
+  for the current method-of-moments fit, not an exact observed count.
 
-Sources
--------
-- polymarket.com event pages (resolved markets, 100% probability bracket)
-- xtracker.polymarket.com Post Counter (counts posts + reposts + quotes, excl. replies)
+Overlapping candidates are retained as excluded metadata so future audits can
+see what was deliberately left out of the prior.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import date
 import logging
 import re
+from typing import Literal, Sequence
 
 import duckdb
 
@@ -31,123 +36,342 @@ _BRACKET_LESS_THAN_RE = re.compile(r"^\s*(?:less\s+than|<)\s*(\d+)\s*$", re.IGNO
 _PERIOD_HOURS_RE = re.compile(r"\((\d+(?:\.\d+)?)\s*h\)", re.IGNORECASE)
 _DEFAULT_WINDOW_HOURS = 168.0
 
-# ── Resolved market data ──────────────────────────────────────────────────────
+CountSemantics = Literal["exact", "interval_censored"]
+WindowSource = Literal[
+    "kaggle_csv",
+    "polymarket_resolved_bracket",
+    "reviewed_exact_count",
+    "xtracker_count",
+]
+
+SEM_EXACT: CountSemantics = "exact"
+SEM_INTERVAL: CountSemantics = "interval_censored"
+SOURCE_KAGGLE: WindowSource = "kaggle_csv"
+SOURCE_POLYMARKET_BRACKET: WindowSource = "polymarket_resolved_bracket"
+SOURCE_REVIEWED_EXACT: WindowSource = "reviewed_exact_count"
+SOURCE_XTRACKER: WindowSource = "xtracker_count"
+
+
+@dataclass(frozen=True)
+class HistoricalWindow:
+    """One historical count window with explicit source and count semantics."""
+
+    start: date
+    end: date
+    hours: float
+    count_min: int
+    count_max: int | None
+    source: WindowSource
+    count_semantics: CountSemantics
+    include_in_prior: bool = True
+    exclusion_reason: str = ""
+    notes: str = ""
+
+    def __post_init__(self) -> None:
+        if self.end <= self.start:
+            raise ValueError(f"{self.label} end must be after start")
+        if self.hours <= 0:
+            raise ValueError(f"{self.label} hours must be positive")
+        if self.count_min < 0:
+            raise ValueError(f"{self.label} count_min must be non-negative")
+        if self.count_semantics == SEM_EXACT and self.count_max is not None:
+            raise ValueError(f"{self.label} exact rows must not set count_max")
+        if self.count_semantics == SEM_INTERVAL:
+            if self.count_max is None:
+                raise ValueError(f"{self.label} interval rows must set count_max")
+            if self.count_max < self.count_min:
+                raise ValueError(f"{self.label} count_max must be >= count_min")
+        if not self.include_in_prior and not self.exclusion_reason:
+            raise ValueError(f"{self.label} excluded rows must explain why")
+
+    @property
+    def label(self) -> str:
+        return f"{self.start.isoformat()}..{self.end.isoformat()}"
+
+    @property
+    def representative_count(self) -> int:
+        """Point estimate passed to the current method-of-moments fit."""
+        if self.count_semantics == SEM_EXACT:
+            return self.count_min
+        if self.count_max is None:
+            return int(self.count_min * 1.25)
+        return (self.count_min + self.count_max) // 2
+
+    @property
+    def rate(self) -> float:
+        return self.representative_count / self.hours
+
+    def as_fit_tuple(self) -> tuple[int, float]:
+        return self.representative_count, self.hours
+
+
+def _d(value: str) -> date:
+    return date.fromisoformat(value)
+
+
+def _exact(
+    start: str,
+    end: str,
+    count: int,
+    hours: float,
+    source: WindowSource,
+    *,
+    include_in_prior: bool = True,
+    exclusion_reason: str = "",
+    notes: str = "",
+) -> HistoricalWindow:
+    return HistoricalWindow(
+        start=_d(start),
+        end=_d(end),
+        hours=hours,
+        count_min=count,
+        count_max=None,
+        source=source,
+        count_semantics=SEM_EXACT,
+        include_in_prior=include_in_prior,
+        exclusion_reason=exclusion_reason,
+        notes=notes,
+    )
+
+
+def _interval(
+    start: str,
+    end: str,
+    bracket_min: int,
+    bracket_max: int,
+    hours: float,
+    source: WindowSource = SOURCE_POLYMARKET_BRACKET,
+    *,
+    include_in_prior: bool = True,
+    exclusion_reason: str = "",
+    notes: str = "",
+) -> HistoricalWindow:
+    return HistoricalWindow(
+        start=_d(start),
+        end=_d(end),
+        hours=hours,
+        count_min=bracket_min,
+        count_max=bracket_max,
+        source=source,
+        count_semantics=SEM_INTERVAL,
+        include_in_prior=include_in_prior,
+        exclusion_reason=exclusion_reason,
+        notes=notes,
+    )
+
+
+# ── Historical calibration data ──────────────────────────────────────────────
 #
-# Format: (tweet_count, window_hours)
-#
-# Brackets resolved via xtracker.  Where exact count known, we use it.
-# Where only bracket is known, we use the bracket midpoint.
-# Anomalous events are flagged with a comment.
+# Dates are stored as [start, end) UTC dates. Interval-censored bracket rows use
+# midpoint representative counts only when converted to HISTORICAL_WINDOWS.
+
+CALIBRATION_WINDOWS: list[HistoricalWindow] = [
+    # ── 2024 Q4 + 2025 Q1 exact weekly windows (source=kaggle_csv) ───────────
+    _exact("2024-09-30", "2024-10-07", 199, 168.0, SOURCE_KAGGLE),
+    _exact("2024-10-07", "2024-10-14", 91, 168.0, SOURCE_KAGGLE),
+    _exact("2024-10-14", "2024-10-21", 183, 168.0, SOURCE_KAGGLE),
+    _exact("2024-10-21", "2024-10-28", 159, 168.0, SOURCE_KAGGLE),
+    _exact("2024-10-28", "2024-11-04", 252, 168.0, SOURCE_KAGGLE),
+    _exact("2024-11-04", "2024-11-11", 182, 168.0, SOURCE_KAGGLE),
+    _exact("2024-11-11", "2024-11-18", 215, 168.0, SOURCE_KAGGLE),
+    _exact("2024-11-18", "2024-11-25", 272, 168.0, SOURCE_KAGGLE),
+    _exact("2024-11-25", "2024-12-02", 170, 168.0, SOURCE_KAGGLE),
+    _exact("2024-12-02", "2024-12-09", 101, 168.0, SOURCE_KAGGLE),
+    _exact("2024-12-09", "2024-12-16", 180, 168.0, SOURCE_KAGGLE),
+    _exact("2024-12-16", "2024-12-23", 260, 168.0, SOURCE_KAGGLE),
+    _exact("2024-12-23", "2024-12-30", 70, 168.0, SOURCE_KAGGLE),
+    _exact("2024-12-30", "2025-01-06", 215, 168.0, SOURCE_KAGGLE),
+    _exact("2025-01-06", "2025-01-13", 267, 168.0, SOURCE_KAGGLE),
+    _exact("2025-01-13", "2025-01-20", 139, 168.0, SOURCE_KAGGLE),
+    _exact("2025-01-20", "2025-01-27", 113, 168.0, SOURCE_KAGGLE),
+    _exact("2025-01-27", "2025-02-03", 183, 168.0, SOURCE_KAGGLE),
+    _exact("2025-02-03", "2025-02-10", 292, 168.0, SOURCE_KAGGLE),
+    _exact("2025-02-10", "2025-02-17", 293, 168.0, SOURCE_KAGGLE),
+    _exact("2025-02-17", "2025-02-24", 303, 168.0, SOURCE_KAGGLE),
+    _exact("2025-02-24", "2025-03-03", 299, 168.0, SOURCE_KAGGLE),
+    _exact("2025-03-03", "2025-03-10", 179, 168.0, SOURCE_KAGGLE),
+    _exact("2025-03-10", "2025-03-17", 151, 168.0, SOURCE_KAGGLE),
+    _exact("2025-03-17", "2025-03-24", 230, 168.0, SOURCE_KAGGLE),
+    _exact("2025-03-24", "2025-03-31", 411, 168.0, SOURCE_KAGGLE, notes="burst anomaly retained"),
+    _exact("2025-03-31", "2025-04-07", 260, 168.0, SOURCE_KAGGLE),
+
+    # ── 2025 resolved bracket windows (source=polymarket_resolved_bracket) ───
+    _interval("2025-04-11", "2025-04-18", 155, 169, 168.0),
+    _interval("2025-04-18", "2025-04-25", 205, 219, 168.0),
+    _interval("2025-04-25", "2025-05-02", 155, 169, 168.0),
+    _interval("2025-05-02", "2025-05-09", 230, 244, 168.0),
+    _interval("2025-05-09", "2025-05-16", 255, 269, 168.0),
+    _interval("2025-05-16", "2025-05-23", 155, 169, 168.0),
+    _interval("2025-05-23", "2025-05-30", 130, 144, 168.0),
+    _interval("2025-05-30", "2025-06-06", 280, 294, 168.0),
+    _interval(
+        "2025-06-03",
+        "2025-06-06",
+        320,
+        334,
+        72.0,
+        include_in_prior=False,
+        exclusion_reason="overlaps included 2025-05-30..2025-06-06 weekly window",
+    ),
+    _interval(
+        "2025-06-05",
+        "2025-06-13",
+        180,
+        194,
+        192.0,
+        include_in_prior=False,
+        exclusion_reason="overlaps included 2025-05-30..2025-06-06 weekly window",
+    ),
+    _interval("2025-06-13", "2025-06-20", 145, 159, 168.0),
+    _interval("2025-06-20", "2025-06-27", 130, 144, 168.0),
+    _interval("2025-06-27", "2025-07-04", 165, 179, 168.0),
+    _interval("2025-07-04", "2025-07-11", 150, 164, 168.0),
+    _interval("2025-07-11", "2025-07-18", 180, 194, 168.0),
+    _interval("2025-07-18", "2025-07-25", 195, 209, 168.0),
+    _interval("2025-07-25", "2025-08-01", 150, 164, 168.0),
+    _interval("2025-08-01", "2025-08-08", 311, 325, 168.0),
+    _interval(
+        "2025-08-05",
+        "2025-08-08",
+        360,
+        374,
+        72.0,
+        include_in_prior=False,
+        exclusion_reason="overlaps included 2025-08-01..2025-08-08 weekly window",
+    ),
+    _interval("2025-08-08", "2025-08-15", 580, 594, 168.0),
+    _interval(
+        "2025-08-12",
+        "2025-08-15",
+        505,
+        519,
+        72.0,
+        include_in_prior=False,
+        exclusion_reason="overlaps included 2025-08-08..2025-08-15 weekly window",
+    ),
+    _interval("2025-08-15", "2025-08-22", 117, 131, 168.0),
+    _interval(
+        "2025-08-19",
+        "2025-08-22",
+        225,
+        239,
+        72.0,
+        include_in_prior=False,
+        exclusion_reason="overlaps included 2025-08-15..2025-08-22 weekly window",
+    ),
+    _interval("2025-08-22", "2025-08-29", 195, 209, 168.0),
+    _interval("2025-08-29", "2025-09-05", 493, 507, 168.0),
+    _interval("2025-09-05", "2025-09-12", 222, 236, 168.0),
+    _interval("2025-10-28", "2025-11-04", 200, 219, 168.0),
+
+    # ── 2025/2026 reviewed resolved windows ─────────────────────────────────
+    _interval(
+        "2025-12-30",
+        "2026-01-07",
+        520,
+        539,
+        192.0,
+        notes="post-DOGE-inauguration high-activity period retained",
+    ),
+    _interval("2026-01-19", "2026-01-21", 90, 114, 48.0),
+    _interval("2026-01-30", "2026-02-06", 280, 299, 168.0),
+    _interval(
+        "2026-01-31",
+        "2026-02-03",
+        65,
+        89,
+        72.0,
+        include_in_prior=False,
+        exclusion_reason="overlaps included 2026-01-30..2026-02-06 weekly window",
+    ),
+    _interval(
+        "2026-02-02",
+        "2026-02-04",
+        90,
+        114,
+        48.0,
+        include_in_prior=False,
+        exclusion_reason="overlaps included 2026-01-30..2026-02-06 weekly window",
+    ),
+    _interval("2026-03-30", "2026-04-01", 90, 114, 48.0),
+    _exact("2026-04-07", "2026-04-14", 324, 168.0, SOURCE_XTRACKER),
+    _exact("2026-04-14", "2026-04-21", 216, 168.0, SOURCE_XTRACKER),
+    _exact("2026-04-21", "2026-04-28", 235, 168.0, SOURCE_XTRACKER),
+    _exact("2026-04-28", "2026-05-05", 158, 168.0, SOURCE_REVIEWED_EXACT),
+    _exact(
+        "2026-05-01",
+        "2026-05-08",
+        164,
+        168.0,
+        SOURCE_REVIEWED_EXACT,
+        include_in_prior=False,
+        exclusion_reason="overlaps included 2026-04-28..2026-05-05 and 2026-05-05..2026-05-12 windows",
+    ),
+    _exact(
+        "2026-05-04",
+        "2026-05-06",
+        34,
+        48.0,
+        SOURCE_REVIEWED_EXACT,
+        include_in_prior=False,
+        exclusion_reason="overlaps included 2026-04-28..2026-05-05 and 2026-05-05..2026-05-12 windows",
+        notes="OpenAI lawsuit trial reduced posting",
+    ),
+    _exact(
+        "2026-05-05",
+        "2026-05-12",
+        122,
+        168.0,
+        SOURCE_XTRACKER,
+        notes="known XTracker/Polymarket count delta for this period",
+    ),
+
+    # ── Excluded structural outlier ──────────────────────────────────────────
+    _interval(
+        "2025-02-21",
+        "2025-02-28",
+        750,
+        799,
+        168.0,
+        include_in_prior=False,
+        exclusion_reason="structurally different DOGE-era/political transition burst regime",
+    ),
+]
+
+
+def included_historical_windows() -> list[HistoricalWindow]:
+    """Return source-annotated windows included in the production prior."""
+    return [window for window in CALIBRATION_WINDOWS if window.include_in_prior]
+
+
+def excluded_historical_windows() -> list[HistoricalWindow]:
+    """Return retained-but-excluded windows with audit reasons."""
+    return [window for window in CALIBRATION_WINDOWS if not window.include_in_prior]
+
+
+def find_overlapping_windows(
+    windows: Sequence[HistoricalWindow],
+) -> list[tuple[HistoricalWindow, HistoricalWindow]]:
+    """Return overlapping pairs in a set of date-bounded windows."""
+    ordered = sorted(windows, key=lambda window: (window.start, window.end, window.label))
+    overlaps: list[tuple[HistoricalWindow, HistoricalWindow]] = []
+    for index, current in enumerate(ordered):
+        for previous in ordered[:index]:
+            if current.start < previous.end and previous.start < current.end:
+                overlaps.append((previous, current))
+    return overlaps
+
+
+def _source_mix(windows: Sequence[HistoricalWindow]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for window in windows:
+        counts[window.source] = counts.get(window.source, 0) + 1
+        counts[window.count_semantics] = counts.get(window.count_semantics, 0) + 1
+    return counts
+
 
 HISTORICAL_WINDOWS: list[tuple[int, float]] = [
-
-    # ── 48h windows ──────────────────────────────────────────────────────────
-    # Jan 19–21 2026  bracket 90-114  →  midpoint 102
-    (102, 48.0),
-    # Feb 2–4 2026   bracket 90-114  →  midpoint 102
-    (102, 48.0),
-    # Mar 30–Apr 1 2026  bracket 90-114  →  midpoint 102  (~30-38 posts/day)
-    (102, 48.0),
-    # May 4–6 2026  ANOMALY: OpenAI lawsuit trial reduced posting to 34 posts
-    (34,  48.0),
-
-    # ── 72h windows ──────────────────────────────────────────────────────────
-    # Jan 31–Feb 2 2026  bracket 65-89  →  midpoint 77
-    (77,  72.0),
-
-    # ── 168h (7-day) windows ─────────────────────────────────────────────────
-    # ── 2024 Q4 + 2025 Q1 (Kaggle dataset) ───────────────────────────────────
-
-    # ── 2024 Q4 (Oct–Dec) ────────────────────────────────────────────────────
-    ( 199, 168.0),  # 2024-09-30 – 2024-10-06
-    (  91, 168.0),  # 2024-10-07 – 2024-10-13
-    ( 183, 168.0),  # 2024-10-14 – 2024-10-20
-    ( 159, 168.0),  # 2024-10-21 – 2024-10-27
-    ( 252, 168.0),  # 2024-10-28 – 2024-11-03
-    ( 182, 168.0),  # 2024-11-04 – 2024-11-10
-    ( 215, 168.0),  # 2024-11-11 – 2024-11-17
-    ( 272, 168.0),  # 2024-11-18 – 2024-11-24
-    ( 170, 168.0),  # 2024-11-25 – 2024-12-01
-    ( 101, 168.0),  # 2024-12-02 – 2024-12-08
-    ( 180, 168.0),  # 2024-12-09 – 2024-12-15
-    ( 260, 168.0),  # 2024-12-16 – 2024-12-22
-    (  70, 168.0),  # 2024-12-23 – 2024-12-29
-
-    # ── 2025 Q1 (Jan–Mar) ────────────────────────────────────────────────────
-    ( 215, 168.0),  # 2024-12-30 – 2025-01-05
-    ( 267, 168.0),  # 2025-01-06 – 2025-01-12
-    ( 139, 168.0),  # 2025-01-13 – 2025-01-19
-    ( 113, 168.0),  # 2025-01-20 – 2025-01-26
-    ( 183, 168.0),  # 2025-01-27 – 2025-02-02
-    ( 292, 168.0),  # 2025-02-03 – 2025-02-09
-    ( 293, 168.0),  # 2025-02-10 – 2025-02-16
-    ( 303, 168.0),  # 2025-02-17 – 2025-02-23
-    ( 299, 168.0),  # 2025-02-24 – 2025-03-02
-    ( 179, 168.0),  # 2025-03-03 – 2025-03-09
-    ( 151, 168.0),  # 2025-03-10 – 2025-03-16
-    ( 230, 168.0),  # 2025-03-17 – 2025-03-23
-    ( 411, 168.0),  # 2025-03-24 – 2025-03-30  # ANOMALY: burst
-    ( 260, 168.0),  # 2025-03-31 – 2025-04-06
-
-    # ── 2025 Q2 (Apr–Jun) ────────────────────────────────────────────────────
-    (162, 168.0),  # 2025-04-11 – 2025-04-17
-    (212, 168.0),  # 2025-04-18 – 2025-04-24
-    (162, 168.0),  # 2025-04-25 – 2025-05-01
-    (237, 168.0),  # 2025-05-02 – 2025-05-08
-    (262, 168.0),  # 2025-05-09 – 2025-05-15
-    (162, 168.0),  # 2025-05-16 – 2025-05-22
-    (137, 168.0),  # 2025-05-23 – 2025-05-29
-    (287, 168.0),  # 2025-05-30 – 2025-06-05
-    (327, 72.0),  # 2025-06-03 – 2025-06-05
-    (187, 192.0),  # 2025-06-05 – 2025-06-12
-    (152, 168.0),  # 2025-06-13 – 2025-06-19
-    (137, 168.0),  # 2025-06-20 – 2025-06-26
-    (172, 168.0),  # 2025-06-27 – 2025-07-03
-
-    # ── 2025 Q3 (Jul–Sep) ────────────────────────────────────────────────────
-    (157, 168.0),  # 2025-07-04 – 2025-07-10
-    (187, 168.0),  # 2025-07-11 – 2025-07-17
-    (202, 168.0),  # 2025-07-18 – 2025-07-24
-    (157, 168.0),  # 2025-07-25 – 2025-07-31
-    (318, 168.0),  # 2025-08-01 – 2025-08-07
-    (367, 72.0),  # 2025-08-05 – 2025-08-07
-    (587, 168.0),  # 2025-08-08 – 2025-08-14
-    (512, 72.0),  # 2025-08-12 – 2025-08-14
-    (124, 168.0),  # 2025-08-15 – 2025-08-21
-    (232, 72.0),  # 2025-08-19 – 2025-08-21
-    (202, 168.0),  # 2025-08-22 – 2025-08-28
-    (500, 168.0),  # 2025-08-29 – 2025-09-04
-    (229, 168.0),  # 2025-09-05 – 2025-09-11
-
-    # ── 2025 Q4 (Oct–Dec) ────────────────────────────────────────────────────
-    # Oct 28–Nov 4 2025   bracket 200-219  →  midpoint 209
-    (209, 168.0),
-    # Jan 30–Feb 6 2026   bracket 280-299  →  midpoint 289
-    (289, 168.0),
-    # Apr 28–May 5 2026   exact: 158 posts
-    (158, 168.0),
-    # May 1–8 2026        exact: 164 posts
-    (164, 168.0),
-    # Apr 7–14 2026  exact via XTracker: 324 posts
-    (324, 168.0),
-    # Apr 14–21 2026  exact via XTracker: 216 posts
-    (216, 168.0),
-    # Apr 21–28 2026  exact via XTracker: 235 posts
-    (235, 168.0),
-    # May 5–12 2026  XTracker: 122 posts (~14% over Polymarket 99, known)
-    (122, 168.0),
-
-    # ── 192h (8-day) windows ─────────────────────────────────────────────────
-    # Dec 30 2025–Jan 6 2026  bracket 520-539  →  midpoint 529
-    # (post-DOGE-inauguration period, high activity)
-    (529, 192.0),
-
-    # ── EXCLUDED OUTLIERS ─────────────────────────────────────────────────────
-    # Feb 21–28 2025  bracket 750-799  →  midpoint 775  (168h)
-    # Peak DOGE-era + political transition: 4.6 tweets/hr vs ~1.5 recent avg.
-    # Excluded: represents a structurally different activity regime.
-    # Uncomment if you want to model that era:
-    # (775, 168.0),
+    window.as_fit_tuple() for window in included_historical_windows()
 ]
 
 
@@ -208,7 +432,12 @@ def _has_paper_trades_table(conn: duckdb.DuckDBPyConnection) -> bool:
 def load_paper_trade_windows(
     conn: duckdb.DuckDBPyConnection,
 ) -> list[tuple[int, float]]:
-    """Return resolved paper-trade windows suitable for GammaPoissonModel.fit()."""
+    """Return resolved paper-trade windows suitable for GammaPoissonModel.fit().
+
+    ``actual_bracket`` is interval-censored when it stores a bracket label, so
+    this runtime path mirrors historical bracket rows and exports a midpoint
+    representative count for the current method-of-moments fit.
+    """
     if not _has_paper_trades_table(conn):
         return []
 
@@ -308,14 +537,26 @@ def add_resolved_market(
 def load_model():
     """Return a GammaPoissonModel fitted from HISTORICAL_WINDOWS.
 
-    Falls back to default priors (α=5.1, β=3.2) if HISTORICAL_WINDOWS < 3.
-    Those defaults are themselves derived from the 2026 data above.
+    Falls back to default priors if fewer than three fit windows are available.
+    Defaults are synchronized with the cleaned independent historical prior.
     """
     from backend.engine.rate_model import GammaPoissonModel
 
+    overlaps = find_overlapping_windows(included_historical_windows())
+    if overlaps:
+        labels = ", ".join(f"{left.label}/{right.label}" for left, right in overlaps)
+        raise ValueError(f"Included historical calibration windows overlap: {labels}")
+
+    historical_mix = _source_mix(included_historical_windows())
     live_windows = load_live_calibration_windows()
     calibration_windows = HISTORICAL_WINDOWS + live_windows
     model = GammaPoissonModel.fit(calibration_windows)
+    logger.info(
+        "Historical calibration: %d included, %d excluded; source/semantics mix=%s",
+        len(HISTORICAL_WINDOWS),
+        len(excluded_historical_windows()),
+        historical_mix,
+    )
     logger.info(
         "Live calibration: +%d windows from paper_trades (total %d)",
         len(live_windows),

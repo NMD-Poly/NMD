@@ -31,7 +31,7 @@ A code bug can break the app. A calibration bug can lose money. Tests must cover
 Current baseline from local verification:
 
 - `239 passed` across backend unit and integration tests.
-- Backtest fixture runs on 10 market scenarios; model prior calibration uses 41 `HISTORICAL_WINDOWS`.
+- Backtest fixture runs on 10 market scenarios; model prior calibration uses 58 clean `HISTORICAL_WINDOWS`.
 - Latest backtest headline: Brier `0.0748 / 0.0388 / 0.0161` at 25% / 50% / 75% elapsed.
 
 ## 3. Core Regression Requirements
