@@ -3,7 +3,11 @@
 import asyncio
 
 from backend.data import polymarket
-from backend.data.polymarket import _parse_market, fetch_market_by_id
+from backend.data.polymarket import (
+    _fetch_musk_markets_from_gamma,
+    _parse_market,
+    fetch_market_by_id,
+)
 
 
 def test_parse_market_reads_resolution_fields() -> None:
@@ -17,12 +21,15 @@ def test_parse_market_reads_resolution_fields() -> None:
             "endDate": "2026-05-09T16:00:00Z",
             "resolved": "true",
             "winner": "yes",
+            "feeSchedule": {"rate": 0.05, "exponent": 1},
         }
     )
 
     assert market is not None
     assert market.resolved is True
     assert market.winner == "YES"
+    assert market.fee_rate == 0.05
+    assert market.fee_exponent == 1.0
 
 
 def test_fetch_market_by_id_falls_back_to_closed_markets(
@@ -78,3 +85,124 @@ def test_fetch_market_by_id_falls_back_to_closed_markets(
     assert market is not None
     assert market.resolved is True
     assert market.winner == "YES"
+
+
+def test_gamma_discovery_does_not_send_active_filter(monkeypatch) -> None:
+    calls: list[dict] = []
+
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> list[dict]:
+            return [
+                {
+                    "slug": "elon-musk-tweets-june-2-9",
+                    "startTime": "2999-06-02T16:00:00Z",
+                    "active": False,
+                    "markets": [
+                        {
+                            "conditionId": "0xfuture",
+                            "question": "Will Elon Musk post 40-65 tweets from June 2 to June 9?",
+                            "outcomePrices": '["0.42", "0.58"]',
+                            "endDate": "2999-06-09T16:00:00Z",
+                            "active": False,
+                            "resolved": False,
+                        },
+                        {
+                            "conditionId": "0xclosed",
+                            "question": "Will Elon Musk post 65-80 tweets from June 2 to June 9?",
+                            "outcomePrices": '["0", "1"]',
+                            "endDate": "2000-06-09T16:00:00Z",
+                            "resolved": False,
+                        },
+                        {
+                            "conditionId": "0xresolved",
+                            "question": "Will Elon Musk post 80-100 tweets from June 2 to June 9?",
+                            "outcomePrices": '["1", "0"]',
+                            "endDate": "2999-06-09T16:00:00Z",
+                            "resolved": True,
+                        }
+                    ],
+                }
+            ]
+
+    class FakeAsyncClient:
+        def __init__(self, timeout: float) -> None:
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def get(self, url: str, params: dict) -> FakeResponse:
+            calls.append(params)
+            return FakeResponse()
+
+    monkeypatch.setattr(polymarket.httpx, "AsyncClient", FakeAsyncClient)
+
+    markets = asyncio.run(_fetch_musk_markets_from_gamma())
+
+    assert calls[0] == {"closed": "false", "tag": "Elon Musk", "limit": 200}
+    assert all("active" not in params for params in calls)
+    assert [market.id for market in markets] == ["0xfuture"]
+    assert markets[0].start_date == "2999-06-02T16:00:00Z"
+
+
+def test_gamma_discovery_uses_series_fallback_when_tag_search_is_sparse(
+    monkeypatch,
+) -> None:
+    calls: list[dict] = []
+
+    class FakeResponse:
+        def __init__(self, payload: list[dict]) -> None:
+            self.payload = payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> list[dict]:
+            return self.payload
+
+    class FakeAsyncClient:
+        def __init__(self, timeout: float) -> None:
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def get(self, url: str, params: dict) -> FakeResponse:
+            calls.append(params)
+            if params.get("series_slug") == "elon-tweets":
+                return FakeResponse(
+                    [
+                        {
+                            "slug": "elon-musk-tweets-june-9-16",
+                            "startTime": "2999-06-09T16:00:00Z",
+                            "markets": [
+                                {
+                                    "conditionId": "0xseries",
+                                    "question": "Will Elon Musk post 65-89 tweets from June 9 to June 16?",
+                                    "outcomePrices": '["0.25", "0.75"]',
+                                    "endDate": "2999-06-16T16:00:00Z",
+                                }
+                            ],
+                        }
+                    ]
+                )
+            return FakeResponse([])
+
+    monkeypatch.setattr(polymarket.httpx, "AsyncClient", FakeAsyncClient)
+
+    markets = asyncio.run(_fetch_musk_markets_from_gamma())
+
+    assert calls == [
+        {"closed": "false", "tag": "Elon Musk", "limit": 200},
+        {"closed": "false", "series_slug": "elon-tweets", "limit": 200},
+    ]
+    assert [market.id for market in markets] == ["0xseries"]

@@ -15,6 +15,7 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 import httpx
 
@@ -23,8 +24,10 @@ logger = logging.getLogger(__name__)
 GAMMA_API = "https://gamma-api.polymarket.com"
 XTRACKER_API = "https://xtracker.polymarket.com/api"
 XTRACKER_MUSK_USER_ID = "c4e2a911-36ec-4453-8a39-1edb5e6b2969"
+ELON_TWEETS_SERIES_SLUG = "elon-tweets"
 REQUEST_TIMEOUT = 10.0
 MAX_RETRIES = 3
+MIN_TAG_MARKETS_BEFORE_SERIES_FALLBACK = 3
 
 MUSK_KEYWORDS = [
     "elon", "musk", "tesla", "spacex", "doge", "dogecoin",
@@ -203,19 +206,72 @@ def _is_tweet_count_market(question: str) -> bool:
     return "tweet" in q or ("post" in q and ("musk" in q or "elon" in q or "@" in q))
 
 
+def _parse_gamma_datetime(value: str | None) -> datetime | None:
+    if not value:
+        return None
+
+    raw = value.strip()
+    if not raw:
+        return None
+
+    try:
+        if "T" not in raw:
+            raw = f"{raw}T16:00:00Z"
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _market_closes_after_now(market: PolymarketMarket, now: datetime) -> bool:
+    close_dt = _parse_gamma_datetime(market.close_date)
+    return close_dt is not None and close_dt > now
+
+
+def _markets_from_events(
+    events: list[dict],
+    *,
+    now: datetime,
+    seen: set[str] | None = None,
+) -> list[PolymarketMarket]:
+    out: list[PolymarketMarket] = []
+    seen = seen if seen is not None else set()
+
+    for event in events:
+        slug = event.get("slug") or None
+        event_start = event.get("startTime") or event.get("startDate") or None
+        raw_markets: list[dict] = event.get("markets", [])
+
+        for raw in raw_markets:
+            m = _parse_market(raw, event_slug=slug)
+            if m is None or m.id in seen:
+                continue
+            if m.resolved:
+                continue
+            if not _market_closes_after_now(m, now):
+                continue
+            if not _is_tweet_count_market(m.question):
+                continue
+            m.start_date = event_start
+            seen.add(m.id)
+            out.append(m)
+
+    return out
+
+
 async def _fetch_musk_markets_from_gamma() -> list[PolymarketMarket]:
     """Discover Musk tweet-count markets via Gamma /events tag search.
 
     Primary discovery path — works without XTracker, no geo-blocking.
     """
-    from datetime import datetime, timezone
-
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(timezone.utc)
     params = {
-        "active": "true",
         "closed": "false",
         "tag": "Elon Musk",
-        "limit": 100,
+        "limit": 200,
     }
 
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
@@ -227,27 +283,25 @@ async def _fetch_musk_markets_from_gamma() -> list[PolymarketMarket]:
             logger.warning("Gamma events tag search failed: %s", exc)
             return []
 
-    out: list[PolymarketMarket] = []
     seen: set[str] = set()
+    out = _markets_from_events(events, now=now, seen=seen)
 
-    for event in events:
-        slug = event.get("slug") or None
-        event_start = event.get("startTime") or event.get("startDate") or None
-        raw_markets: list[dict] = event.get("markets", [])
+    if len(out) < MIN_TAG_MARKETS_BEFORE_SERIES_FALLBACK:
+        series_params = {
+            "closed": "false",
+            "series_slug": ELON_TWEETS_SERIES_SLUG,
+            "limit": 200,
+        }
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
+            try:
+                resp = await client.get(f"{GAMMA_API}/events", params=series_params)
+                resp.raise_for_status()
+                series_events: list[dict] = resp.json()
+                out.extend(_markets_from_events(series_events, now=now, seen=seen))
+            except Exception as exc:
+                logger.warning("Gamma series search failed: %s", exc)
 
-        for raw in raw_markets:
-            m = _parse_market(raw, event_slug=slug)
-            if m is None or m.id in seen:
-                continue
-            if m.close_date and m.close_date < now_iso:
-                continue
-            if not _is_tweet_count_market(m.question):
-                continue
-            m.start_date = event_start
-            seen.add(m.id)
-            out.append(m)
-
-    logger.info("Gamma tag search found %d active tweet-count markets", len(out))
+    logger.info("Gamma search found %d open tweet-count markets", len(out))
     return out
 
 
@@ -259,9 +313,7 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
     2. XTracker slug list (supplemental — adds markets not tagged "Elon Musk")
     Results are merged, deduplicated, and sorted by close date.
     """
-    from datetime import datetime, timezone
-
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(timezone.utc)
 
     # Primary: Gamma tag search
     gamma_markets = await _fetch_musk_markets_from_gamma()
@@ -284,8 +336,7 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
             for m in result:
                 if m.id in seen:
                     continue
-                # Skip if no close_date (can't verify active) or already closed
-                if not m.close_date or m.close_date < now_iso:
+                if m.resolved or not _market_closes_after_now(m, now):
                     continue
                 if not _is_tweet_count_market(m.question):
                     continue
@@ -293,11 +344,11 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
                 all_markets.append(m)
 
     if not all_markets:
-        logger.warning("No active Musk tweet-count markets found via Gamma or XTracker")
+        logger.warning("No open Musk tweet-count markets found via Gamma or XTracker")
 
     # Sort: soonest closing first (highest urgency for trading)
     all_markets.sort(key=lambda m: m.close_date or "9999")
-    logger.info("Fetched %d total active Musk tweet-count markets", len(all_markets))
+    logger.info("Fetched %d total open Musk tweet-count markets", len(all_markets))
     return all_markets
 
 

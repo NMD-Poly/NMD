@@ -199,7 +199,8 @@
 ```
 
 ### Внешние API-вызовы (Бэкенд → Polymarket)
-- `GET https://gamma-api.polymarket.com/events?tag=Elon+Musk&active=true` — tweet-count рынки
+- `GET https://gamma-api.polymarket.com/events?tag=Elon+Musk&closed=false&limit=200` — primary Gamma tag discovery; backend дополнительно требует `close_date > now` и `resolved=false`
+- `GET https://gamma-api.polymarket.com/events?series_slug=elon-tweets&closed=false&limit=200` — fallback discovery when tag search returns fewer than 3 usable tweet-count markets
 - `GET https://xtracker.polymarket.com/api/users/elonmusk/posts?startDate=...&endDate=...` — tweet count
 
 ### Правила совместимости
