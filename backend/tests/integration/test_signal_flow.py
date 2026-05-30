@@ -298,7 +298,7 @@ class TestCountSignalsNetEvGate:
         assert body["recommended_size"] == 0.0
         assert body["size_final"] == 0.0
 
-    def test_count_signal_net_ev_above_threshold_allows_no_signal_with_size(self, client):
+    def test_count_signal_net_ev_above_threshold_allows_marginal_no_signal_with_size(self, client):
         count_signals._COUNT_CACHE.clear()
         payload = self._payload("large-no-edge-market", 0.50)
 
@@ -306,13 +306,14 @@ class TestCountSignalsNetEvGate:
             patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
             patch(
                 "backend.routes.count_signals.compute_bracket_probability",
-                return_value=self._count_result(0.30),
+                return_value=self._count_result(0.36),
             ),
         ):
             resp = client.post("/api/count-signals", json=payload)
 
         assert resp.status_code == 200
         body = resp.json()
+        assert abs(body["p_final"] - body["p_market"]) <= 0.15
         assert body["ev_roi_net"] >= body["ev_threshold"]
         assert body["direction"] == "NO"
         assert body["kelly_fraction"] > 0
@@ -321,22 +322,65 @@ class TestCountSignalsNetEvGate:
 
     def test_count_signal_caps_size_final_at_10pct_bankroll(self, client):
         count_signals._COUNT_CACHE.clear()
-        payload = self._payload("capped-yes-market", 0.10)
+        payload = self._payload("capped-no-market", 0.12)
 
         with (
             patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
             patch(
                 "backend.routes.count_signals.compute_bracket_probability",
-                return_value=self._count_result(0.99),
+                return_value=self._count_result(0.0),
             ),
         ):
             resp = client.post("/api/count-signals", json=payload)
 
         assert resp.status_code == 200
         body = resp.json()
-        assert body["direction"] == "YES"
+        assert body["direction"] == "NO"
         assert body["recommended_size"] > payload["bankroll"] * 0.10
         assert body["size_final"] == pytest.approx(payload["bankroll"] * 0.10)
+
+    def test_count_signal_price_floor_blocks_longshots(self, client):
+        count_signals._COUNT_CACHE.clear()
+        payload = self._payload("price-floor-market", 0.02)
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=self._count_result(0.12),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["ev_roi_net"] >= body["ev_threshold"]
+        assert body["direction"] == "NONE"
+        assert body["kelly_fraction"] == 0.0
+        assert body["recommended_size"] == 0.0
+        assert body["size_final"] == 0.0
+
+    def test_count_signal_hubris_cap_blocks_large_disagreement(self, client):
+        count_signals._COUNT_CACHE.clear()
+        payload = self._payload("hubris-cap-market", 0.50)
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=self._count_result(0.76),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert abs(body["p_final"] - body["p_market"]) > 0.15
+        assert body["ev_roi_net"] >= body["ev_threshold"]
+        assert body["direction"] == "NONE"
+        assert body["kelly_fraction"] == 0.0
+        assert body["recommended_size"] == 0.0
+        assert body["size_final"] == 0.0
 
     def test_count_signal_adams_gap_blocks_otherwise_valid_signal(self, client):
         count_signals._COUNT_CACHE.clear()

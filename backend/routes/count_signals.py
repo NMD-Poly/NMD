@@ -43,6 +43,8 @@ router = APIRouter()
 XTRACKER_CORRECTION: float = 0.932
 MIN_OBSERVED: float = 0.15
 MIN_TWEETS: int = 1
+P_FLOOR: float = 0.12
+DELTA_MAX: float = 0.15
 
 _BRACKET_RANGE_RE = re.compile(r"post\s+(\d+)[–\-](\d+)\s+tweets", re.IGNORECASE)
 _BRACKET_OPEN_RE  = re.compile(r"post\s+(\d+)\+\s+tweets",          re.IGNORECASE)
@@ -402,10 +404,14 @@ async def get_count_signal(
             elapsed_fraction >= MIN_OBSERVED
             or count_result.tweets_so_far >= MIN_TWEETS
         )
+        market_in_floor = P_FLOOR <= p_market <= (1.0 - P_FLOOR)
+        delta_within_cap = abs(p_final - p_market) <= DELTA_MAX
 
         signal_allowed = (
             raw_direction != "NONE"
             and fee_block.net_ev_roi >= ev.ev_threshold
+            and market_in_floor
+            and delta_within_cap
             and hours_remaining >= 6.0
             and has_observed_data
             and not gap_result.active

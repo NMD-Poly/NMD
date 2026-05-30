@@ -55,6 +55,8 @@ DEFAULT_TAU_SWEEP: tuple[float, ...] = (7.0, 14.0, 21.0, 30.0, 45.0)
 
 # Mirrors backend/routes/count_signals.py as of the 2026-05-29 calibration.
 XTRACKER_CORRECTION = 0.932
+P_FLOOR = 0.12
+DELTA_MAX = 0.15
 
 
 Side = Literal["YES", "NO", "NONE"]
@@ -411,10 +413,14 @@ def _signal_metrics(
     raw_direction: Side = "YES" if edge > 0 else ("NO" if edge < 0 else "NONE")
     fee_block = apply_fees(p_final, p_market)
     ev = compute_ev(p_final, p_market, hours_remaining)
+    market_in_floor = P_FLOOR <= p_market <= (1.0 - P_FLOOR)
+    delta_within_cap = abs(p_final - p_market) <= DELTA_MAX
 
     signal_allowed = (
         raw_direction != "NONE"
         and fee_block.net_ev_roi >= ev.ev_threshold
+        and market_in_floor
+        and delta_within_cap
         and hours_remaining >= 6.0
     )
     if not signal_allowed:
