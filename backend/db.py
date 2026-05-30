@@ -78,11 +78,13 @@ def ensure_signal_history_table(conn: duckdb.DuckDBPyConnection) -> None:
             bracket TEXT NOT NULL,
             recorded_at TIMESTAMP NOT NULL,
             p_model FLOAT NOT NULL,
+            p_final FLOAT,
             p_market FLOAT,
             tweets_so_far INTEGER NOT NULL
         )
         """
     )
+    conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS p_final FLOAT")
 
 
 def _migration_statements(sql: str) -> Iterable[str]:

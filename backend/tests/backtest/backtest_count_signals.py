@@ -125,6 +125,7 @@ class PredictionPoint:
     effective_remaining: float
     bracket_label: str
     p_model: float
+    p_final: float
     p_market: float | None
     outcome: int
     brier: float
@@ -159,6 +160,7 @@ class Trade:
     direction: Side
     outcome: int
     p_model: float
+    p_final: float
     p_signal_mid: float
     p_execution_mid: float
     entry_price: float
@@ -349,7 +351,7 @@ def _price_snapshot(
 
 def _signal_metrics(
     *,
-    p_model: float,
+    p_final: float,
     p_market: float | None,
     hours_remaining: float,
     total_hours: float,
@@ -358,10 +360,10 @@ def _signal_metrics(
     if p_market is None or not 0.0 < p_market < 1.0:
         return "NONE", None, None, 0.0, 0.0, 0.0, None
 
-    edge = round(p_model - p_market, 6)
+    edge = round(p_final - p_market, 6)
     raw_direction: Side = "YES" if edge > 0 else ("NO" if edge < 0 else "NONE")
-    fee_block = apply_fees(p_model, p_market)
-    ev = compute_ev(p_model, p_market, hours_remaining)
+    fee_block = apply_fees(p_final, p_market)
+    ev = compute_ev(p_final, p_market, hours_remaining)
 
     signal_allowed = (
         raw_direction != "NONE"
@@ -373,7 +375,7 @@ def _signal_metrics(
 
     safety = kelly_safety_for_horizon(hours_remaining)
     kelly = compute_kelly(
-        p_model,
+        p_final,
         p_market,
         bankroll,
         safety,
@@ -415,6 +417,22 @@ def _spread_cost(
     return max(0.0, entry_price - side_mid) * shares
 
 
+def _linear_pool_probability(
+    *,
+    p_model: float,
+    p_market: float | None,
+    effective_elapsed: float,
+    effective_remaining: float,
+) -> float:
+    if p_market is None:
+        return p_model
+    total = effective_elapsed + effective_remaining
+    if total <= 0:
+        return p_model
+    weight = min(1.0, max(0.0, effective_elapsed / total))
+    return weight * p_model + (1.0 - weight) * p_market
+
+
 def _trade_from_point(
     point: PredictionPoint,
     market: MarketFixture,
@@ -450,6 +468,7 @@ def _trade_from_point(
         direction=point.direction,
         outcome=point.outcome,
         p_model=point.p_model,
+        p_final=point.p_final,
         p_signal_mid=point.p_market,
         p_execution_mid=execution_snapshot.mid,
         entry_price=entry_price,
@@ -521,8 +540,14 @@ def run_backtest(
                 )
                 signal_snapshot = _price_snapshot(bracket, signal_at, after=False)
                 p_market = signal_snapshot.mid if signal_snapshot else None
+                p_final = _linear_pool_probability(
+                    p_model=p_model,
+                    p_market=p_market,
+                    effective_elapsed=eff_elapsed,
+                    effective_remaining=eff_remaining,
+                )
                 outcome = 1 if bracket.resolved_yes else 0
-                brier = (p_model - outcome) ** 2
+                brier = (p_final - outcome) ** 2
                 (
                     direction,
                     edge,
@@ -532,7 +557,7 @@ def run_backtest(
                     size_final,
                     ev_threshold,
                 ) = _signal_metrics(
-                    p_model=p_model,
+                    p_final=p_final,
                     p_market=p_market,
                     hours_remaining=hours_remaining,
                     total_hours=market.total_hours,
@@ -549,6 +574,7 @@ def run_backtest(
                     effective_remaining=eff_remaining,
                     bracket_label=bracket.label,
                     p_model=round(p_model, 6),
+                    p_final=round(p_final, 6),
                     p_market=round(p_market, 6) if p_market is not None else None,
                     outcome=outcome,
                     brier=round(brier, 6),
@@ -564,7 +590,7 @@ def run_backtest(
                 checkpoint_points.append(point)
                 points.append(point)
 
-            probability_sum = sum(point.p_model for point in checkpoint_points)
+            probability_sum = sum(point.p_final for point in checkpoint_points)
             brier_total = sum(point.brier for point in checkpoint_points)
             market_briers.append(
                 MarketBrier(
@@ -613,7 +639,7 @@ def print_summary(result: BacktestResult) -> None:
 
     print("\nHeld-out Brier by checkpoint (market-level, brackets grouped):")
     print(
-        f"  {'checkpoint':>10}  {'N markets':>9}  {'Brier':>10}  "
+        f"  {'checkpoint':>10}  {'N markets':>9}  {'total Brier':>12}  "
         f"{'norm/bracket':>12}  {'P sum avg':>10}"
     )
     for checkpoint in sorted(by_checkpoint):
@@ -626,10 +652,13 @@ def print_summary(result: BacktestResult) -> None:
         )
 
     print(
-        f"\nHeld-out Brier: {result.held_out_brier:.4f} "
+        f"\nHeld-out market-total Brier: {result.held_out_brier:.4f} "
         f"({len(result.market_briers)} market-checkpoints)"
     )
-    print(f"Held-out normalized Brier: {result.held_out_normalized_brier:.4f}")
+    print(
+        "Held-out normalized per-bracket Brier: "
+        f"{result.held_out_normalized_brier:.4f}"
+    )
 
     total_fees = sum(t.fee_cost for t in result.trades)
     total_spread = sum(t.spread_cost for t in result.trades)

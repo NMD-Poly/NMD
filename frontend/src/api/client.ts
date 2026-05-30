@@ -13,6 +13,8 @@ export interface Market {
   polymarket_url: string | null;
   last_trade_price: number | null;
   start_date: string | null;  // event startTime — actual period start (e.g. 12pm ET)
+  fee_rate: number | null;
+  fee_exponent: number | null;
 }
 
 export interface Tweet {
@@ -91,6 +93,7 @@ export interface CountSignal {
   ci_low: number;
   ci_high: number;
   p_model: number;
+  p_final: number;
   p_market: number | null;
   edge: number | null;
   direction: 'YES' | 'NO' | 'NONE';
@@ -278,6 +281,8 @@ export class PolymarketAPI {
       p_market: market.yes_price,
       polymarket_url: market.polymarket_url,
       slug: market.slug,
+      fee_rate: market.fee_rate,
+      fee_exponent: market.fee_exponent,
       bankroll,
     });
     return response.data;

@@ -40,12 +40,12 @@ class TestSignalsBasic:
 
         assert body["direction"] == "YES"
         assert body["edge"] == pytest.approx(0.12, abs=1e-4)
-        # fee at p=0.5 is 0.018
-        assert body["fee"] == pytest.approx(0.018, abs=1e-4)
-        # net edge = 0.12 - 0.018 = 0.102
-        assert body["net_edge"] == pytest.approx(0.102, abs=1e-4)
-        # ev_roi_net = 0.102 / 0.5 = 0.204
-        assert body["ev_roi_net"] == pytest.approx(0.204, abs=1e-4)
+        # default fallback fee at p=0.5 is 0.05 * 0.5 * 0.5 = 0.0125
+        assert body["fee"] == pytest.approx(0.0125, abs=1e-4)
+        # net edge = 0.12 - 0.0125 = 0.1075
+        assert body["net_edge"] == pytest.approx(0.1075, abs=1e-4)
+        # ev_roi_net = 0.1075 / 0.5 = 0.215
+        assert body["ev_roi_net"] == pytest.approx(0.215, abs=1e-4)
         # gamma factor = 1.0 (initial == current horizon)
         assert body["gamma_factor"] == 1.0
         assert body["size_final"] == body["recommended_size"]
@@ -182,6 +182,7 @@ class TestCountSignalsMissingMarketPrice:
         assert resp.status_code == 200
         body = resp.json()
         assert body["p_model"] is not None
+        assert body["p_final"] == pytest.approx(body["p_model"])
         assert body["p_market"] is None
         assert body["edge"] is None
         assert body["direction"] == "NONE"
@@ -210,8 +211,8 @@ class TestCountSignalsNetEvGate:
             tweets_so_far=50,
             hours_elapsed=24.0,
             hours_remaining=96.0,
-            effective_elapsed=24.0,
-            effective_remaining=96.0,
+            effective_elapsed=120.0,
+            effective_remaining=0.0,
             rate_per_hour=1.0,
             expected_total=146.0,
             p_model=p_model,
@@ -281,8 +282,16 @@ class TestCountSignalsNetEvGate:
 
         assert resp.status_code == 200
         body = resp.json()
-        assert body["edge"] == pytest.approx(0.30, abs=1e-6)
-        assert body["ev_roi_net"] >= body["ev_threshold"]
+        expected_weight = early_empty_result.effective_elapsed / (
+            early_empty_result.effective_elapsed + early_empty_result.effective_remaining
+        )
+        expected_p_final = (
+            expected_weight * early_empty_result.p_model
+            + (1.0 - expected_weight) * payload["p_market"]
+        )
+        assert body["p_final"] == pytest.approx(expected_p_final, abs=1e-4)
+        assert body["edge"] == pytest.approx(expected_p_final - payload["p_market"], abs=1e-4)
+        assert body["ev_roi_net"] < body["ev_threshold"]
         assert body["tweets_so_far"] == 0
         assert body["direction"] == "NONE"
         assert body["kelly_fraction"] == 0.0
@@ -361,6 +370,72 @@ class TestCountSignalsNetEvGate:
         assert body["recommended_size"] == 0.0
         assert body["size_final"] == 0.0
 
+    def test_count_signal_linear_pool_weight_zero_blocks_false_edge(self, client):
+        count_signals._COUNT_CACHE.clear()
+        payload = self._payload("linear-pool-w0", 0.50)
+        early_result = TweetCountResult(
+            tweets_so_far=5,
+            hours_elapsed=0.5,
+            hours_remaining=119.5,
+            effective_elapsed=0.0,
+            effective_remaining=120.0,
+            rate_per_hour=1.0,
+            expected_total=120.0,
+            p_model=0.92,
+            ci_low=90.0,
+            ci_high=150.0,
+            model_alpha=10.0,
+            model_beta=10.0,
+        )
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=5),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=early_result,
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["p_final"] == pytest.approx(payload["p_market"], abs=1e-6)
+        assert body["edge"] == pytest.approx(0.0, abs=1e-6)
+        assert body["direction"] == "NONE"
+        assert body["size_final"] == 0.0
+
+    def test_count_signal_linear_pool_weight_one_matches_model(self, client):
+        count_signals._COUNT_CACHE.clear()
+        payload = self._payload("linear-pool-w1", 0.50)
+        mature_result = TweetCountResult(
+            tweets_so_far=120,
+            hours_elapsed=120.0,
+            hours_remaining=0.0,
+            effective_elapsed=120.0,
+            effective_remaining=0.0,
+            rate_per_hour=1.0,
+            expected_total=120.0,
+            p_model=0.70,
+            ci_low=90.0,
+            ci_high=150.0,
+            model_alpha=10.0,
+            model_beta=10.0,
+        )
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=120),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=mature_result,
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["p_final"] == pytest.approx(mature_result.p_model, abs=1e-6)
+        assert body["edge"] == pytest.approx(mature_result.p_model - payload["p_market"], abs=1e-6)
+
 
 class TestCountSignalsXtrackerCorrection:
     def test_applies_correction_and_caches_corrected_count(self, client):
@@ -433,6 +508,7 @@ class TestSignalHistory:
         rows = history.json()
         assert len(rows) == 1
         assert rows[0]["p_model"] == pytest.approx(first.json()["p_model"])
+        assert rows[0]["p_final"] == pytest.approx(first.json()["p_final"])
         assert rows[0]["p_market"] == pytest.approx(first.json()["p_market"])
         assert rows[0]["tweets_so_far"] == first.json()["tweets_so_far"]
 

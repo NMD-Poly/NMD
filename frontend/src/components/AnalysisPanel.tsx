@@ -34,6 +34,7 @@ interface Props {
 interface SignalHistoryPoint {
   recorded_at: string;
   p_model: number;
+  p_final: number;
   p_market: number | null;
   tweets_so_far: number;
 }
@@ -326,18 +327,18 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
         ? 'bg-danger text-white'
         : 'bg-slate-light text-gray-400';
   const historyData = (historyQuery.data ?? [])
-    .filter((point) => Number.isFinite(point.p_model))
+    .filter((point) => Number.isFinite(point.p_final))
     .map((point) => ({
       time: formatHistoryTime(point.recorded_at),
-      p_model: point.p_model,
+      p_model: point.p_final,
       p_market: point.p_market,
     }));
   const showHistoryChart = !historyQuery.isError && historyData.length >= 2;
   const priceHistoryData = (historyQuery.data ?? [])
-    .filter((point) => Number.isFinite(point.p_model))
+    .filter((point) => Number.isFinite(point.p_final))
     .map((point) => ({
       recorded_at: point.recorded_at,
-      p_model: point.p_model,
+      p_model: point.p_final,
       p_market: point.p_market,
     }));
   const showPriceHistoryBlock = !historyQuery.isError;

@@ -123,6 +123,8 @@ class CountSignalRequest(BaseModel):
     p_market: float           # yes_price (0–1)
     polymarket_url: str | None = None
     slug: str | None = None
+    fee_rate: float | None = None
+    fee_exponent: float | None = None
     bankroll: float = 1000.0
 
     @field_validator("market_id", "question")
@@ -137,6 +139,20 @@ class CountSignalRequest(BaseModel):
     def _prob_range(cls, v: float) -> float:
         if not 0 <= v <= 1:
             raise ValueError("p_market must be in [0, 1]")
+        return v
+
+    @field_validator("fee_rate")
+    @classmethod
+    def _fee_rate_valid(cls, v: float | None) -> float | None:
+        if v is not None and v < 0:
+            raise ValueError("fee_rate must be non-negative")
+        return v
+
+    @field_validator("fee_exponent")
+    @classmethod
+    def _fee_exponent_valid(cls, v: float | None) -> float | None:
+        if v is not None and v <= 0:
+            raise ValueError("fee_exponent must be positive")
         return v
 
     @field_validator("bankroll")
@@ -166,6 +182,7 @@ class CountSignalResponse(BaseModel):
     model_alpha: float            # posterior α (Gamma-Poisson)
     model_beta: float             # posterior β
     p_model: float
+    p_final: float
     p_market: float | None
     edge: float | None
     direction: str
@@ -189,6 +206,7 @@ class CountSignalResponse(BaseModel):
 class SignalHistoryRecord(BaseModel):
     recorded_at: str
     p_model: float
+    p_final: float
     p_market: float | None
     tweets_so_far: int
 
@@ -198,6 +216,7 @@ def _log_signal_history(
     market_id: str,
     bracket: str,
     p_model: float,
+    p_final: float,
     p_market: float | None,
     tweets_so_far: int,
 ) -> None:
@@ -212,7 +231,7 @@ def _log_signal_history(
         now = datetime.now()
         last = conn.execute(
             """
-            SELECT recorded_at, p_model
+            SELECT recorded_at, COALESCE(p_final, p_model)
             FROM signal_history
             WHERE market_id = ? AND bracket = ?
             ORDER BY recorded_at DESC
@@ -226,19 +245,19 @@ def _log_signal_history(
             last_recorded_at = last[0]
             if last_recorded_at.tzinfo is not None:
                 last_recorded_at = last_recorded_at.astimezone().replace(tzinfo=None)
-            last_p_model = float(last[1])
+            last_p_signal = float(last[1])
             recent_duplicate = now - last_recorded_at <= _SIGNAL_HISTORY_DEDUP_WINDOW
-            model_changed = abs(p_model - last_p_model) > 0.005
+            model_changed = abs(p_final - last_p_signal) > 0.005
             should_insert = (not recent_duplicate) or model_changed
 
         if should_insert:
             conn.execute(
                 """
                 INSERT INTO signal_history
-                    (market_id, bracket, recorded_at, p_model, p_market, tweets_so_far)
-                VALUES (?, ?, ?, ?, ?, ?)
+                    (market_id, bracket, recorded_at, p_model, p_final, p_market, tweets_so_far)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
-                [market_id, bracket, now, p_model, p_market, tweets_so_far],
+                [market_id, bracket, now, p_model, p_final, p_market, tweets_so_far],
             )
 
         _SIGNAL_HISTORY_LOG_COUNT += 1
@@ -252,6 +271,13 @@ def _log_signal_history(
     finally:
         if db_dependency is not None:
             db_dependency.close()
+
+
+def _linear_pool_weight(*, effective_elapsed: float, effective_remaining: float) -> float:
+    total = effective_elapsed + effective_remaining
+    if total <= 0:
+        return 1.0
+    return min(1.0, max(0.0, effective_elapsed / total))
 
 
 @router.post("/count-signals", response_model=CountSignalResponse)
@@ -330,6 +356,7 @@ async def get_count_signal(
     elapsed_fraction = min(1.0, max(0.0, hours_elapsed / total_hours))
 
     p_model = count_result.p_model
+    p_final = p_model
     p_market: float | None = None
     edge: float | None = None
     direction = "NONE"
@@ -350,11 +377,21 @@ async def get_count_signal(
 
     if body.p_market > 0.0:
         p_market = min(0.999, body.p_market)
-        edge = round(p_model - p_market, 4)
+        pool_weight = _linear_pool_weight(
+            effective_elapsed=count_result.effective_elapsed,
+            effective_remaining=count_result.effective_remaining,
+        )
+        p_final = (pool_weight * p_model) + ((1.0 - pool_weight) * p_market)
+        edge = round(p_final - p_market, 4)
         raw_direction = "YES" if edge > 0 else ("NO" if edge < 0 else "NONE")
 
-        fee_block = apply_fees(p_model, p_market)
-        ev = compute_ev(p_model, p_market, hours_remaining)
+        fee_block = apply_fees(
+            p_final,
+            p_market,
+            fee_rate=body.fee_rate,
+            fee_exponent=body.fee_exponent or 1.0,
+        )
+        ev = compute_ev(p_final, p_market, hours_remaining)
 
         fee = fee_block.fee
         net_edge = fee_block.net_edge
@@ -377,7 +414,7 @@ async def get_count_signal(
         if signal_allowed:
             safety = kelly_safety_for_horizon(hours_remaining)
             kelly = compute_kelly(
-                p_model,
+                p_final,
                 p_market,
                 body.bankroll,
                 safety,
@@ -399,12 +436,14 @@ async def get_count_signal(
         size_final = 0.0
 
     rounded_p_model = round(p_model, 4)
+    rounded_p_final = round(p_final, 4)
     rounded_p_market = round(p_market, 4) if p_market is not None else None
     background_tasks.add_task(
         _log_signal_history,
         market_id=body.market_id,
         bracket=_format_bracket(body.question, bracket_min, bracket_max),
         p_model=rounded_p_model,
+        p_final=rounded_p_final,
         p_market=rounded_p_market,
         tweets_so_far=count_result.tweets_so_far,
     )
@@ -428,6 +467,7 @@ async def get_count_signal(
         model_alpha=count_result.model_alpha,
         model_beta=count_result.model_beta,
         p_model=rounded_p_model,
+        p_final=rounded_p_final,
         p_market=rounded_p_market,
         edge=edge,
         direction=direction,
@@ -458,9 +498,9 @@ def get_signal_history(
     ensure_signal_history_table(db)
     rows = db.execute(
         """
-        SELECT recorded_at, p_model, p_market, tweets_so_far
+        SELECT recorded_at, p_model, COALESCE(p_final, p_model) AS p_final, p_market, tweets_so_far
         FROM (
-            SELECT recorded_at, p_model, p_market, tweets_so_far
+            SELECT recorded_at, p_model, p_final, p_market, tweets_so_far
             FROM signal_history
             WHERE market_id = ? AND bracket = ?
             ORDER BY recorded_at DESC
@@ -474,8 +514,9 @@ def get_signal_history(
         SignalHistoryRecord(
             recorded_at=row[0].isoformat() if hasattr(row[0], "isoformat") else str(row[0]),
             p_model=float(row[1]),
-            p_market=float(row[2]) if row[2] is not None else None,
-            tweets_so_far=int(row[3]),
+            p_final=float(row[2]),
+            p_market=float(row[3]) if row[3] is not None else None,
+            tweets_so_far=int(row[4]),
         )
         for row in rows
     ]
