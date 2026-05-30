@@ -14,13 +14,16 @@ Key invariants:
 
 Usage:
     PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py
+    PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py --sweep-tau
 
 Or with pytest:
     PYTHONPATH=. pytest backend/tests/backtest/backtest_count_signals.py -v -s
 """
 from __future__ import annotations
 
+import argparse
 import json
+import logging
 import math
 import sys
 from collections import defaultdict
@@ -34,6 +37,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend.engine.activity_profile import effective_hours
+from backend.data.historical_rates import load_model
 from backend.engine.ev import compute_ev, kelly_safety_for_horizon
 from backend.engine.fees import apply_fees, taker_fee
 from backend.engine.gamma_reduction import reduce_size
@@ -47,6 +51,7 @@ DEFAULT_CHECKPOINTS: tuple[float, ...] = (0.25, 0.50, 0.75)
 INITIAL_BANKROLL = 1_000.0
 EXECUTION_DELAY = timedelta(minutes=15)
 MAX_PRICE_STALENESS = timedelta(hours=3)
+DEFAULT_TAU_SWEEP: tuple[float, ...] = (7.0, 14.0, 21.0, 30.0, 45.0)
 
 # Mirrors backend/routes/count_signals.py as of the 2026-05-29 calibration.
 XTRACKER_CORRECTION = 0.932
@@ -199,8 +204,45 @@ class BacktestResult:
         return sum(trade.net_pnl for trade in self.trades)
 
 
+@dataclass(frozen=True)
+class TauSweepMetrics:
+    tau_days: float
+    net_pnl: float
+    normalized_brier: float
+    ece: float
+    hit_rate: float | None
+    trades: int
+
+
 def _mean(values: list[float]) -> float:
     return sum(values) / len(values) if values else float("nan")
+
+
+def _expected_calibration_error(points: list[PredictionPoint], bins: int = 10) -> float:
+    if not points:
+        return float("nan")
+
+    bin_counts = [0] * bins
+    bin_pred_sum = [0.0] * bins
+    bin_outcome_sum = [0.0] * bins
+
+    for point in points:
+        p = min(1.0, max(0.0, point.p_final))
+        index = min(bins - 1, int(p * bins))
+        bin_counts[index] += 1
+        bin_pred_sum[index] += p
+        bin_outcome_sum[index] += float(point.outcome)
+
+    total = len(points)
+    ece = 0.0
+    for index in range(bins):
+        count = bin_counts[index]
+        if count == 0:
+            continue
+        avg_pred = bin_pred_sum[index] / count
+        avg_outcome = bin_outcome_sum[index] / count
+        ece += abs(avg_pred - avg_outcome) * (count / total)
+    return ece
 
 
 def _parse_dt(value: str) -> datetime:
@@ -276,7 +318,12 @@ def _model_for_market(
     all_markets: list[MarketFixture],
     *,
     leave_one_out: bool,
+    tau_days: float | None = None,
 ) -> GammaPoissonModel:
+    # MODEL-01 walk-forward regime prior: calibrate at market start date only.
+    if tau_days is not None:
+        return load_model(reference_date=target.period_start.date(), tau_days=tau_days)
+
     training = [
         (int(round(market.resolved_midpoint)), market.total_effective_hours)
         for market in all_markets
@@ -500,6 +547,7 @@ def run_backtest(
     checkpoints: tuple[float, ...] | None = None,
     leave_one_out: bool = True,
     verbose: bool = True,
+    tau_days: float | None = None,
 ) -> BacktestResult:
     checkpoints = checkpoints or DEFAULT_CHECKPOINTS
     invalid = [checkpoint for checkpoint in checkpoints if checkpoint <= 0.0 or checkpoint >= 1.0]
@@ -513,12 +561,18 @@ def run_backtest(
     traded_markets: set[str] = set()
 
     for market in markets:
-        model = _model_for_market(market, markets, leave_one_out=leave_one_out)
+        model = _model_for_market(
+            market,
+            markets,
+            leave_one_out=leave_one_out,
+            tau_days=tau_days,
+        )
         if verbose:
+            tau_label = f", τ={tau_days:.0f}" if tau_days is not None else ""
             print(
                 f"\n{market.market_id} | brackets={len(market.brackets)} "
                 f"| resolved_mid≈{market.resolved_midpoint:.1f} "
-                f"| prior α={model.alpha:.3f} β={model.beta:.3f}"
+                f"| prior α={model.alpha:.3f} β={model.beta:.3f}{tau_label}"
             )
 
         for checkpoint in checkpoints:
@@ -688,7 +742,70 @@ def print_summary(result: BacktestResult) -> None:
     print("=" * 80)
 
 
+def run_tau_sweep(
+    taus: tuple[float, ...] = DEFAULT_TAU_SWEEP,
+    *,
+    verbose: bool = False,
+) -> list[TauSweepMetrics]:
+    rows: list[TauSweepMetrics] = []
+    calibration_logger = logging.getLogger("backend.data.historical_rates")
+    original_level = calibration_logger.level
+    calibration_logger.setLevel(logging.WARNING)
+    try:
+        for tau in taus:
+            result = run_backtest(verbose=verbose, tau_days=tau)
+            trade_count = len(result.trades)
+            wins = sum(1 for trade in result.trades if trade.won)
+            hit_rate = (wins / trade_count) if trade_count > 0 else None
+            rows.append(
+                TauSweepMetrics(
+                    tau_days=tau,
+                    net_pnl=result.net_pnl,
+                    normalized_brier=result.held_out_normalized_brier,
+                    ece=_expected_calibration_error(result.points),
+                    hit_rate=hit_rate,
+                    trades=trade_count,
+                )
+            )
+    finally:
+        calibration_logger.setLevel(original_level)
+    return rows
+
+
+def print_tau_sweep(rows: list[TauSweepMetrics]) -> None:
+    print("\n" + "=" * 80)
+    print("TAU SWEEP (HONEST WALK-FORWARD)")
+    print("=" * 80)
+    print(
+        f"  {'tau':>5}  {'net pnl':>10}  {'norm brier':>11}  "
+        f"{'ece':>8}  {'hit rate':>9}  {'trades':>7}"
+    )
+    for row in rows:
+        hit_rate_text = "n/a" if row.hit_rate is None else f"{row.hit_rate:.3f}"
+        print(
+            f"  {row.tau_days:>5.0f}  {row.net_pnl:>+10.2f}  {row.normalized_brier:>11.4f}  "
+            f"{row.ece:>8.4f}  {hit_rate_text:>9}  {row.trades:>7}"
+        )
+    print("=" * 80)
+
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Walk-forward backtest for count signals.")
+    parser.add_argument(
+        "--sweep-tau",
+        action="store_true",
+        help="Run MODEL-01 tau sweep for τ in {7,14,21,30,45}.",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = _parse_args()
+    if args.sweep_tau:
+        rows = run_tau_sweep()
+        print_tau_sweep(rows)
+        return
+
     result = run_backtest(verbose=False)
     print_summary(result)
 
@@ -748,3 +865,16 @@ def test_pnl_includes_execution_delay_fee_and_spread() -> None:
         assert trade.entry_price > 0.0
         assert trade.fee_cost >= 0.0
         assert trade.spread_cost >= 0.0
+
+
+def test_tau_sweep_outputs_requested_metrics() -> None:
+    rows = run_tau_sweep(taus=(7.0, 45.0), verbose=False)
+    assert [row.tau_days for row in rows] == [7.0, 45.0]
+    for row in rows:
+        assert math.isfinite(row.net_pnl)
+        assert math.isfinite(row.normalized_brier)
+        assert math.isfinite(row.ece)
+        assert row.trades >= 0
+        if row.trades > 0:
+            assert row.hit_rate is not None
+            assert 0.0 <= row.hit_rate <= 1.0
