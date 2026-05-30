@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from datetime import date
 
 # ── defaults ─────────────────────────────────────────────────────────────────
 # Calibrated via GammaPoissonModel.fit() on 58 cleaned independent windows
@@ -38,6 +39,7 @@ from dataclasses import dataclass, field
 # Prior std(λ) = 0.591/hr  →  44% coefficient of variation (captures burstiness).
 DEFAULT_ALPHA: float = 5.2082
 DEFAULT_BETA:  float = 3.8610
+DEFAULT_RECENCY_TAU_DAYS: float = 45.0
 
 
 # ── NegBin CDF (no scipy) ────────────────────────────────────────────────────
@@ -201,6 +203,58 @@ class GammaPoissonModel:
 
         alpha = (mean_r ** 2) / var_r
         beta  = mean_r / var_r
+        return cls(alpha=round(alpha, 4), beta=round(beta, 4))
+
+    @classmethod
+    def fit_recency_weighted(
+        cls,
+        windows_with_dates: list[tuple[int, float, date]],
+        reference_date: date,
+        tau_days: float = DEFAULT_RECENCY_TAU_DAYS,
+    ) -> "GammaPoissonModel":
+        """Fit Gamma prior with exponential recency weighting.
+
+        Formulas (Gemini-approved):
+          r_i = representative_count_i / hours_i
+          w_i = exp(-ln(2) * Δt_i / tau_days)
+          Δt_i = days between window end and reference_date
+          m_w = Σ w_i r_i / Σ w_i
+          v_w = Σ w_i (r_i - m_w)^2 / Σ w_i
+          α₀ = m_w² / v_w
+          β₀ = m_w / v_w
+
+        Windows with end > reference_date are skipped to prevent look-ahead.
+        Falls back to defaults when data is insufficient or degenerate.
+        """
+        if tau_days <= 0:
+            raise ValueError("tau_days must be > 0")
+
+        weighted_rates: list[tuple[float, float]] = []
+        for count, hours, window_end in windows_with_dates:
+            if hours <= 0 or count < 0 or window_end > reference_date:
+                continue
+            rate = count / hours
+            delta_days = (reference_date - window_end).days
+            weight = math.exp(-math.log(2.0) * delta_days / tau_days)
+            weighted_rates.append((rate, weight))
+
+        if len(weighted_rates) < 3:
+            return cls(DEFAULT_ALPHA, DEFAULT_BETA)
+
+        sum_w = sum(weight for _, weight in weighted_rates)
+        if sum_w <= 0:
+            return cls(DEFAULT_ALPHA, DEFAULT_BETA)
+
+        mean_r = sum(weight * rate for rate, weight in weighted_rates) / sum_w
+        if mean_r <= 0:
+            return cls(DEFAULT_ALPHA, DEFAULT_BETA)
+
+        var_r = sum(weight * (rate - mean_r) ** 2 for rate, weight in weighted_rates) / sum_w
+        if var_r <= 1e-9:
+            return cls(DEFAULT_ALPHA, DEFAULT_BETA)
+
+        alpha = (mean_r ** 2) / var_r
+        beta = mean_r / var_r
         return cls(alpha=round(alpha, 4), beta=round(beta, 4))
 
     def summary(self) -> dict:

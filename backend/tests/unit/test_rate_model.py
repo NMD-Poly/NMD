@@ -1,5 +1,7 @@
 """Unit tests for GammaPoissonModel (rate_model.py)."""
 import math
+from datetime import date
+
 import pytest
 from backend.engine.rate_model import GammaPoissonModel, default_model, DEFAULT_ALPHA, DEFAULT_BETA
 
@@ -141,3 +143,72 @@ class TestFit:
     def test_empty_returns_default(self):
         m = GammaPoissonModel.fit([])
         assert m.alpha == DEFAULT_ALPHA
+        assert m.beta == DEFAULT_BETA
+
+
+class TestRecencyWeightedFit:
+    def test_fewer_than_3_valid_windows_returns_default(self):
+        m = GammaPoissonModel.fit_recency_weighted(
+            windows_with_dates=[
+                (90, 48.0, date(2026, 5, 1)),
+                (95, 48.0, date(2026, 5, 2)),
+            ],
+            reference_date=date(2026, 5, 3),
+            tau_days=45.0,
+        )
+        assert m.alpha == DEFAULT_ALPHA
+        assert m.beta == DEFAULT_BETA
+
+    def test_ignores_windows_after_reference_date(self):
+        reference = date(2026, 5, 15)
+        past_only = [
+            (90, 48.0, date(2026, 5, 1)),
+            (110, 48.0, date(2026, 5, 7)),
+            (70, 48.0, date(2026, 5, 12)),
+        ]
+        with_future = past_only + [(400, 48.0, date(2026, 6, 1))]
+
+        baseline = GammaPoissonModel.fit_recency_weighted(
+            past_only,
+            reference_date=reference,
+            tau_days=45.0,
+        )
+        no_lookahead = GammaPoissonModel.fit_recency_weighted(
+            with_future,
+            reference_date=reference,
+            tau_days=45.0,
+        )
+
+        assert no_lookahead.alpha == baseline.alpha
+        assert no_lookahead.beta == baseline.beta
+
+    def test_recency_weighting_moves_mean_toward_recent_regime(self):
+        windows = [
+            (35, 48.0, date(2025, 1, 1)),   # old, low rate
+            (36, 48.0, date(2025, 1, 3)),
+            (140, 48.0, date(2026, 5, 8)),  # recent, high rate
+            (150, 48.0, date(2026, 5, 10)),
+            (145, 48.0, date(2026, 5, 12)),
+        ]
+        unweighted = GammaPoissonModel.fit([(count, hours) for count, hours, _ in windows])
+        recency = GammaPoissonModel.fit_recency_weighted(
+            windows,
+            reference_date=date(2026, 5, 15),
+            tau_days=45.0,
+        )
+
+        assert recency.prior_mean_rate > unweighted.prior_mean_rate
+
+    def test_non_positive_weighted_variance_returns_default(self):
+        same_rate = [
+            (96, 48.0, date(2026, 5, 1)),
+            (192, 96.0, date(2026, 5, 2)),
+            (48, 24.0, date(2026, 5, 3)),
+        ]
+        m = GammaPoissonModel.fit_recency_weighted(
+            same_rate,
+            reference_date=date(2026, 5, 10),
+            tau_days=45.0,
+        )
+        assert m.alpha == DEFAULT_ALPHA
+        assert m.beta == DEFAULT_BETA

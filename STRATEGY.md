@@ -55,12 +55,24 @@
 ```
 
 Гиперпараметры откалиброваны методом моментов по очищенному набору
-из 58 независимых исторических окон:
+из 58 независимых исторических окон с recency-весами (τ = 45 дней):
+
 ```
-α₀ = 5.2082,  β₀ = 3.8610
-→ E[λ] = 1.349 твит/эфф-час
-→ σ[λ] = 0.591 твит/эфф-час
-→ implied 48h mean = 64.7 твитов
+r_i = representative_count_i / hours_i
+w_i = exp(-ln(2) * Δt_i / τ)
+Δt_i = days(window_end_i, reference_date)
+m_w = Σ w_i r_i / Σ w_i
+v_w = Σ w_i (r_i - m_w)^2 / Σ w_i
+α₀ = m_w² / v_w
+β₀ = m_w / v_w
+```
+
+При `reference_date = 2026-05-30`:
+```
+α₀ = 6.4137,  β₀ = 4.5933
+→ E[λ] = 1.396 твит/эфф-час
+→ σ[λ] = 0.551 твит/эфф-час
+→ implied 48h mean = 67.0 твитов
 → параметры логируются при загрузке модели
 ```
 
@@ -71,8 +83,10 @@
 
 Для `interval_censored` строк код хранит `count_min/count_max`; midpoint
 используется только как representative point estimate для текущего
-method-of-moments fit. Метод оценки остаётся прежним; изменён только входной
-набор.
+method-of-moments fit с recency-взвешиванием.
+
+Для walk-forward применяется правило `window.end <= reference_date`:
+будущие окна исключаются из fit (без look-ahead).
 
 Файл: `backend/engine/rate_model.py`, `backend/data/historical_rates.py`.
 

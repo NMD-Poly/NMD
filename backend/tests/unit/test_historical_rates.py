@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import duckdb
 import pytest
+from datetime import date
 
 from backend.data.historical_rates import (
     CALIBRATION_WINDOWS,
     HISTORICAL_WINDOWS,
+    HISTORICAL_WINDOWS_WITH_DATES,
     RESOLVED_MARKETS,
     SEM_INTERVAL,
     _bracket_midpoint,
@@ -16,7 +18,9 @@ from backend.data.historical_rates import (
     excluded_historical_windows,
     find_overlapping_windows,
     included_historical_windows,
+    load_model,
     load_paper_trade_windows,
+    load_paper_trade_windows_with_dates,
 )
 from backend.engine.rate_model import GammaPoissonModel
 
@@ -102,6 +106,7 @@ def test_included_historical_windows_are_independent() -> None:
     included = included_historical_windows()
 
     assert len(HISTORICAL_WINDOWS) == 58
+    assert len(HISTORICAL_WINDOWS_WITH_DATES) == 58
     assert len(included) == len(HISTORICAL_WINDOWS)
     assert find_overlapping_windows(included) == []
     assert len({(window.start, window.end) for window in included}) == len(included)
@@ -176,3 +181,51 @@ def test_load_paper_trade_windows_returns_empty_without_table() -> None:
         assert load_paper_trade_windows(conn) == []
     finally:
         conn.close()
+
+
+def test_load_paper_trade_windows_with_dates_parses_close_date() -> None:
+    conn = duckdb.connect(":memory:")
+    try:
+        conn.execute(
+            """
+            CREATE TABLE paper_trades (
+                actual_bracket VARCHAR,
+                period_label VARCHAR,
+                market_close_date VARCHAR,
+                resolved_yes BOOLEAN
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO paper_trades VALUES
+                ('90-114', 'May 5–12 2026 (168h)', '2026-05-12T16:00:00Z', TRUE),
+                ('115+', 'May 12–14 2026 (48h)', '2026-05-14', TRUE),
+                ('bad', 'May 12–14 2026 (48h)', '2026-05-14', TRUE),
+                ('40-65', 'May 21–28 2026 (168h)', NULL, TRUE)
+            """
+        )
+
+        assert sorted(load_paper_trade_windows_with_dates(conn)) == sorted(
+            [
+                (102, 168.0, date(2026, 5, 12)),
+                (143, 48.0, date(2026, 5, 14)),
+            ]
+        )
+    finally:
+        conn.close()
+
+
+def test_load_model_uses_recency_weighted_fit() -> None:
+    reference_date = date(2026, 5, 30)
+    tau_days = 45.0
+
+    expected = GammaPoissonModel.fit_recency_weighted(
+        HISTORICAL_WINDOWS_WITH_DATES,
+        reference_date=reference_date,
+        tau_days=tau_days,
+    )
+    model = load_model(reference_date=reference_date, tau_days=tau_days)
+
+    assert model.alpha == expected.alpha
+    assert model.beta == expected.beta

@@ -16,7 +16,7 @@ see what was deliberately left out of the prior.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 import logging
 import re
 from typing import Literal, Sequence
@@ -375,6 +375,12 @@ HISTORICAL_WINDOWS: list[tuple[int, float]] = [
 ]
 
 
+HISTORICAL_WINDOWS_WITH_DATES: list[tuple[int, float, date]] = [
+    (window.representative_count, window.hours, window.end)
+    for window in included_historical_windows()
+]
+
+
 RESOLVED_MARKETS: list[dict[str, int | bool | str]] = []
 
 
@@ -469,6 +475,65 @@ def load_paper_trade_windows(
     return windows
 
 
+def _parse_market_close_date(value: str | None) -> date | None:
+    if value is None:
+        return None
+
+    text = value.strip()
+    if not text:
+        return None
+
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).date()
+    except ValueError:
+        try:
+            return date.fromisoformat(text)
+        except ValueError:
+            return None
+
+
+def load_paper_trade_windows_with_dates(
+    conn: duckdb.DuckDBPyConnection,
+) -> list[tuple[int, float, date]]:
+    """Return resolved paper-trade windows with close dates for recency fitting."""
+    if not _has_paper_trades_table(conn):
+        return []
+
+    rows = conn.execute(
+        """
+        SELECT DISTINCT actual_bracket, period_label, market_close_date
+        FROM paper_trades
+        WHERE actual_bracket IS NOT NULL
+          AND resolved_yes = TRUE
+          AND market_close_date IS NOT NULL
+        ORDER BY market_close_date, period_label, actual_bracket
+        """
+    ).fetchall()
+
+    windows: list[tuple[int, float, date]] = []
+    for actual_bracket, period_label, market_close_date in rows:
+        bracket = _parse_actual_bracket(str(actual_bracket))
+        if bracket is None:
+            logger.warning("Skipping unparseable paper trade bracket: %r", actual_bracket)
+            continue
+
+        window_end = _parse_market_close_date(str(market_close_date))
+        if window_end is None:
+            logger.warning("Skipping paper trade with unparseable market_close_date: %r", market_close_date)
+            continue
+
+        bracket_min, bracket_max = bracket
+        windows.append(
+            (
+                _bracket_midpoint(bracket_min, bracket_max),
+                _parse_period_hours(str(period_label) if period_label is not None else None),
+                window_end,
+            )
+        )
+
+    return windows
+
+
 def load_live_calibration_windows() -> list[tuple[int, float]]:
     """Load resolved paper-trade windows, falling back silently if DuckDB is unavailable."""
     db_dependency = None
@@ -478,6 +543,21 @@ def load_live_calibration_windows() -> list[tuple[int, float]]:
         return load_paper_trade_windows(conn)
     except Exception as exc:
         logger.warning("Live calibration unavailable: %s", exc)
+        return []
+    finally:
+        if db_dependency is not None:
+            db_dependency.close()
+
+
+def load_live_calibration_windows_with_dates() -> list[tuple[int, float, date]]:
+    """Load resolved paper-trade windows with close dates for recency fitting."""
+    db_dependency = None
+    try:
+        db_dependency = get_db()
+        conn = next(db_dependency)
+        return load_paper_trade_windows_with_dates(conn)
+    except Exception as exc:
+        logger.warning("Live calibration with dates unavailable: %s", exc)
         return []
     finally:
         if db_dependency is not None:
@@ -534,13 +614,16 @@ def add_resolved_market(
     return entry
 
 
-def load_model():
-    """Return a GammaPoissonModel fitted from HISTORICAL_WINDOWS.
+def load_model(reference_date: date | None = None, tau_days: float = 45.0):
+    """Return a recency-weighted GammaPoissonModel fitted from closed windows.
 
-    Falls back to default priors if fewer than three fit windows are available.
-    Defaults are synchronized with the cleaned independent historical prior.
+    Falls back to default priors if fewer than three valid windows are available.
+    The method uses only windows with ``end <= reference_date`` to avoid look-ahead.
     """
     from backend.engine.rate_model import GammaPoissonModel
+
+    if reference_date is None:
+        reference_date = date.today()
 
     overlaps = find_overlapping_windows(included_historical_windows())
     if overlaps:
@@ -548,9 +631,14 @@ def load_model():
         raise ValueError(f"Included historical calibration windows overlap: {labels}")
 
     historical_mix = _source_mix(included_historical_windows())
-    live_windows = load_live_calibration_windows()
-    calibration_windows = HISTORICAL_WINDOWS + live_windows
-    model = GammaPoissonModel.fit(calibration_windows)
+    calibration_windows_with_dates = HISTORICAL_WINDOWS_WITH_DATES
+    used_windows = [window for window in calibration_windows_with_dates if window[2] <= reference_date and window[1] > 0]
+    skipped_lookahead = len(calibration_windows_with_dates) - len(used_windows)
+    model = GammaPoissonModel.fit_recency_weighted(
+        calibration_windows_with_dates,
+        reference_date=reference_date,
+        tau_days=tau_days,
+    )
     logger.info(
         "Historical calibration: %d included, %d excluded; source/semantics mix=%s",
         len(HISTORICAL_WINDOWS),
@@ -558,21 +646,25 @@ def load_model():
         historical_mix,
     )
     logger.info(
-        "Live calibration: +%d windows from paper_trades (total %d)",
-        len(live_windows),
-        len(calibration_windows),
+        "Live calibration windows are excluded from prior fit; historical-only dated windows=%d",
+        len(calibration_windows_with_dates),
     )
     logger.info(
-        "GammaPoissonModel fitted: α=%.3f β=%.3f E[λ]=%.3f tweets/hr  (n=%d windows)",
+        "GammaPoissonModel recency-weighted fit: α=%.3f β=%.3f E[λ]=%.3f tweets/hr  (n=%d, ref=%s, τ=%.1f, lookahead_skipped=%d)",
         model.alpha,
         model.beta,
         model.alpha / model.beta,
-        len(calibration_windows),
+        len(used_windows),
+        reference_date.isoformat(),
+        tau_days,
+        skipped_lookahead,
     )
     logger.info(
-        "alpha0=%.3f beta0=%.3f E[lambda]=%.3f",
+        "alpha0=%.3f beta0=%.3f E[lambda]=%.3f tau_days=%.1f ref_date=%s",
         model.alpha,
         model.beta,
         model.alpha / model.beta,
+        tau_days,
+        reference_date.isoformat(),
     )
     return model
