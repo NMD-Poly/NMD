@@ -85,6 +85,36 @@ def test_paper_trade_create_list_resolve_and_summary(client: TestClient) -> None
     assert final_summary["win_rate"] == pytest.approx(1.0)
 
 
+def test_paper_trade_persists_nonzero_tweets_so_far_in_db(
+    client: TestClient,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "musk-tweets-so-far-db-check",
+            "bracket": "80-99",
+            "tweets_so_far": 123,
+            "direction": "YES",
+            "entry_price": 0.41,
+            "size": 25.0,
+            "p_model": 0.58,
+            "p_market": 0.41,
+            "kelly": 0.03,
+        },
+    )
+    assert create_resp.status_code == 200
+    created = create_resp.json()
+    assert created["tweets_so_far"] == 123
+
+    db = app.dependency_overrides[get_db]()
+    row = db.execute(
+        "SELECT tweets_so_far FROM paper_trades WHERE id = ?",
+        [created["id"]],
+    ).fetchone()
+    assert row is not None
+    assert row[0] == 123
+
+
 def test_no_paper_trade_uses_no_entry_price_for_pnl(client: TestClient) -> None:
     create_resp = client.post(
         "/api/paper-trades",
