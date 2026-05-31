@@ -20,5 +20,5 @@ def test_reply_camelcase_field_is_not_countable() -> None:
     assert _is_countable_post({"text": "reply", "inReplyToUserId": "123"}) is False
 
 
-def test_reply_text_fallback_is_not_countable() -> None:
-    assert _is_countable_post({"text": "@someone direct reply"}) is False
+def test_reply_text_without_reply_metadata_is_countable() -> None:
+    assert _is_countable_post({"text": "@someone mention"}) is True

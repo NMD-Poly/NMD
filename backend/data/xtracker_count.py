@@ -13,6 +13,11 @@ _BASE = "https://xtracker.polymarket.com/api"
 _HANDLE = "elonmusk"
 _TIMEOUT = 15.0
 
+# DATA-04 (2026-05-31):
+# Honest walk-forward replay selected correction=0.932 by lower Brier_model
+# vs 1.0 on the same fixture. Keep a single source of truth here.
+TWEET_COUNT_CORRECTION: float = 0.932
+
 
 def _parse_debug_datetime(value: str | datetime, *, is_end: bool) -> datetime:
     """Parse a debug date/datetime into UTC.
@@ -47,8 +52,6 @@ def _is_countable_post(post: dict[str, Any]) -> bool:
     XTracker may already filter these before returning data — this function
     is a defensive layer. When in doubt we include (avoid undercounting).
     """
-    text: str = post.get("text", "") or post.get("content", "") or ""
-
     # Standard replies: only exclude when fields unambiguously say so.
     # We check multiple possible field names XTracker might use.
     if post.get("isReply") is True:
@@ -58,10 +61,15 @@ def _is_countable_post(post: dict[str, Any]) -> bool:
     reply_user = post.get("in_reply_to_user_id") or post.get("inReplyToUserId")
     if reply_user is not None:
         return False
-    if text.lstrip().startswith("@"):
-        return False
-
     return True
+
+
+def apply_count_correction(
+    raw_count: int,
+    correction: float = TWEET_COUNT_CORRECTION,
+) -> int:
+    """Apply calibrated correction to a non-negative raw tweet count."""
+    return max(0, int(round(max(0, raw_count) * correction)))
 
 
 async def fetch_tweet_count(period_start: datetime, period_end: datetime) -> int:
