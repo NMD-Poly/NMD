@@ -13,10 +13,10 @@ _BASE = "https://xtracker.polymarket.com/api"
 _HANDLE = "elonmusk"
 _TIMEOUT = 15.0
 
-# DATA-04 (2026-05-31):
-# Honest walk-forward replay selected correction=0.932 by lower Brier_model
-# vs 1.0 on the same fixture. Keep a single source of truth here.
-TWEET_COUNT_CORRECTION: float = 0.932
+# DATA-10 (2026-05-31):
+# Single source of truth for optional count correction.
+# Default is 1.0 because XTracker is the official resolution source.
+TWEET_COUNT_CORRECTION: float = 1.0
 
 
 def _parse_debug_datetime(value: str | datetime, *, is_end: bool) -> datetime:

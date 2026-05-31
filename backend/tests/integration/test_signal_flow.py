@@ -482,9 +482,9 @@ class TestCountSignalsNetEvGate:
 
 
 class TestCountSignalsXtrackerCorrection:
-    def test_applies_correction_and_caches_corrected_count(self, client):
+    def test_applies_single_source_correction_and_caches_raw_count(self, client):
         count_signals._COUNT_CACHE.clear()
-        expected = max(0, int(round(113 * count_signals.XTRACKER_CORRECTION)))
+        expected = count_signals.apply_count_correction(113)
 
         payload = {
             "market_id": "correction-market",
@@ -514,7 +514,7 @@ class TestCountSignalsXtrackerCorrection:
         cached_body = second.json()
         assert cached_body["xtracker_corrected"] == expected
         assert cached_body["tweets_so_far"] == expected
-        assert [entry[1] for entry in count_signals._COUNT_CACHE.values()] == [expected]
+        assert [entry[1] for entry in count_signals._COUNT_CACHE.values()] == [113]
 
 
 class TestSignalHistory:

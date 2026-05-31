@@ -23,7 +23,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, field_validator
 
 from backend.data.historical_rates import load_model
-from backend.data.xtracker_count import fetch_tweet_count
+from backend.data.xtracker_count import apply_count_correction, fetch_tweet_count
 from backend.engine.anomaly import VolumePoint, adams_gap
 from backend.db import ensure_signal_history_table, get_db
 from backend.engine.ev import compute_ev, horizon_label, kelly_safety_for_horizon
@@ -38,9 +38,6 @@ _RATE_MODEL = load_model()
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# Calibrated 2026-05-29: backend/scripts/xtracker_ratio.py, 14 samples Apr-May 2026
-# median XTracker/Polymarket ratio = 1.073  →  correction = 1/1.073 = 0.932
-XTRACKER_CORRECTION: float = 0.932
 MIN_OBSERVED: float = 0.15
 MIN_TWEETS: int = 1
 P_FLOOR: float = 0.12
@@ -328,21 +325,20 @@ async def get_count_signal(
     cache_key = f"{body.slug or ''}:{period_start.isoformat()}:{close_dt.isoformat()}"
     cached_count = _cache_get(cache_key)
     if cached_count is not None:
-        tweets_so_far = int(cached_count)
-        raw_count = max(0, int(round(tweets_so_far / XTRACKER_CORRECTION)))
+        raw_count = max(0, int(cached_count))
     else:
         try:
             raw_count = await fetch_tweet_count(period_start, now)
         except Exception as exc:
             raise HTTPException(status_code=503, detail=f"XTracker unavailable: {exc}")
-        tweets_so_far = max(0, int(round(raw_count * XTRACKER_CORRECTION)))
-        logger.info(
-            "XTracker raw=%d corrected=%d (factor=%.3f)",
-            raw_count,
-            tweets_so_far,
-            XTRACKER_CORRECTION,
-        )
-        _cache_set(cache_key, tweets_so_far)
+        _cache_set(cache_key, raw_count)
+
+    tweets_so_far = apply_count_correction(raw_count)
+    logger.info(
+        "XTracker raw=%d corrected=%d",
+        raw_count,
+        tweets_so_far,
+    )
 
     count_result = compute_bracket_probability(
         tweets_so_far=tweets_so_far,
