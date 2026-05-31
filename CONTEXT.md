@@ -63,7 +63,7 @@
 │   │   ├── rate_model.py       ← GammaPoissonModel (NegBin CDF, fit, posterior)
 │   │   ├── tweet_count.py      ← compute_bracket_probability()
 │   │   ├── activity_profile.py ← часовые веса активности Маска (UTC)
-│   │   ├── fees.py             ← fee(q) = fee_max·4·q·(1-q)
+│   │   ├── fees.py             ← fee(q) = fee_rate·(q·(1-q))^exponent
 │   │   ├── gamma_reduction.py  ← γ = √(T_rem / T_init)
 │   │   ├── ev.py               ← EV-пороги + horizon_label + kelly_safety
 │   │   ├── kelly.py            ← дробный Kelly
@@ -139,7 +139,7 @@
 - `0 ≤ P_model ≤ 1` всегда — валидировать на входе
 - `0 ≤ P_market ≤ 1` всегда — из цен Gamma API
 - `kelly_fraction ≤ 0.25 × full_kelly` всегда (ограничение дробного Kelly)
-- `direction = NONE` если `|edge| < 0.05` (порог по умолчанию)
+- `direction = NONE` в count-signal pipeline если net EV ROI ниже horizon threshold или до закрытия < 6ч; legacy `edge.py` сохраняет порог `0.05` для старого `/api/signals`
 - Автоматическое размещение ордеров — **никогда**
 
 ---
@@ -177,6 +177,12 @@
   "p_market": 0.32,
   "polymarket_url": "https://polymarket.com/event/...",
   "slug": "elon-musk-of-tweets-may-7-may-9",
+  "fee_rate": 0.05,
+  "fee_exponent": 1.0,
+  "best_bid": 0.30,
+  "best_ask": 0.34,
+  "volume_24h": 15200.0,
+  "token_id": "1234567890",
   "bankroll": 1000
 }
 ```
@@ -194,7 +200,11 @@
   "ev_roi": 0.28, "ev_roi_net": 0.254,
   "ev_threshold": 0.09,
   "kelly_fraction": 0.10, "recommended_size": 100.0, "size_final": 70.7,
-  "gamma_factor": 0.707, "horizon_hours": 24.0, "horizon_label": "24h"
+  "gamma_factor": 0.707, "horizon_hours": 24.0, "horizon_label": "24h",
+  "count_source": "xtracker_posts",
+  "count_quality": "ok",
+  "degrade_reason": null,
+  "tradeability": { "spread_ok": true, "depth_ok": true, "liquidity_ok": true }
 }
 ```
 
@@ -305,7 +315,7 @@ CREATE TABLE paper_trades (
 ---
 
 ## 9. Безопасность и соответствие требованиям
-- **Аутентификация / авторизация:** Нет аутентификации в MVP — однопользовательский локальный инструмент
+- **Аутентификация / авторизация:** Optional Bearer token для `/api/*`: если backend `API_KEY` задан, frontend должен передать `Authorization: Bearer <VITE_API_KEY>`; если `API_KEY` пустой, локальный dev остаётся открытым.
 - **Секреты:** `ANTHROPIC_API_KEY` в `.env` (в gitignore); никогда в исходном коде
 - **Персональные данные:** Не собираются; все данные — публичные рыночные данные и публичные посты
 - **ToS Polymarket:** Только read-only API; никакого автоматического размещения ордеров; никакой подписи кошелька ни в одной фазе MVP
@@ -374,6 +384,8 @@ cd frontend && npx tsc --noEmit
 ### Переменные окружения (.env)
 ```
 ANTHROPIC_API_KEY=sk-ant-...
+API_KEY=optional-local-api-password
+VITE_API_KEY=optional-frontend-bearer-token
 BACKEND_HOST=127.0.0.1
 BACKEND_PORT=8000
 LOG_LEVEL=INFO

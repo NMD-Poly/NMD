@@ -22,6 +22,11 @@ def _to_response(m) -> MarketResponse:
         polymarket_url=m.polymarket_url,
         last_trade_price=m.last_trade_price,
         start_date=m.start_date,
+        fee_rate=m.fee_rate,
+        fee_exponent=m.fee_exponent,
+        best_bid=m.best_bid,
+        best_ask=m.best_ask,
+        spread=m.spread,
     )
 
 

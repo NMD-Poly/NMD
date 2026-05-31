@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-05-30 (clean independent prior recalibrated)
+- Последнее обновление: 2026-05-31 (DATA-09/10 + count quality gates)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -14,6 +14,7 @@
 - ✅ **HT-01**: Kaggle CSV importer + 2024 Q4 / 2025 Q1 окна в `HISTORICAL_WINDOWS`
 - ✅ **CALIB-03**: `historical_rates.py` очищен до 58 независимых окон (+10 excluded metadata); α₀=5.208 β₀=3.861 E[λ]=1.349
 - ✅ **CHART-01a/b**: `signal_history` backend + LineChart p_model vs p_market
+- ✅ **BUG-09**: Gamma discovery больше не зависит от `active=true`; fallback на `series_slug=elon-tweets`
 - 🟡 **HAWK-01**: Исследовать Hawkes Process через Gemini (burst-моделирование)
 - 🔜 **DEPLOY-01**: Docker + хост
 - Ветка разработки: `feature/accuracy-improvements`
@@ -25,11 +26,11 @@
 | Слой | Статус | Примечания |
 |------|--------|-----------|
 | Gamma-Poisson модель | ✅ Обновлено | 58 независимых окон; α₀=5.208 β₀=3.861 E[λ]=1.349 твит/эфф-час — параметры логируются при старте |
-| XTracker tweet count | ✅ Исправлено | RT включены, 113 vs 99 Polymarket (~14% delta, API не отдаёт reply metadata) |
+| XTracker tweet count | ✅ Исправлено | DATA-09 подтвердил `len(/posts) == Post Counter` на resolved окнах; default correction=1.0 |
 | Activity profile | ✅ Обновлено | EMA blend η=0.15 из 781 постов; mean=1.0 min=0.067 max=1.798 |
 | Fees, Kelly, EV, Gamma | ✅ Готово | Все модули реализованы и протестированы |
 | POST /api/count-signals | ✅ Готово | Полный пайплайн: count → p_model → signal |
-| GET /api/markets | ✅ Готово | musk_only=true, limit=200, Vite proxy |
+| GET /api/markets | ✅ Исправлено | Gamma `closed=false` + `series_slug=elon-tweets` fallback; live check: 3 open tweet events |
 | POST /api/decisions | ✅ Исправлено | BUY/SKIP → DuckDB; p_market=null блокирует лог; summary возвращает записи |
 | Фронтенд: EventPicker | ✅ Готово | Периоды + фильтр 2d/7d/8d/monthly |
 | Фронтенд: BracketTable | ✅ Готово | p_model, edge, Kelly, direction |
@@ -38,7 +39,7 @@
 | Paper Trading | ✅ Готово | DuckDB + API + Dashboard + Paper BUY кнопка |
 | Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
 | Brier α-коррекция | ⚠️ Структурно готово | Ждёт ≥ 50 разрешённых BUY |
-| Backtesting | ✅ Верифицировано | 10 market scenarios; Brier 0.0161–0.0748 на 25/50/75%; ROI +412.4% |
+| Backtesting | ⚠️ Верифицировано честным replay | 13 markets; normalized Brier 0.0343–0.0394; replay PnL -$115.68; старые ROI +400% claims сняты |
 | historical_rates.py helper | ✅ Готово | 58 clean prior windows + 10 excluded metadata; add_resolved_market() + validation tests |
 | Signal history chart | ✅ Готово | `GET /api/signal-history` + LineChart p_model vs p_market |
 | BUG-02: MARKET=0¢ / ложные YES | ✅ Исправлено | p_market=null → "—" в UI; 239 тестов ✅; TS чистый |
@@ -95,7 +96,7 @@
 
 | ID | Задача | Приоритет | Влияние |
 |----|--------|-----------|---------|
-| ~~BT-01~~ | ~~Запустить backtest_count_signals.py~~ | ✅ Готово | Brier 0.017–0.083, ROI +404.7% |
+| ~~BT-01~~ | ~~Запустить backtest_count_signals.py~~ | ✅ Готово | Заменено BT-03 walk-forward replay; текущий replay PnL -$115.68 |
 | ~~BT-02~~ | ~~Helper add_resolved_market()~~ | ✅ Готово | 8 тестов пройдено |
 | ~~BUG-01~~ | ~~XTracker: исправить _is_countable_post()~~ | ✅ Готово | 46→113 твитов; delta 14% — API не отдаёт reply metadata |
 | ~~BUG-02~~ | ~~MARKET=0¢ / ложные YES сигналы~~ | ✅ Готово | nullable p_market → "—" в UI |
@@ -134,6 +135,9 @@
 | ~~CALIB-01~~ | ~~tweets_so_far в paper_trades + calibration_report.py~~ | ✅ Готово | 251 тест ✅; ratio = tweets_so_far / midpoint(actual_bracket) |
 | ~~CALIB-02~~ | ~~xtracker_ratio.py — 14 сэмплов апр-май 2026~~ | ✅ Готово | median ratio=1.073 → CORRECTION=0.932 |
 | ~~FIX-01~~ | ~~XTracker correction factor 0.932 в count_signals.py~~ | ✅ Готово | 261 тест ✅; raw/corrected в API ответе |
+| ~~DATA-09~~ | ~~Диагностика API-count vs официальный Post Counter~~ | ✅ Готово | 14/14 окон: `stats.total == len(/posts)`; reply metadata в payload отсутствуют |
+| ~~DATA-10~~ | ~~Убрать плоский коэффициент 0.932 из live-пайплайна~~ | ✅ Готово | единый source of truth в `xtracker_count.py`, default correction=1.0 |
+| ~~BUG-09~~ | ~~Weekly markets June 2+ не появляются — убрать active=true из Gamma discovery~~ | ✅ Готово | `active=true` убран; fallback `series_slug=elon-tweets`; live Gamma вернул June 2+ |
 | DEPLOY-01 | Docker Compose + Cloudflare Tunnel (хост найден) | 🟡 Средний | Продакшн |
 
 ---
@@ -150,6 +154,7 @@
 | 2026-05-09 | limit=200 для musk_only markets | 164 рынка не влезали в старый лимит 50 |
 | 2026-05-09 | token_id: json.loads(clobTokenIds) | clobTokenIds была JSON-строкой, не списком |
 | 2026-05-09 | asyncio.gather для 35 XTracker slug-запросов | Снизил latency с ~350s до ~3s |
+| 2026-05-30 | Gamma discovery: `active=true` → `closed=false` + series fallback | Tag search не возвращал tweet-count events; `elon-tweets` series вернул 3 open events |
 
 ---
 
@@ -181,10 +186,11 @@ LOG_LEVEL=INFO
 |---------|------|---------|
 | Окон в historical_rates.py | ≥ 20 | 58 clean + 10 excluded metadata ✅ |
 | Разрешённых BUY-решений | ≥ 50 (для Brier α) | 0 (начало) |
-| Brier score (backtest, held-out) | ≤ 0.20 | **0.0161–0.0748 ✅** на 25/50/75% |
-| Процент побед на BUY | ≥ 58% | **64.4% ✅** |
+| Brier score (backtest, held-out) | ≤ 0.20 normalized/bracket | **0.0343–0.0394 ✅** на 25/50/75% |
+| Replay PnL (backtest) | > 0 после fee/spread/delay | **-$115.68 ⚠️** |
+| Процент побед на replay BUY | ≥ 58% | **1/13 ⚠️** |
 | % active событий с signal NONE | < 40% | TBD (бага в XTracker) |
-| XTracker / Polymarket ratio | 1.0 (точность) | **~1.14x ✅** (113 vs 99, API-ограничение) |
+| XTracker / Post Counter parity | 1.0 (точность) | **1.00 ✅** (14/14 resolved окон в DATA-09) |
 
 ---
 
@@ -192,8 +198,17 @@ LOG_LEVEL=INFO
 
 | Риск | Вероятность | Митигация |
 |------|-------------|-----------|
-| XTracker geo-blocking | Средняя | Gamma tag search — основной путь; XTracker — дополнение |
-| XTracker считает посты иначе чем Polymarket | Средняя | Бэктест на разрешённых рынках выявит систематическую ошибку |
+| Gamma tag search не возвращает tweet-count events | Средняя | `series_slug=elon-tweets` fallback включён |
+| XTracker geo-blocking | Средняя | Gamma/series discovery — основной путь; XTracker — дополнение |
+| XTracker считает посты иначе чем Polymarket | Низкая | DATA-09: `len(/posts)` совпадает с официальным Post Counter; мониторинг еженедельно |
 | Периоды с аномальной активностью Маска | Высокая | ANOMALY-метка в historical_rates.py; prior учитывает дисперсию |
 | Медленный XTracker count (>15s) | Низкая | Кеш с TTL; fallback на prior-прогноз |
 | Polymarket меняет структуру bracket-вопросов | Низкая | Регексы в _parse_bracket() покрывают форматы 2025-2026 |
+
+## 9. Remaining Challenges (для edge на tweet-count рынках)
+
+| Вызов | Почему важно | Что уже сделано | Следующий шаг |
+|-------|--------------|-----------------|---------------|
+| Исполнимость edge (spread/depth/liquidity) | Модельный edge может исчезать в стакане | В `POST /api/count-signals` добавлены `tradeability`-гейты | Протянуть L2-depth из CLOB в count-signal path и откалибровать пороги на фактических fill-логах |
+| Manual execution delay | Задержка между сигналом и входом съедает EV | Replay уже учитывает fees/spread | Добавить явный delay-penalty в live сигнал и логировать quote-to-fill latency |
+| Калибровка profit, а не только Brier | Хороший Brier не гарантирует PnL | Brier/replay отчёты есть | После ≥50 resolved BUY обновлять EV/edge thresholds по live PnL |

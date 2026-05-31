@@ -2,7 +2,7 @@
 
 ## Meta
 
-- Last updated: 2026-05-20
+- Last updated: 2026-05-30
 - Owner: Maksym
 - Status: active
 - Current strategy: Gamma-Poisson tweet-count bracket markets
@@ -30,9 +30,10 @@ A code bug can break the app. A calibration bug can lose money. Tests must cover
 
 Current baseline from local verification:
 
-- `239 passed` across backend unit and integration tests.
-- Backtest fixture runs on 10 market scenarios; model prior calibration uses 58 clean `HISTORICAL_WINDOWS`.
-- Latest backtest headline: Brier `0.0748 / 0.0388 / 0.0161` at 25% / 50% / 75% elapsed.
+- `292 passed` across backend unit and integration tests.
+- Backtest fixture runs on 13 market scenarios; model prior calibration uses 58 clean `HISTORICAL_WINDOWS`.
+- Latest backtest headline: market-total Brier `0.9780 / 1.0938 / 0.9530` and normalized per-bracket Brier `0.0348 / 0.0394 / 0.0343` at 25% / 50% / 75% elapsed.
+- Latest replay PnL after crossing spread and fees: `-$115.68` across 13 trades.
 
 ## 3. Core Regression Requirements
 
@@ -58,7 +59,7 @@ Current baseline from local verification:
 ### API Contracts
 
 - `GET /api/markets` returns active Musk tweet-count markets with usable IDs, prices, dates, and URLs.
-- `POST /api/count-signals` accepts frontend market data and returns all dashboard fields.
+- `POST /api/count-signals` accepts frontend market data and returns all dashboard fields, including `count_source`, `count_quality`, `degrade_reason`, and `tradeability` gates.
 - `POST /api/decisions` logs BUY/SKIP decisions.
 - Decision resolution updates outcome and PnL summary.
 - `GET /api/signal-history` returns the latest p_model/p_market samples for a bracket.
@@ -80,7 +81,7 @@ Current baseline from local verification:
 The model is not considered profitable until live outcomes pass these gates:
 
 - at least 50 resolved BUY decisions;
-- Brier score `≤ 0.20` out of sample;
+- normalized per-bracket Brier score `≤ 0.20` out of sample;
 - BUY hit rate `≥ 58%`;
 - net PnL positive after fees, spread, slippage, and manual execution delay;
 - no unacceptable drawdown under the current bankroll cap;
@@ -120,6 +121,7 @@ Pause live trading or reduce to paper mode if:
 - live BUY hit rate falls below 55% after 30+ resolved BUY decisions;
 - Brier score exceeds 0.25 over a meaningful sample;
 - XTracker count semantics diverge from Polymarket resolution;
+- `count_quality="degraded"` appears systematically for live events (window-bound/source integrity issue);
 - Polymarket market structure or fees change and the code has not been revalidated;
 - manual execution delay repeatedly removes the modeled edge;
 - a bug is found in bracket parsing, date parsing, or Kelly sizing.

@@ -17,6 +17,11 @@ class MarketResponse(BaseModel):
     polymarket_url: str | None = None
     last_trade_price: float | None = None
     start_date: str | None = None   # event startTime from Gamma
+    fee_rate: float | None = None
+    fee_exponent: float | None = None
+    best_bid: float | None = None
+    best_ask: float | None = None
+    spread: float | None = None
 
 
 # --- Estimate ---

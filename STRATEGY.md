@@ -41,6 +41,7 @@
 - **Рынки неэффективны на ранней стадии** — в начале окна маркетмейкер устанавливает прайсы по исторической базе; Gamma-Poisson обновление с наблюдаемым темпом быстро расходится с этим.
 
 Источник данных: XTracker API (`/api/users/elonmusk/posts`) — считает оригинальные посты, цитаты и репосты (без ответов), как определено правилами Polymarket.
+DATA-09 подтвердил на resolved окнах: `len(/posts)` совпадает с официальным `Post Counter`, поэтому в live-pipeline default correction фиксирован как `1.0` (без плоского множителя).
 
 ---
 
@@ -168,10 +169,13 @@ h_eff = ∫ hourly_profile(t) dt   # по UTC-часам в интервале
 
 ### 2.1 Комиссия тейкера
 
-Polymarket берёт динамическую комиссию тейкера — максимум ~1.8% при `q = 0.5`, стремится к нулю на краях:
+Polymarket берёт динамическую комиссию тейкера из per-market `feeSchedule`.
+Для live Musk tweet-count markets, проверенных 2026-05-30, Gamma отдаёт
+`feeSchedule.rate = 0.05`, `exponent = 1`, то есть максимум 1.25% при `q = 0.5`.
+Если market-level schedule недоступен, backend использует этот fallback.
 
 ```
-fee(q) = fee_max · 4 · q · (1 − q),   fee_max = 0.018
+fee(q) = fee_rate · (q · (1 − q))^exponent
 ```
 
 Вычитаем **до** проверки EV-порога:
@@ -397,15 +401,16 @@ frontend/src/
 
 ## 6. Сквозной пайплайн (count-signals)
 
-1. **Обнаружение рынков** — `polymarket.py` запрашивает Gamma `/events?tag=Elon+Musk` + XTracker trackings → возвращает tweet-count брекет-рынки.
+1. **Обнаружение рынков** — `polymarket.py` запрашивает Gamma `/events?tag=Elon+Musk&closed=false`; если usable tweet-count markets мало, использует fallback `/events?series_slug=elon-tweets&closed=false`; XTracker trackings остаётся дополнительным источником slug-ов.
 2. **Группировка** — `EventPicker.tsx` группирует брекеты по периоду (2d / 7d / 8d / monthly).
 3. **Для каждого брекета → POST /api/count-signals:**
    a. Парсинг брекета из текста вопроса (`<40`, `40-65`, `240+`).
    b. Парсинг `period_start` из `start_date` (event startTime из Gamma).
    c. Fetch tweet count: `xtracker_count.fetch_tweet_count(period_start, now)`.
    d. Compute: `compute_bracket_probability(tweets_so_far, bracket, period_start, now, period_end, model)` → `p_model`.
-   e. Edge → fee adjustment → Kelly → gamma reduction.
-   f. Return `CountSignalResponse` с полным payload.
+   e. Tradeability gates: spread/liquidity/depth-proxy + count quality.
+   f. Edge → fee adjustment → Kelly → gamma reduction.
+   g. Return `CountSignalResponse` с полным payload (включая `count_source`, `count_quality`, `degrade_reason`, `tradeability`).
 4. **BracketTable** отображает все брекеты параллельно (useQueries).
 5. **LiveCountBar** показывает текущий счёт, проекцию и CI.
 6. **AnalysisPanel** — выбранный брекет: probability bars, p_model vs p_market history chart, метрики, BUY/SKIP.
@@ -417,7 +422,7 @@ frontend/src/
 
 ## 7. Калибровка и аудит модели
 
-**Дата аудита:** 2026-05-20. Сравнение кода с данным документом.
+**Дата аудита:** 2026-05-30. Сравнение кода с данным документом.
 
 | Раздел | Компонент | Статус | Файл |
 |--------|-----------|--------|------|
@@ -425,7 +430,7 @@ frontend/src/
 | 1.2 Байесовское обновление | posterior(k, h_eff) | ✅ | `engine/rate_model.py` |
 | 1.2 NegBin CDF | без scipy | ✅ | `engine/rate_model.py` |
 | 1.3 Профиль активности | effective_hours() | ✅ | `engine/activity_profile.py` |
-| 2.1 Комиссии | fee(q) = fee_max·4·q·(1-q) | ✅ | `engine/fees.py` |
+| 2.1 Комиссии | fee(q) из market `feeSchedule` | ✅ | `engine/fees.py` |
 | 2.2 Kelly | f_safe = α·f* | ✅ | `engine/kelly.py` |
 | 2.2 Kelly α-горизонт | 0.15/0.20/0.25 | ✅ | `engine/ev.py` |
 | 2.3 Гамма-редукция | √(T_rem/T_init) | ✅ | `engine/gamma_reduction.py` |
@@ -434,7 +439,7 @@ frontend/src/
 | 3.3 Brier α-коррекция | α_brier | ⚠️ структурно готово, нет данных | — |
 | 4 Режим B | BUY/SKIP логирование | ✅ | `routes/decisions.py` |
 | 4 Режим B | deeplink Polymarket | ✅ | `AnalysisPanel.tsx` |
-| 5 Обнаружение рынков | Gamma tag + XTracker | ✅ | `data/polymarket.py` |
+| 5 Обнаружение рынков | Gamma tag + series fallback + XTracker slugs | ✅ | `data/polymarket.py` |
 | 5 XTracker count | live tweet count | ✅ | `data/xtracker_count.py` |
 | 6 Пайплайн | сквозное исполнение | ✅ | `routes/count_signals.py` |
 | Signal history | p_model/p_market chart data | ✅ | `routes/count_signals.py` |
@@ -445,16 +450,17 @@ frontend/src/
 
 1. **Подключить Adams Gap** — нужен endpoint объёма или WebSocket CLOB.
 2. **Brier α-коррекция** — собрать ≥ 50 разрешённых BUY для активации.
-3. **Backtesting** — запустить `backend/tests/backtest/backtest_count_signals.py`, верифицировать Brier score ≤ 0.20 на held-out данных.
+3. **Backtesting** — продолжить walk-forward replay; текущий normalized per-bracket Brier проходит, но PnL replay отрицательный.
 4. **Обновлять historical_rates.py** еженедельно при разрешении рынков.
 5. **Микроструктура (OBI/VAMP)** — модуль готов (`engine/microstructure.py`); подключить когда будет нужен более точный таргетинг входа.
+6. **Execution realism** — учитывать manual delay/slippage в live gating и weekly recalibration порогов.
 
 ---
 
 ## 8. Роадмап
 
-### Шаг 1 — Backtesting ✅ (код создан)
-`backend/tests/backtest/backtest_count_signals.py` — leave-one-out оценка Gamma-Poisson на разрешённых рынках. Выход: Brier score, confusion matrix, simulated PnL.
+### Шаг 1 — Backtesting ⚠️ (код создан, profitability не доказана)
+`backend/tests/backtest/backtest_count_signals.py` — leave-one-out оценка Gamma-Poisson на разрешённых рынках. Выход: market-total Brier, normalized per-bracket Brier, replay PnL после execution delay и fees. На 2026-05-30 replay отрицательный (`-$115.68`), поэтому backtest нельзя использовать как доказательство прибыльности.
 
 ### Шаг 2 — Расширение исторических данных
 Ежегодно при разрешении рынков добавлять в `historical_rates.py` запись `(count, hours)`. Цель: 20+ записей для стабильной калибровки prior.

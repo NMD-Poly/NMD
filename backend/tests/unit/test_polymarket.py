@@ -2,6 +2,8 @@
 
 import asyncio
 
+import pytest
+
 from backend.data import polymarket
 from backend.data.polymarket import (
     _fetch_musk_markets_from_gamma,
@@ -22,6 +24,8 @@ def test_parse_market_reads_resolution_fields() -> None:
             "resolved": "true",
             "winner": "yes",
             "feeSchedule": {"rate": 0.05, "exponent": 1},
+            "bestBid": "0.41",
+            "bestAsk": "0.44",
         }
     )
 
@@ -30,6 +34,9 @@ def test_parse_market_reads_resolution_fields() -> None:
     assert market.winner == "YES"
     assert market.fee_rate == 0.05
     assert market.fee_exponent == 1.0
+    assert market.best_bid == 0.41
+    assert market.best_ask == 0.44
+    assert market.spread == pytest.approx(0.03, abs=1e-9)
 
 
 def test_fetch_market_by_id_falls_back_to_closed_markets(

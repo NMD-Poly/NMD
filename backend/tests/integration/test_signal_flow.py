@@ -189,6 +189,74 @@ class TestCountSignalsMissingMarketPrice:
         assert body["kelly_fraction"] == 0.0
         assert body["recommended_size"] == 0.0
         assert body["size_final"] == 0.0
+        assert body["count_quality"] in ("ok", "degraded")
+        assert body["tradeability"] == {
+            "spread_ok": True,
+            "depth_ok": True,
+            "liquidity_ok": True,
+        }
+
+
+class TestCountSignalsQualityGuards:
+    def test_missing_start_date_marks_degraded_and_blocks_entry(self, client):
+        with patch("backend.routes.count_signals.fetch_tweet_count", return_value=120):
+            resp = client.post("/api/count-signals", json={
+                "market_id": "missing-start-date",
+                "question": "Will Elon Musk post 100-139 tweets in May 2026?",
+                "close_date": "2026-06-01T00:00:00Z",
+                "start_date": None,
+                "p_market": 0.45,
+                "bankroll": 1000,
+            })
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["count_quality"] == "degraded"
+        assert body["degrade_reason"] == "missing_window_bounds"
+        assert body["direction"] == "NONE"
+        assert body["size_final"] == 0.0
+
+    def test_wide_spread_blocks_signal_even_with_positive_edge(self, client):
+        now = datetime.now(timezone.utc)
+        payload = {
+            "market_id": "wide-spread-block",
+            "question": "Will Elon Musk post 50-60 tweets from May 30 to Jun 3, 2026?",
+            "close_date": (now + timedelta(hours=96)).isoformat(),
+            "start_date": (now - timedelta(hours=24)).isoformat(),
+            "p_market": 0.50,
+            "bankroll": 1000,
+            "slug": "wide-spread-block",
+            "best_bid": 0.42,
+            "best_ask": 0.51,
+            "volume_24h": 50000,
+        }
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=TweetCountResult(
+                    tweets_so_far=54,
+                    hours_elapsed=24.0,
+                    hours_remaining=96.0,
+                    effective_elapsed=120.0,
+                    effective_remaining=0.0,
+                    rate_per_hour=1.0,
+                    expected_total=146.0,
+                    p_model=0.65,
+                    ci_low=80.0,
+                    ci_high=160.0,
+                    model_alpha=10.0,
+                    model_beta=10.0,
+                ),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["tradeability"]["spread_ok"] is False
+        assert body["direction"] == "NONE"
+        assert body["size_final"] == 0.0
 
 
 class TestCountSignalsNetEvGate:

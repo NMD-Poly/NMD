@@ -42,6 +42,8 @@ MIN_OBSERVED: float = 0.15
 MIN_TWEETS: int = 1
 P_FLOOR: float = 0.12
 DELTA_MAX: float = 0.15
+MAX_SPREAD_ALLOWED: float = 0.05
+MIN_VOLUME_24H_USD: float = 1000.0
 
 _BRACKET_RANGE_RE = re.compile(r"post\s+(\d+)[–\-](\d+)\s+tweets", re.IGNORECASE)
 _BRACKET_OPEN_RE  = re.compile(r"post\s+(\d+)\+\s+tweets",          re.IGNORECASE)
@@ -124,6 +126,10 @@ class CountSignalRequest(BaseModel):
     slug: str | None = None
     fee_rate: float | None = None
     fee_exponent: float | None = None
+    best_bid: float | None = None
+    best_ask: float | None = None
+    volume_24h: float | None = None
+    token_id: str | None = None
     bankroll: float = 1000.0
 
     @field_validator("market_id", "question")
@@ -152,6 +158,20 @@ class CountSignalRequest(BaseModel):
     def _fee_exponent_valid(cls, v: float | None) -> float | None:
         if v is not None and v <= 0:
             raise ValueError("fee_exponent must be positive")
+        return v
+
+    @field_validator("best_bid", "best_ask")
+    @classmethod
+    def _book_price_valid(cls, v: float | None) -> float | None:
+        if v is not None and not 0 <= v <= 1:
+            raise ValueError("best_bid/best_ask must be in [0, 1]")
+        return v
+
+    @field_validator("volume_24h")
+    @classmethod
+    def _volume_valid(cls, v: float | None) -> float | None:
+        if v is not None and v < 0:
+            raise ValueError("volume_24h must be non-negative")
         return v
 
     @field_validator("bankroll")
@@ -200,6 +220,10 @@ class CountSignalResponse(BaseModel):
     slug: str | None
     adams_gap_active: bool = False
     adams_gap_reason: str = "INSUFFICIENT_DATA"
+    count_source: str = "xtracker_posts"
+    count_quality: str = "ok"
+    degrade_reason: str | None = None
+    tradeability: dict[str, bool]
 
 
 class SignalHistoryRecord(BaseModel):
@@ -279,6 +303,32 @@ def _linear_pool_weight(*, effective_elapsed: float, effective_remaining: float)
     return min(1.0, max(0.0, effective_elapsed / total))
 
 
+def _tradeability_status(
+    *,
+    best_bid: float | None,
+    best_ask: float | None,
+    volume_24h: float | None,
+) -> dict[str, bool]:
+    spread_ok = True
+    if best_bid is not None and best_ask is not None:
+        if best_ask < best_bid:
+            spread_ok = False
+        else:
+            spread_ok = (best_ask - best_bid) <= MAX_SPREAD_ALLOWED
+
+    liquidity_ok = True
+    if volume_24h is not None:
+        liquidity_ok = volume_24h >= MIN_VOLUME_24H_USD
+
+    # We use 24h notional as a depth proxy when full L2 book is unavailable.
+    depth_ok = liquidity_ok
+    return {
+        "spread_ok": spread_ok,
+        "depth_ok": depth_ok,
+        "liquidity_ok": liquidity_ok,
+    }
+
+
 @router.post("/count-signals", response_model=CountSignalResponse)
 async def get_count_signal(
     body: CountSignalRequest,
@@ -290,6 +340,10 @@ async def get_count_signal(
         bracket_min, bracket_max = _parse_bracket(body.question)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+
+    count_source = "xtracker_posts"
+    count_quality = "ok"
+    degrade_reason: str | None = None
 
     try:
         close_date_str = body.close_date
@@ -312,10 +366,18 @@ async def get_count_signal(
         except Exception:
             raise HTTPException(status_code=422, detail=f"Unparseable start_date: {body.start_date!r}")
     else:
+        # Missing structured event boundary is a data-quality warning.
+        count_quality = "degraded"
+        degrade_reason = "missing_window_bounds"
         try:
             period_start = _parse_period_start(body.question, close_dt)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
+
+    if period_start >= close_dt:
+        count_quality = "degraded"
+        degrade_reason = "invalid_window_bounds"
+        period_start = close_dt - timedelta(hours=24)
 
     now = datetime.now(timezone.utc)
     total_hours     = max((close_dt - period_start).total_seconds() / 3600, 1.0)
@@ -338,6 +400,11 @@ async def get_count_signal(
         "XTracker raw=%d corrected=%d",
         raw_count,
         tweets_so_far,
+    )
+    tradeability = _tradeability_status(
+        best_bid=body.best_bid,
+        best_ask=body.best_ask,
+        volume_24h=body.volume_24h,
     )
 
     count_result = compute_bracket_probability(
@@ -411,6 +478,10 @@ async def get_count_signal(
             and hours_remaining >= 6.0
             and has_observed_data
             and not gap_result.active
+            and tradeability["spread_ok"]
+            and tradeability["depth_ok"]
+            and tradeability["liquidity_ok"]
+            and count_quality == "ok"
         )
 
         if signal_allowed:
@@ -488,6 +559,10 @@ async def get_count_signal(
         slug=body.slug,
         adams_gap_active=gap_result.active,
         adams_gap_reason=gap_result.reason,
+        count_source=count_source,
+        count_quality=count_quality,
+        degrade_reason=degrade_reason,
+        tradeability=tradeability,
     )
 
 

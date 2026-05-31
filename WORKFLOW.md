@@ -84,7 +84,7 @@ tm set-status --id=<id> --status=in-progress
 **Не давать:** фронтенд-файлы, routes, boilerplate
 **Примеры вопросов:**
 ```
-"Проверь формулу Kelly: f* = edge / (1 - P_market) × 0.25. Верна ли она?"
+"Проверь side-aware Kelly: YES f*=net_edge/(1-P_market), NO f*=net_edge/P_market, затем horizon safety 0.15/0.20/0.25. Верна ли она?"
 "Brier score на бэктесте = 0.23. Что это говорит о калибровке?"
 "Стоит ли добавить Adams Gap в основной пайплайн сейчас?"
 ```
@@ -139,6 +139,9 @@ tm set-status --id=<id> --status=done         # завершить задачу
 | ID | Задача | Приоритет | Разблокирована? |
 |----|--------|-----------|-----------------|
 | LOG-01 | Накопить ≥50 разрешённых BUY/SKIP решений | 🔴 HIGH | ✅ Да |
+| BUG-09 | Gamma discovery без `active=true` + fallback `series_slug=elon-tweets` | ✅ DONE | ✅ Да |
+| DATA-09 | Проверка `len(/posts)` vs официальный Post Counter | ✅ DONE | ✅ Да |
+| DATA-10 | Убрать flat correction из live pipeline (default=1.0) | ✅ DONE | ✅ Да |
 | HAWK-01 | Исследовать Hawkes Process и timestamp availability | 🟡 MEDIUM | ✅ Да |
 | RISK-01 | Подключить Adams Gap после появления volume feed | 🟡 MEDIUM | Ждёт data source |
 | RISK-02 | Brier α-коррекция Kelly | 🟡 MEDIUM | Ждёт ≥50 BUY |
@@ -149,8 +152,9 @@ tm set-status --id=<id> --status=done         # завершить задачу
 ## Правила которые нельзя нарушать (для всех агентов)
 
 - `0 ≤ P_model ≤ 1` и `0 ≤ P_market ≤ 1` — всегда
-- `kelly_fraction ≤ 0.25` — в `backend/engine/kelly.py`
-- `direction = NONE` если `|edge| < 0.05`
+- `kelly_fraction ≤ 0.25 × full_kelly` — в `backend/engine/kelly.py`
+- `size_final ≤ 10% bankroll` — финальный cap позиции
+- `direction = NONE` если net EV ROI ниже horizon threshold или до закрытия < 6ч
 - **Никакого авто-исполнения ордеров** — система read-only
 - `backend/engine/rate_model.py` — не трогать без явного разрешения
 - `.env` — никогда не читать и не выводить содержимое

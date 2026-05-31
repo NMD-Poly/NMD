@@ -15,6 +15,9 @@ export interface Market {
   start_date: string | null;  // event startTime — actual period start (e.g. 12pm ET)
   fee_rate: number | null;
   fee_exponent: number | null;
+  best_bid: number | null;
+  best_ask: number | null;
+  spread: number | null;
 }
 
 export interface Tweet {
@@ -110,6 +113,14 @@ export interface CountSignal {
   horizon_label: string;
   polymarket_url: string | null;
   slug: string | null;
+  count_source: 'xtracker_posts' | 'xtracker_tracking_stats' | 'fallback';
+  count_quality: 'ok' | 'degraded';
+  degrade_reason: string | null;
+  tradeability: {
+    spread_ok: boolean;
+    depth_ok: boolean;
+    liquidity_ok: boolean;
+  };
 }
 
 export interface Decision {
@@ -283,6 +294,10 @@ export class PolymarketAPI {
       slug: market.slug,
       fee_rate: market.fee_rate,
       fee_exponent: market.fee_exponent,
+      best_bid: market.best_bid,
+      best_ask: market.best_ask,
+      volume_24h: market.volume_24h,
+      token_id: market.token_id,
       bankroll,
     });
     return response.data;

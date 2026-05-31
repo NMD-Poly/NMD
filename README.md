@@ -13,7 +13,7 @@ The project estimates the true probability of Elon Musk post-count brackets usin
 - Fetches live post counts from XTracker.
 - Computes `p_model` with a calibrated Gamma-Poisson rate model and activity profile.
 - Compares `p_model` with `p_market`.
-- Applies fees, EV thresholds, horizon safety, Kelly sizing, and gamma reduction.
+- Applies fees, EV thresholds, horizon safety, Kelly sizing, gamma reduction, and tradeability gates (spread/liquidity/depth proxy).
 - Shows bracket-level signals in a React dashboard.
 - Logs BUY/SKIP decisions for calibration and PnL tracking.
 - Supports paper trading with manual/automatic resolution and a p_model vs p_market history chart.
@@ -36,20 +36,26 @@ Last local verification:
 
 ```bash
 python3 -m pytest backend/tests/unit backend/tests/integration -q
-# 239 passed
+# 292 passed
 
 PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py
-# Backtest fixture currently runs on 10 market scenarios
+# Backtest fixture currently runs on 13 market scenarios
 ```
 
 Backtest headline results from the current dataset:
 
-- Brier at 25% elapsed: `0.0748`
-- Brier at 50% elapsed: `0.0388`
-- Brier at 75% elapsed: `0.0161`
-- Positive-edge historical hit rate: `38/59 = 64.4%`
+- Market-total Brier at 25% / 50% / 75% elapsed: `0.9780 / 1.0938 / 0.9530`
+- Normalized per-bracket Brier at 25% / 50% / 75% elapsed: `0.0348 / 0.0394 / 0.0343`
+- Replay PnL after crossing spread and fees: `-$115.68` across 13 trades
+- Replay win rate: `1/13`
 
-These results are promising but not enough to claim stable profitability. The live validation target is at least 50 resolved BUY decisions with positive net PnL after fees, spread, slippage, and manual execution delay.
+These results do not prove stable profitability. The live validation target remains at least 50 resolved BUY decisions with positive net PnL after fees, spread, slippage, and manual execution delay.
+
+Count semantics note (critical for tweet-count markets):
+
+- Resolution source is XTracker `Post Counter`.
+- DATA-09 verified parity: `len(/api/users/elonmusk/posts)` matched official `Post Counter` on resolved windows.
+- Live default correction is `1.0`; flat multiplicative correction is disabled.
 
 ## Run Locally
 

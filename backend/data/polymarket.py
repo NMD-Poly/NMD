@@ -1,12 +1,12 @@
 """Polymarket data connector.
 
-Fetches active markets and current prices from the Gamma API.
+Fetches open markets and current prices from the Gamma API.
 No authentication required for read-only market data.
 
 Musk tweet-count markets are discovered via the Gamma /events endpoint
-(tag="Elon Musk", filtered to tweet-count questions). XTracker is tried
-first as a supplemental slug source when available; Gamma tag search is
-the primary path and works regardless of XTracker geo-blocking.
+(tag="Elon Musk", filtered to tweet-count questions) plus the
+series_slug="elon-tweets" fallback. XTracker is tried as a supplemental slug
+source when available.
 """
 
 from __future__ import annotations
@@ -49,6 +49,11 @@ class PolymarketMarket:
     polymarket_url: str | None = None
     last_trade_price: float | None = None
     start_date: str | None = None   # event startTime (e.g. "2026-05-07T16:00:00Z")
+    fee_rate: float | None = None
+    fee_exponent: float | None = None
+    best_bid: float | None = None
+    best_ask: float | None = None
+    spread: float | None = None
     resolved: bool = False
     winner: str | None = None
 
@@ -112,6 +117,22 @@ def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket 
     except (ValueError, TypeError):
         last_trade_price = None
 
+    best_bid_raw = raw.get("bestBid")
+    try:
+        best_bid = float(best_bid_raw) if best_bid_raw is not None else None
+    except (ValueError, TypeError):
+        best_bid = None
+
+    best_ask_raw = raw.get("bestAsk")
+    try:
+        best_ask = float(best_ask_raw) if best_ask_raw is not None else None
+    except (ValueError, TypeError):
+        best_ask = None
+
+    spread: float | None = None
+    if best_bid is not None and best_ask is not None:
+        spread = max(0.0, best_ask - best_bid)
+
     resolved_raw = raw.get("resolved", False)
     if isinstance(resolved_raw, str):
         resolved = resolved_raw.strip().lower() == "true"
@@ -122,6 +143,23 @@ def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket 
     winner = winner_raw.strip().upper() if isinstance(winner_raw, str) else None
     if winner == "":
         winner = None
+
+    fee_rate: float | None = None
+    fee_exponent: float | None = None
+    fee_schedule = raw.get("feeSchedule")
+    if isinstance(fee_schedule, dict):
+        try:
+            fee_rate_raw = fee_schedule.get("rate")
+            fee_rate = float(fee_rate_raw) if fee_rate_raw is not None else None
+        except (TypeError, ValueError):
+            fee_rate = None
+        try:
+            fee_exponent_raw = fee_schedule.get("exponent")
+            fee_exponent = (
+                float(fee_exponent_raw) if fee_exponent_raw is not None else None
+            )
+        except (TypeError, ValueError):
+            fee_exponent = None
 
     return PolymarketMarket(
         id=condition_id,
@@ -137,6 +175,11 @@ def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket 
         last_trade_price=last_trade_price,
         resolved=resolved,
         winner=winner,
+        fee_rate=fee_rate,
+        fee_exponent=fee_exponent,
+        best_bid=best_bid,
+        best_ask=best_ask,
+        spread=spread,
     )
 
 
@@ -263,10 +306,7 @@ def _markets_from_events(
 
 
 async def _fetch_musk_markets_from_gamma() -> list[PolymarketMarket]:
-    """Discover Musk tweet-count markets via Gamma /events tag search.
-
-    Primary discovery path — works without XTracker, no geo-blocking.
-    """
+    """Discover Musk tweet-count markets via Gamma /events."""
     now = datetime.now(timezone.utc)
     params = {
         "closed": "false",
@@ -306,10 +346,10 @@ async def _fetch_musk_markets_from_gamma() -> list[PolymarketMarket]:
 
 
 async def fetch_musk_markets() -> list[PolymarketMarket]:
-    """Fetch all active @elonmusk tweet-count markets.
+    """Fetch all open @elonmusk tweet-count markets.
 
     Strategy:
-    1. Gamma tag search (primary — always works, no geo-block)
+    1. Gamma tag search plus series fallback (primary — no geo-block)
     2. XTracker slug list (supplemental — adds markets not tagged "Elon Musk")
     Results are merged, deduplicated, and sorted by close date.
     """
