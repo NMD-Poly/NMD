@@ -614,16 +614,16 @@
         "updatedAt": "2026-05-29T11:25:38.000Z"
       },
       {
-        "id": "47",
-        "title": "CALIB-02: Скрипт xtracker_ratio.py — вычислить correction factor на resolved markets апр-май 2026",
+        "id": "66",
+        "title": "CALIB-02: Скрипт xtracker_ratio.py — вычислить correction factor на resolved markets апр-май 2026 [renum 47→66]",
         "description": "Скрипт запрашивает resolved tweet-count markets через Gamma API за апрель-май 2026, для каждого запускает XTracker за тот же период, вычисляет ratio = xtracker_count / midpoint(winning_bracket). Выводит таблицу и median ratio — это и будет обоснованный XTRACKER_CORRECTION.",
-        "status": "pending",
+        "status": "done",
         "priority": "high",
         "dependencies": [],
         "details": "Файл: backend/scripts/xtracker_ratio.py (новый, standalone — запускается напрямую, не через FastAPI)\n\nАлгоритм:\n\n1. Запросить Gamma API resolved markets:\n   GET https://gamma-api.polymarket.com/markets?closed=true&tag_slug=elon-musk&limit=100\n   Фильтровать: question содержит tweet или post, winner IS NOT NULL\n\n2. Для каждого resolved market:\n   - Найти winning bracket: outcomePrices где цена ≈ 1.0 (winner)\n   - Парсить bracket_min / bracket_max из winning outcome string\n   - Вычислить midpoint = (bracket_min + bracket_max) / 2\n   - Определить period_start: из question/startDate и endDate\n\n3. Запустить XTracker за тот же период:\n   asyncio.run(fetch_tweet_count(period_start, period_end))\n   (импортировать из backend.data.xtracker_count)\n\n4. Вычислить ratio = xtracker_count / midpoint\n\n5. Вывести таблицу:\n   | period | bracket_won | midpoint | xtracker | ratio |\n   И итоговые строки:\n   Mean ratio:   X.XXX\n   Median ratio: X.XXX  ← это и есть 1/CORRECTION_FACTOR\n   Suggested XTRACKER_CORRECTION = 1/median = X.XXX\n   N samples: N\n\nПример использования bracket parser — взять _parse_bracket() из\nbackend/routes/count_signals.py (скопировать или импортировать).\n\nПример XTracker вызова (async):\n  import asyncio\n  from backend.data.xtracker_count import fetch_tweet_count\n  count = asyncio.run(fetch_tweet_count(period_start, period_end))",
         "testStrategy": "python3 backend/scripts/xtracker_ratio.py\nДолжен вывести таблицу с ≥5 строками (resolved markets апр-май 2026 точно есть).\nKaждая строка: непустые значения period, bracket_won, midpoint, xtracker, ratio.\nИтог: Suggested XTRACKER_CORRECTION = X.XXX\nЕсли XTracker недоступен — graceful skip с пометкой XTRACKER_TIMEOUT в строке.\nНе должен падать с исключением.",
         "subtasks": [],
-        "updatedAt": "2026-05-29T00:00:00.000Z"
+        "updatedAt": "2026-05-30T18:19:48.713785+00:00"
       },
       {
         "id": "48",
@@ -637,14 +637,409 @@
         "details": "26 строк добавлены в HISTORICAL_WINDOWS хронологически (Q2/Q3/Q4 2025). Дубликат Oct 28–Nov 4 не добавлялся. Commit: 2b67bc8",
         "testStrategy": "python3 -m pytest backend/tests/ -v → 261 passed",
         "subtasks": [],
-        "updatedAt": "2026-05-29T11:36:37.007580+00:00"
+        "updatedAt": "2026-05-30T18:19:48.713785+00:00"
+      },
+      {
+        "id": "49",
+        "title": "FIX-02: Signal EV gate — direction/size только при net_ev_roi >= threshold",
+        "description": "В count_signals.py направление сейчас задаётся по сырому edge>0.01, а exceeds_threshold/net_edge игнорируются. Сделать сигнал функцией net EV после комиссии.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Файл: backend/routes/count_signals.py (блок ~342-360).\nПравило (STRATEGY.md §2.4): direction != NONE и size_final>0 ТОЛЬКО если ВСЕ условия: net_ev_roi >= ev_threshold; hours_remaining >= 6; p_market валиден (>0); нет Adams-блока.\nИначе: direction='NONE', size_final=0.0, recommended_size=0.0, kelly_fraction=0.0.\nИспользовать fee_block.net_ev_roi и ev.ev_threshold (уже вычисляются). Adams-блок уже обнуляет direction — добавить обнуление size тоже.",
+        "testStrategy": "Юнит-тест: edge=+0.015 при p_market=0.5 (fee ~1.8%) → net_ev_roi < 0.12 → direction='NONE', size_final=0. edge крупный с net_ev_roi>=threshold → direction='YES', size>0. hours_remaining=5 → NONE.",
+        "updatedAt": "2026-05-29T21:13:15.417Z",
+        "subtasks": []
+      },
+      {
+        "id": "50",
+        "title": "FIX-03: Side-aware Kelly (YES/NO) + absolute cap 10% bankroll",
+        "description": "kelly.py возвращает 0 при edge<=0, поэтому NO-сигнал не получает sizing. Добавить NO-формулу и жёсткий кап size_final <= bankroll*0.10.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "49"
+        ],
+        "details": "Файлы: backend/engine/kelly.py + вызов в backend/routes/count_signals.py.\nSTRATEGY.md §2.2: f*_YES=(p-q)/(1-q); f*_NO=(q-p)/q. Принять параметр direction/side. Sizing считать от соответствующего net edge, не от gross.\nSTRATEGY.md §3.1: size_final <= bankroll*0.10 — применить ПОСЛЕ gamma-редукции, и в kelly, и финально в роуте.\nИнвариант kelly_fraction <= 0.25*f* сохранить.",
+        "testStrategy": "Юнит-тесты: NO-кейс (p_model<p_market) даёт recommended_size>0 по NO-формуле. Сильный edge → size_final ровно bankroll*0.10 (cap срабатывает). YES-кейс не регрессирует.",
+        "updatedAt": "2026-05-29T21:18:43.269Z",
+        "subtasks": []
+      },
+      {
+        "id": "51",
+        "title": "FIX-04: Frontend paper trade — direction и entry_price по сигналу",
+        "description": "AnalysisPanel.tsx хардкодит direction:'YES' и entry_price=p_market даже для NO-сигнала. Брать из signal.direction.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Файл: frontend/src/components/AnalysisPanel.tsx (handlePaperBuy ~170-191).\ndirection: signal.direction (не 'YES'). entry_price: YES → p_market; NO → (1 - p_market). Блокировать Paper BUY при signal.direction==='NONE'. Проверить, что backend /paper-trades корректно резолвит PnL для NO.",
+        "testStrategy": "NO-сигнал → Paper BUY пишет direction='NO', entry_price=1-p_market. NONE → кнопка disabled. YES не регрессирует. npm run build чистый, TS без ошибок.",
+        "updatedAt": "2026-05-29T21:22:45.757Z",
+        "subtasks": []
+      },
+      {
+        "id": "52",
+        "title": "BT-03: Переписать backtest на реальные timestamps + price snapshots (walk-forward)",
+        "description": "Текущий backtest реконструирует tweets_so_far как final*fraction (look-ahead), flat hours, typical_market_prices. Переписать на реальные данные.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Файл: backend/tests/backtest/backtest_count_signals.py + данные в backend/tests/backtest/data/store.\nТребования: tweets_so_far из реальных tweet timestamps (без final_count*fraction); h_eff через activity profile (не flat); цены из реальных bid/ask snapshots на момент сигнала; walk-forward (leave-one-out по рынкам, не по брекетам одного рынка как независимым); исключить 100%-checkpoint; учесть spread/fee/execution delay в PnL; брекеты одного рынка не считать независимыми наблюдениями.",
+        "testStrategy": "Скрипт запускается; отчёт содержит net PnL после fee/spread, Brier по held-out, без 100%-чекпойнта. Сравнить честный Brier со старым (ожидаемо хуже).",
+        "updatedAt": "2026-05-29T21:52:27.964Z",
+        "subtasks": []
+      },
+      {
+        "id": "53",
+        "title": "CALIB-03: Перекалибровать prior на чистых независимых окнах + синхронизировать STRATEGY.md",
+        "description": "historical_rates.py смешивает exact counts, midpoint, XTracker, Polymarket-resolved + есть overlapping окна. Очистить и пересчитать prior. STRATEGY.md §1.2 устарел (41 окно/α=6.353).",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [],
+        "details": "Файлы: backend/data/historical_rates.py, backend/engine/rate_model.py (fit ~193), STRATEGY.md §1.2.\nЗадачи: пометить источник/семантику каждого окна (exact vs midpoint vs xtracker vs resolved); midpoint трактовать как interval-censored; убрать или down-weight overlapping окна (напр. 168h и 72h внутри одного периода); пересчитать α₀/β₀ method-of-moments на очищенном наборе; обновить STRATEGY.md §1.2 фактическими параметрами (сейчас в проде 67 окон α=2.004 β=1.290 E[λ]=1.553).\nМАТЕМАТИКА fit: если меняется метод оценки (не просто очистка данных) — сверить с Gemini перед мерджем.",
+        "testStrategy": "load_model() логирует новые α₀/β₀; STRATEGY.md §1.2 совпадает с кодом; нет дублирующих/overlapping окон в наборе; существующие тесты historical_rates проходят.",
+        "updatedAt": "2026-05-30T08:11:10.650Z",
+        "subtasks": []
+      },
+      {
+        "id": "54",
+        "title": "CALIB-04: Live calibration report — Brier, hit rate, net PnL, ECE по горизонтам",
+        "description": "Добавить отчёт калибровки live-решений с разбивкой по 2d/7d/8d/monthly и по horizon bucket.",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [],
+        "details": "Файл: backend/scripts/calibration_report.py (расширить существующий) + при необходимости endpoint GET /api/calibration-report.\nМетрики: Brier, hit rate, net PnL (после fee/spread), Expected Calibration Error (ECE). Разбивка по периоду (2d/7d/8d/monthly) и по horizon bucket (<48h/48-168h/>=168h). Источник — resolved paper_trades + decisions.",
+        "testStrategy": "Скрипт на сэмпле resolved трейдов выводит Brier/hit rate/net PnL/ECE с разбивкой. Пустой набор → graceful 'insufficient data', не падает.",
+        "updatedAt": "2026-05-30T08:20:14.610Z",
+        "subtasks": []
+      },
+      {
+        "id": "67",
+        "title": "BUG-09: Новые weekly markets (June 2+) не появляются — убрать active=true из Gamma discovery [renum 48→67]",
+        "description": "_fetch_musk_markets_from_gamma() запрашивает active=true, из-за чего будущие markets (старт >= 2 июня) не возвращаются Gamma API. Убрать active=true, фильтровать client-side по close_date > now.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Файл: backend/data/polymarket.py\n\nФункция _fetch_musk_markets_from_gamma() строка ~214.\n\nБЫЛО:\n  params = {\n      \"active\": \"true\",\n      \"closed\": \"false\",\n      \"tag\": \"Elon Musk\",\n      \"limit\": 100,\n  }\n\nСТАЛО:\n  params = {\n      \"closed\": \"false\",\n      \"tag\": \"Elon Musk\",\n      \"limit\": 100,\n  }\n\nФильтр close_date > now_iso уже есть на строке ~242 — он остаётся.\nУбрать только active=true из params.\n\nДополнительно: добавить fallback поиск по series_slug если tag-поиск вернул < 3 рынков:\n  GET /events?series_slug=elon-musk-tweet-count&closed=false&limit=50\n  (серия уже используется в xtracker_ratio.py как fallback)",
+        "testStrategy": "python3 -m pytest backend/tests/ -v\nВручную: GET /api/markets должен вернуть weekly markets с close_date >= 2026-06-02.\nПроверить что 'All of May 2026' (close_date прошлое) НЕ появляется повторно.\nЛоги: 'Gamma tag search found N active tweet-count markets' — N должен быть > прежнего.",
+        "subtasks": [],
+        "updatedAt": "2026-05-30T18:19:48.713785+00:00"
+      },
+      {
+        "id": "55",
+        "title": "BUG-09: Weekly markets June 2+ не появляются — убрать active=true из Gamma discovery",
+        "description": "Новые weekly tweet-count рынки (June 2+) не показываются в дашборде. Фильтр active=true в Gamma discovery отсекает рынки, ещё не помеченные активными.",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "details": "Файл: backend/data/polymarket.py (Gamma /events discovery).\nУбрать/ослабить фильтр active=true, который отсекает свежие weekly рынки. Проверить, что не появляются closed/resolved рынки как побочный эффект — фильтровать по close_date в будущем вместо active flag.",
+        "testStrategy": "Запросить /api/markets → weekly рынки с началом June 2+ присутствуют; closed/resolved не протекают в список.",
+        "updatedAt": "2026-05-30T08:41:12.684Z",
+        "subtasks": []
+      },
+      {
+        "id": "56",
+        "title": "MODEL-01: Регим-зависимый prior — привести E[λ] к текущему темпу Маска",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "description": "Prior E[λ]=1.349 переоценивает темп (ожидает ~227 твитов/нед, 60% на >=200), не соответствует режиму май 2026. Recency-weighted prior или regime-multiplier. ВАЛИДАЦИЯ GEMINI до реализации.",
+        "details": "Файлы: backend/engine/rate_model.py (fit/posterior), backend/data/historical_rates.py. Математика ядра — НЕ реализовывать без одобрения Gemini (CLAUDE.md). См. docs/gemini/2026-05-30-regime-prior-question.md.",
+        "testStrategy": "После одобрения Gemini: honest backtest + paper hit rate улучшаются; ECE падает; E[λ] согласуется с наблюдаемым темпом.",
+        "updatedAt": "2026-05-30T17:37:40.210Z",
+        "subtasks": []
+      },
+      {
+        "id": "57",
+        "title": "MODEL-02: Shrinkage p_final = blend(p_model, p_market) против adverse selection",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "description": "Гейт срабатывает только при p_model>>p_market — отбирает самые перекошенные предсказания против информированного рынка. Сжимать p_model к p_market с весом, растущим по мере накопления данных. ВАЛИДАЦИЯ GEMINI.",
+        "details": "Файлы: backend/engine/tweet_count.py / count_signals.py (где формируется p_model для сигнала). Математика — через Gemini. См. docs/gemini/2026-05-30-regime-prior-question.md.",
+        "testStrategy": "После одобрения Gemini: снижается доля YES-на-high-bracket сигналов; backtest PnL/ECE улучшаются.",
+        "updatedAt": "2026-05-30T17:50:00.854Z",
+        "subtasks": []
+      },
+      {
+        "id": "58",
+        "title": "GATE-01: Блокировать сигнал на пустых данных (min observed elapsed/tweets)",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "description": "Все 9 paper-сделок имели tweets_so_far=0 — ставка на голом prior. Не выдавать direction!=NONE, пока не накоплен минимум наблюдённого времени/твитов.",
+        "details": "Файл: backend/routes/count_signals.py. Добавить условие в signal gate: elapsed_fraction >= MIN_OBSERVED (напр. 0.15) ИЛИ tweets_so_far >= MIN_TWEETS. Иначе direction='NONE', size_final=0. Не трогать формулы engine.",
+        "testStrategy": "Юнит: сигнал в начале окна (elapsed<15%) → NONE. После порога с реальным edge → сигнал проходит.",
+        "updatedAt": "2026-05-30T16:32:14.386Z",
+        "subtasks": []
+      },
+      {
+        "id": "59",
+        "title": "DATA-02: Сверить XTracker vs Polymarket count на resolved-рынке",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [],
+        "description": "Проверить, недокорректирует ли correction=0.932 реальную ~14% дельту XTracker vs Polymarket. На 1-2 resolved-рынках сверить реальный финальный Polymarket-count vs XTracker raw vs model expected_total.",
+        "details": "Скрипт: backend/scripts/verify_count_semantics.py. Взять resolved tweet-count рынок с известным исходом, сравнить: XTracker raw, corrected (×0.932), Polymarket официальный финальный count, model expected_total. Вывести дельты. Read-only, без изменения движка.",
+        "testStrategy": "Скрипт выводит таблицу сравнения по >=2 рынкам; видно направление и величину систематической ошибки счёта.",
+        "updatedAt": "2026-05-30T16:39:43.123Z",
+        "subtasks": []
+      },
+      {
+        "id": "60",
+        "title": "LOG-02: Подтвердить/починить логирование tweets_so_far в paper_trades",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [],
+        "description": "У всех 9 resolved paper-сделок tweets_so_far=0 — возможно поле не логируется при создании сделки (а не реальный ноль).",
+        "details": "Файлы: frontend/src/components/AnalysisPanel.tsx (handlePaperBuy шлёт tweets_so_far) + backend/routes/paper_trades.py (сохранение). Убедиться, что signal.tweets_so_far реально передаётся и пишется !=0. Если ломано — починить.",
+        "testStrategy": "Новая paper-сделка с tweets_so_far>0 в сигнале → запись в БД имеет тот же ненулевой tweets_so_far.",
+        "updatedAt": "2026-05-30T16:46:34.193Z",
+        "subtasks": []
+      },
+      {
+        "id": "61",
+        "title": "DATA-03: Пересмотреть XTRACKER_CORRECTION=0.932 (DATA-02 показал raw точнее)",
+        "status": "pending",
+        "priority": "medium",
+        "dependencies": [
+          "59"
+        ],
+        "description": "verify_count_semantics.py на 8 рынках: raw−poly=−2.5 (точно), corrected−poly=−17.5 (коррекция вредит). Коэффициент 0.932 (из xtracker_ratio.py, 14 сэмплов) противоречит этому. Решить: оставить, убрать (=1.0) или пересчитать.",
+        "details": "Файл: backend/routes/count_signals.py (XTRACKER_CORRECTION). НЕ менять вслепую: два метода дают разный ответ (ratio 1.073 vs resolved-midpoint). Прогнать honest backtest с correction=1.0 vs 0.932 и сравнить PnL/Brier. Решение за владельцем после данных.",
+        "testStrategy": "Backtest с обоими значениями correction; таблица PnL/Brier/hit-rate; зафиксировать выбор с обоснованием.",
+        "updatedAt": "2026-05-30T16:43:30.695653+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "62",
+        "title": "BT-04: Свип τ в honest backtest (метрики по каждому τ)",
+        "status": "done",
+        "priority": "medium",
+        "dependencies": [
+          "56"
+        ],
+        "description": "Режим --sweep-tau: τ∈{7,14,21,30,45} → net PnL/Brier/ECE/hit/trades. Результат: все τ отрицательны, немонотонно; лучший PnL τ=30 (−55.9), лучшая калибровка τ=45.",
+        "details": "backend/tests/backtest/backtest_count_signals.py --sweep-tau. Commit fd53fe6.",
+        "testStrategy": "PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py --sweep-tau",
+        "updatedAt": "2026-05-30T18:01:37.241776+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "63",
+        "title": "BT-05: Расширить walk-forward фикстуру до ~30-50+ рынков",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "52"
+        ],
+        "description": "13 рынков/13 сделок — статистически ничто (1 победа). Собрать больше resolved tweet-count рынков с реальными tweet timestamps + CLOB price snapshots, чтобы оценка матожидания стала значимой.",
+        "details": "backend/tests/backtest/data/collectors/ + walk_forward_markets.json. Собрать resolved Musk tweet-count рынки (Gamma resolved + XTracker timestamps + историч. цены). Цель N>=30. Без look-ahead. Не менять движок.",
+        "testStrategy": "walk_forward_markets.json содержит >=30 рынков; honest backtest прогоняется; метрики стабильнее на большем N.",
+        "updatedAt": "2026-05-31T16:08:34.285Z",
+        "subtasks": []
+      },
+      {
+        "id": "64",
+        "title": "ALPHA-01: Фундаментальный тест на альфу (Isolated Brier + edge regression)",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "52"
+        ],
+        "description": "Test1 Brier_model vs Brier_market; Test2 edge-calibration β. Результат: Brier_market=0.0341 < Brier_model=0.0400 → NO-ALPHA по Test1; β=+0.199 R²=0.16. Вердикт скрипта: NO-ALPHA. samples=850.",
+        "details": "backend/scripts/alpha_test.py. Commit 1da2f67.",
+        "testStrategy": "PYTHONPATH=. python3 backend/scripts/alpha_test.py",
+        "updatedAt": "2026-05-30T18:19:48.713785+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "65",
+        "title": "GATE-02: Price Floor [0.12,0.88] + Hubris Cap |p_final-p_market|<=0.15",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "57"
+        ],
+        "description": "Gemini-одобренный фильтр до Kelly. После фильтра backtest PnL +41.99 на 12 сделках — но это шум (N<<300) и почти весь +42 = одна удачная сделка 160-179.",
+        "details": "backend/routes/count_signals.py (P_FLOOR=0.12, DELTA_MAX=0.15). Commit 141d141.",
+        "testStrategy": "pytest backend/tests -k count_signal",
+        "updatedAt": "2026-05-30T18:19:48.713785+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "68",
+        "title": "DATA-04: Зафиксировать семантику живого счёта == Polymarket",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "59"
+        ],
+        "description": "Единственный вход системы — счёт твитов. Он обязан совпадать с правилами Polymarket (оригиналы+цитаты+репосты, БЕЗ ответов). Сверить XTracker и data/musk_tweets.csv с официальным счётом на resolved-рынках; зафиксировать correction (итог DATA-03 #61).",
+        "details": "backend/data/xtracker_count.py + verify_count_semantics.py. Прогнать backtest correction=1.0 vs 0.932, выбрать по Brier; задокументировать правило подсчёта.",
+        "testStrategy": "См. описание/детали; верификация прогоном на реальных данных.",
+        "updatedAt": "2026-05-31T15:50:28.862Z",
+        "subtasks": []
+      },
+      {
+        "id": "69",
+        "title": "DATA-05: Сборщик реальных CLOB price-history снапшотов для фикстуры",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "63"
+        ],
+        "description": "Для honest backtest нужны РЕАЛЬНЫЕ bid/ask на момент сигнала, не typical/midpoint. Собрать историю цен по resolved tweet-count рынкам из Polymarket CLOB.",
+        "details": "backend/tests/backtest/data/collectors/. Реальные снапшоты по времени; без реконструкции из финала.",
+        "testStrategy": "См. описание/детали; верификация прогоном на реальных данных.",
+        "updatedAt": "2026-05-31T16:30:53.648Z",
+        "subtasks": []
+      },
+      {
+        "id": "70",
+        "title": "ALPHA-02: Стратифицированный alpha-тест по фазе окна на РЕАЛЬНОЙ фикстуре",
+        "status": "pending",
+        "priority": "high",
+        "dependencies": [
+          "63",
+          "69"
+        ],
+        "description": "Прогнать alpha_test.py на расширенной реальной фикстуре, разрезав по фазе окна (early/mid/late). Проверить гипотезу STRATEGY §1.1: рынок неэффективен РАНО. Brier_model vs Brier_market и β по каждой фазе. Go/no-go для торговой идеи.",
+        "details": "backend/scripts/alpha_test.py (+ стратификация). p_model до shrinkage; без look-ahead.",
+        "testStrategy": "См. описание/детали; верификация прогоном на реальных данных.",
+        "updatedAt": "2026-05-30T20:21:09.757777+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "71",
+        "title": "SCHED-01: Непрерывный планировщик paper-пайплайна (авто-сигнал/лог/резолв)",
+        "status": "pending",
+        "priority": "high",
+        "dependencies": [
+          "60"
+        ],
+        "description": "Чтобы накопить N реальных сделок, система должна работать сама: периодически опрашивать рынки, считать сигналы, авто-логировать paper-сделки по сигналу, авто-резолвить. Иначе статпрув недостижим.",
+        "details": "backend/ планировщик/cron; auto paper log при direction!=NONE; auto-resolve через Polymarket. Read-only по деньгам.",
+        "testStrategy": "См. описание/детали; верификация прогоном на реальных данных.",
+        "updatedAt": "2026-05-30T20:21:09.757777+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "72",
+        "title": "GONOGO-01: Письменные критерии перехода на реальные деньги",
+        "status": "pending",
+        "priority": "medium",
+        "dependencies": [
+          "70"
+        ],
+        "description": "Явные пороги: Brier_model<Brier_market на live, hit rate vs ожидаемый, минимальное N с 95% CI, PnL>0 на CI после fee/spread, стабильность калибровки X недель. Без них live не включаем.",
+        "details": "docs/go-no-go-criteria.md. Зафиксировать в STRATEGY.md §4 (критерии Режима AUTO).",
+        "testStrategy": "См. описание/детали; верификация прогоном на реальных данных.",
+        "updatedAt": "2026-05-30T20:21:09.757777+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "73",
+        "title": "DATA-06: Коллектор реестра рынков Маска (Gamma discovery → JSON)",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "description": "Собрать ВСЕ resolved tweet-count рынки Маска из Gamma API и сохранить структурированный реестр (не print, а файл) — метаданные брэкетов, окна, исход. Основа: backend/scripts/fetch_resolved_2025.py (discovery/_parse_bracket/_winner_is_yes).",
+        "details": "Новый файл backend/scripts/collect_market_history.py. Gamma /events?tag_slug=elon-musk&closed=true, пагинация. token_id=json.loads(clobTokenIds)[0]. Расширить диапазон 2025-04-01..today (убрать END_BOUND=2026-01-01). Выход data/raw/market_registry.json (gitignored), идемпотентная перезапись. Read-only, engine не трогать. См. docs/tickets/DATA-market-history.md.",
+        "testStrategy": "Запустить модуль; json.load(market_registry.json) непустой, ключи {event_id,title,question,token_id,window_start,window_end,window_hours,bracket,winner_yes,outcome_prices}, >=40 рынков.",
+        "updatedAt": "2026-05-31T16:42:10.128Z",
+        "subtasks": []
+      },
+      {
+        "id": "74",
+        "title": "DATA-07: Импорт resolved-рынков в DuckDB (таблица markets)",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "73"
+        ],
+        "description": "Загрузить реестр рынков (метаданные + исход + цена закрытия) в таблицу markets DuckDB (сейчас 0 строк), UPSERT по id, идемпотентно.",
+        "details": "Новый файл backend/data/import_markets.py. Вход data/raw/market_registry.json, БД через backend.db.get_db(). Схема: data/migrations/001_init.sql. yes_price=outcome_prices[0], no_price=1-yes, close_date=window_end::date, volume=0. Инварианты 0<=p<=1. Схему/миграции и engine не менять. Ценовые ряды (таск 69) сюда не грузим.",
+        "testStrategy": "Запустить дважды: SELECT COUNT(*) FROM markets > 0 и стабилен при повторе.",
+        "updatedAt": "2026-06-01T10:56:41.484Z",
+        "subtasks": []
+      },
+      {
+        "id": "75",
+        "title": "DATA-08: Отчёт покрытия + sanity-check рынков",
+        "status": "pending",
+        "priority": "medium",
+        "dependencies": [
+          "73",
+          "69",
+          "74"
+        ],
+        "description": "Свести собранные данные (реестр + ценовые ряды из таска 69 + таблица markets) в короткий отчёт покрытия и проверить вменяемость: на закрытии p_market сходится с исходом.",
+        "details": "Новый файл backend/scripts/market_data_report.py. Выход stdout + data/processed/market_data_report.md: кол-во рынков, диапазон дат, распределение брэкетов, доля YES/NO, доля рынков с ценовой историей, доля sanity-расхождений |p_last - outcome|>0.1 со списком. Только чтение. Проверочный шаг блока DATA-market-history.",
+        "testStrategy": "Запустить модуль; число рынков совпадает с DATA-06, доля расхождений близка к 0; отчётный .md создан.",
+        "updatedAt": "2026-05-31T15:50:30.407422+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "76",
+        "title": "DATA-09: Диагностика API-count vs официальный Post Counter",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [],
+        "description": "Доказать/опровергнуть, что len(/api/users/elonmusk/posts) == цифра 'Post Counter', по которой резолвится рынок. Поля reply-метаданных в API отсутствуют, поэтому _is_countable_post() сейчас мёртвый код.",
+        "details": "Новый read-only скрипт backend/scripts/verify_postcounter.py. По ≥10 resolved-окнам вывести: api_count (len data), rt_count (content startswith 'RT @'), midpoint resolved-брекета, ratio=api_count/midpoint. Сводка: медиана ratio, наличие реплаев в выборке. Только чтение, без записи в БД, без ордеров, engine/*.py не трогать.",
+        "testStrategy": "python3 backend/scripts/verify_postcounter.py печатает таблицу и медиану ratio; ≥3 окна сверены вручную с цифрой на странице рынка.",
+        "updatedAt": "2026-05-31T16:24:23.922Z",
+        "subtasks": []
+      },
+      {
+        "id": "77",
+        "title": "DATA-10: Убрать множитель 0.932 и схлопнуть двойной источник истины",
+        "status": "done",
+        "priority": "high",
+        "dependencies": [
+          "76"
+        ],
+        "description": "Два constant=0.932 (XTRACKER_CORRECTION в count_signals.py:43 и TWEET_COUNT_CORRECTION в xtracker_count.py:19) дают риск двойного применения и систематический недосчёт, растущий к концу окна (829*0.932=773, ~1.5 брекета). Причина replay PnL -$115.68 / винрейт 1/13.",
+        "details": "Файлы backend/routes/count_signals.py + backend/data/xtracker_count.py. Один CORRECTION в xtracker_count.py; count_signals НЕ умножает повторно. Дефолт CORRECTION=1.0 (отвязка от 0.932) до результатов DATA-09; если DATA-09 покажет реплаи — отдельный аддитивный фикс, НЕ возвращать плоский множитель. Сохранить поля xtracker_raw/xtracker_corrected и инварианты (0<=p<=1, Kelly<=0.25). engine/*.py не трогать.",
+        "testStrategy": "pytest backend/tests -q зелёные; ручной POST /api/count-signals на May-2026: tweets_so_far == TWEET COUNT на странице рынка (+-1%).",
+        "updatedAt": "2026-05-31T16:32:51.309Z",
+        "subtasks": []
+      },
+      {
+        "id": "78",
+        "title": "BT-06: Честный walk-forward replay после фикса счёта",
+        "status": "pending",
+        "priority": "high",
+        "dependencies": [
+          "77"
+        ],
+        "description": "Перепрогнать honest walk-forward replay после DATA-10 и сравнить correction=1.0 vs 0.932 на одной фикстуре. Текущее: Brier 0.0343-0.0394, PnL -$115.68, BUY 1/13.",
+        "details": "Файл backend/tests/backtest/backtest_count_signals.py на существующей фикстуре (расширение — это BT-05/id=63, не дублировать). Без look-ahead: count и p_market только из снапшотов <= момента решения. Матмодель не менять. Вывести таблицу correction in {1.0,0.932} x {Brier_model, replay_PnL, BUY winrate} и вывод: убрал ли фикс отрицательный PnL.",
+        "testStrategy": "python3 backend/tests/backtest/backtest_count_signals.py печатает сравнительную таблицу.",
+        "updatedAt": "2026-05-31T16:11:59.921472+00:00",
+        "subtasks": []
+      },
+      {
+        "id": "79",
+        "title": "CALIB-04: Перекалибровка prior alpha0/beta0 (через Gemini, НЕ Codex)",
+        "status": "pending",
+        "priority": "medium",
+        "dependencies": [
+          "76"
+        ],
+        "description": "Prior mean 1.349 твит/эфф-час проецирует ~227/нед и ~1004 за 31 день против факта мая ~187/нед и 829. Завышение будущей части ~20%. Изменение формулы — только через Gemini, engine/rate_model.py без явного разрешения владельца не трогать.",
+        "details": "Вопрос Gemini: пересчитать alpha0/beta0 через fit_recency_weighted (tau=45д) на 58 окнах с reference_date=2026-05-31, либо обосновать снижение E[lambda] до ~1.1 твит/час, сохранив overdispersion для burst-поведения. Codex не исполняет; задача-трекер для решения по матчасти.",
+        "testStrategy": "Решение Gemini зафиксировано в STRATEGY.md; новые alpha0/beta0 проверены backtest BT-06 (Brier не хуже).",
+        "updatedAt": "2026-05-31T16:11:59.921472+00:00",
+        "subtasks": []
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-05-29T11:34:52.295Z",
-      "taskCount": 48,
-      "completedCount": 43,
+      "lastModified": "2026-06-01T10:56:41.488Z",
+      "taskCount": 79,
+      "completedCount": 68,
       "tags": [
         "master"
       ]
