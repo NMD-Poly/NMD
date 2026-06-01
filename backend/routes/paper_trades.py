@@ -540,65 +540,78 @@ async def auto_resolve_paper_trades(
                 month_window = _month_window_for_label(period_label, month_close_hint)
                 if month_window is not None:
                     month_start, month_end = month_window
-                    if now - month_end >= AUTO_RESOLVE_PERIOD_GRACE:
-                        cache_key = (
-                            period_label,
-                            month_close_hint.isoformat() if month_close_hint else None,
+                    if now < month_end:
+                        skipped_count += 1
+                        debug.append(
+                            {
+                                "market_id": market_id,
+                                "trade_id": trade_id,
+                                "reason": "month_period_not_finished",
+                                "close_date_api": None,
+                                "period_end": month_end.isoformat(),
+                                "period_label": period_label,
+                            }
                         )
-                        if cache_key not in monthly_count_cache:
-                            monthly_count_cache[cache_key] = await fetch_tweet_count(
-                                month_start,
-                                month_end,
-                            )
-                        monthly_count = monthly_count_cache[cache_key]
-                        parsed_bracket = _parse_trade_bracket(trade_bracket)
-                        if parsed_bracket is not None:
-                            resolved_yes = _is_count_in_bracket(
-                                monthly_count,
-                                parsed_bracket,
-                            )
-                            direction = PaperTradeDirection(direction_raw)
-                            entry_price = float(entry_price_raw)
-                            size = float(size_raw)
-                            pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
-                            actual_bracket = trade_bracket if resolved_yes else None
+                        continue
 
-                            db.execute(
-                                """
-                                UPDATE paper_trades
-                                SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?, tweets_so_far = ?
-                                WHERE id = ?
-                                """,
-                                [
-                                    PaperTradeStatus.RESOLVED.value,
-                                    resolved_yes,
-                                    pnl,
-                                    actual_bracket,
-                                    monthly_count,
-                                    trade_id,
-                                ],
-                            )
-                            bankroll = bankroll + size + pnl
-                            _set_bankroll(db, bankroll)
-                            results.append(
-                                {
-                                    "trade_id": trade_id,
-                                    "resolved_yes": resolved_yes,
-                                    "pnl": pnl,
-                                }
-                            )
-                            debug.append(
-                                {
-                                    "market_id": market_id,
-                                    "trade_id": trade_id,
-                                    "reason": "fallback_missing_market_month_count",
-                                    "close_date_api": None,
-                                    "period_end": month_end.isoformat(),
-                                    "period_label": period_label,
-                                    "tweets_so_far": monthly_count,
-                                }
-                            )
-                            continue
+                    cache_key = (
+                        period_label,
+                        month_close_hint.isoformat() if month_close_hint else None,
+                    )
+                    if cache_key not in monthly_count_cache:
+                        monthly_count_cache[cache_key] = await fetch_tweet_count(
+                            month_start,
+                            month_end,
+                        )
+                    monthly_count = monthly_count_cache[cache_key]
+                    parsed_bracket = _parse_trade_bracket(trade_bracket)
+                    if parsed_bracket is not None:
+                        resolved_yes = _is_count_in_bracket(
+                            monthly_count,
+                            parsed_bracket,
+                        )
+                        direction = PaperTradeDirection(direction_raw)
+                        entry_price = float(entry_price_raw)
+                        size = float(size_raw)
+                        pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
+                        actual_bracket = trade_bracket if resolved_yes else None
+
+                        db.execute(
+                            """
+                            UPDATE paper_trades
+                            SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?, tweets_so_far = ?
+                            WHERE id = ?
+                            """,
+                            [
+                                PaperTradeStatus.RESOLVED.value,
+                                resolved_yes,
+                                pnl,
+                                actual_bracket,
+                                monthly_count,
+                                trade_id,
+                            ],
+                        )
+                        bankroll = bankroll + size + pnl
+                        _set_bankroll(db, bankroll)
+                        results.append(
+                            {
+                                "trade_id": trade_id,
+                                "resolved_yes": resolved_yes,
+                                "pnl": pnl,
+                            }
+                        )
+                        debug.append(
+                            {
+                                "market_id": market_id,
+                                "trade_id": trade_id,
+                                "reason": "fallback_missing_market_month_count",
+                                "close_date_api": None,
+                                "period_end": month_end.isoformat(),
+                                "period_label": period_label,
+                                "tweets_so_far": monthly_count,
+                            }
+                        )
+                        continue
 
                 market_expired = close_dt is not None and close_dt < now
                 trade_old = (

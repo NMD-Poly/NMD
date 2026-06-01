@@ -1037,21 +1037,21 @@
       {
         "id": "80",
         "title": "BUG-10: Месячные \"All of May\" paper-трейды воидятся ($0) вместо резолва",
-        "status": "in-progress",
+        "status": "done",
         "priority": "high",
         "dependencies": [],
         "description": "Месячные трейды логируются с market_id в виде 0x-conditionId; fetch_market_by_id() его не находит → market=None → void по close_date (resolved_yes=NULL, pnl=0, ставка возвращена). Недельные окна резолвятся штатно. Итог: реальный исход месячных рынков теряется, P&L=0.",
         "details": "Файлы: backend/routes/paper_trades.py (ветка void, ~432-501) и backend/data/polymarket.py (fetch_market_by_id). Вариант A (рекоменд.): научить fetch_market_by_id искать по 0x conditionId через Gamma (?condition_ids=). Вариант B: писать резолвимый Gamma/token id при логировании трейда. Вариант C: не воидить, если рынок просто не найден по id — отличать removed от unresolved. ВНИМАНИЕ: в этих двух файлах есть незакоммиченный диф другой сессии — сначала сверить, не конфликтует ли. Read-only система; engine не трогать.",
         "testStrategy": "Резолв 'All of May 2026' трейдов даёт resolved_yes in (True/False) и ненулевой pnl (или корректный YES-выигрыш), а не void. Регресс-тест на conditionId lookup в test_polymarket.py.",
-        "updatedAt": "2026-06-01T11:18:10.867Z",
+        "updatedAt": "2026-06-01T11:48:06.492Z",
         "subtasks": []
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-06-01T11:19:24.449Z",
+      "lastModified": "2026-06-01T11:48:06.495Z",
       "taskCount": 80,
-      "completedCount": 70,
+      "completedCount": 71,
       "tags": [
         "master"
       ]
