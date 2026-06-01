@@ -40,14 +40,17 @@ NegBin(r=α, p=β/(β+t_rem)) без scipy — через логарифмиче
 Применяется к Kelly fraction: size_final = kelly_fraction × bankroll × γ
 
 ### Kelly fraction
-f* = edge / (1 - P_market), где edge = P_model - P_market
-Ограничение: f* ≤ 0.25 × full_Kelly (дробный Kelly)
+YES: f* = net_edge / (1 - P_market)
+NO:  f* = net_edge / P_market
+Kelly safety factor зависит от горизонта: 0.15 / 0.20 / 0.25.
+Абсолютный cap позиции: size_final ≤ 10% bankroll.
 
 ### EV и пороги
-EV = edge - fee(p_market)
-fee(q) = fee_max × 4 × q × (1 - q)  [симметрична вокруг q=0.5]
-Порог сигнала: |edge| ≥ 0.05 (direction = NONE если меньше)
-EV threshold: ev_roi ≥ 0.09 (настраивается)
+gross_edge = P_model - P_market
+net_edge = abs(gross_edge) - fee(p_market)
+fee(q) = fee_rate × (q × (1 - q))^exponent  [из market feeSchedule; fallback rate=0.05, exponent=1]
+Count-signal gate: direction != NONE только если net_ev_roi >= horizon threshold.
+Horizon thresholds: <6h blocked; 6–48h 12%; 48–168h 9%; >=168h 7%.
 
 ### Brier score (калибровка)
 Brier = mean((P_model - outcome)² ) — цель ≤ 0.20 на held-out данных
@@ -58,8 +61,9 @@ Brier = mean((P_model - outcome)² ) — цель ≤ 0.20 на held-out дан�
 ## Инварианты (никогда не нарушать)
 - 0 ≤ P_model ≤ 1
 - 0 ≤ P_market ≤ 1
-- kelly_fraction ≤ 0.25
-- direction = NONE если |edge| < 0.05
+- kelly_fraction ≤ 0.25 × side-aware full Kelly
+- size_final ≤ 10% bankroll
+- direction = NONE если net_ev_roi ниже horizon threshold или T_remaining < 6h
 - Никакого авто-исполнения ордеров
 
 ## Твои задачи
@@ -100,7 +104,7 @@ Brier = mean((P_model - outcome)² ) — цель ≤ 0.20 на held-out дан�
 "Проверь формулу [название]. Вот реализация: [вставить код из engine/]. Корректна ли математика?"
 
 ВАЛИДАЦИЯ ПОРОГА:
-"EV threshold сейчас 0.09. При текущих параметрах (fee_max=X, средний p_market=0.35) насколько этот порог консервативен?"
+"EV threshold сейчас 0.09. При текущих параметрах (feeSchedule.rate=X, средний p_market=0.35) насколько этот порог консервативен?"
 
 КАЛИБРОВКА:
 "Brier score на бэктесте = [значение]. Что это говорит о калибровке модели и как улучшить?"

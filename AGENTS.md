@@ -224,16 +224,16 @@ Web application for predicting event probabilities on Polymarket, comparing esti
 
 ### Entry Signal Logic
 
-1. Estimate `P_model` via Codex API
+1. Estimate `P_model` via Gamma-Poisson count model
 2. Get `P_market` from Polymarket CLOB
-3. If `|P_model - P_market| > 0.05` → generate signal
-4. Kelly Criterion: `f* = (P_model - P_market) / (1 - P_market)` × 0.25 (fractional)
+3. Apply fees and horizon EV threshold; only then generate a signal
+4. Kelly Criterion: YES `f* = net_edge / (1 - P_market)`, NO `f* = net_edge / P_market`, then horizon safety and position cap
 
 ### Domain Invariants — Never Break These
 
 - `0 ≤ P_model ≤ 1` and `0 ≤ P_market ≤ 1` — validate at API boundary
 - Kelly fraction ≤ 0.25 (fractional Kelly cap) — enforced in `backend/engine/kelly.py`
-- Signal direction = NONE if `|P_model - P_market| < 0.05`
+- Count-signal direction = NONE if net EV ROI is below the horizon threshold or `T_remaining < 6h`
 - No automated order execution — backend is read-only in MVP (Mode B)
 - `historical_rates.py` entries must have `resolved=True` before being used in prior calibration
 

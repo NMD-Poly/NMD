@@ -49,41 +49,50 @@ class TestTakerFee:
 
 class TestApplyFees:
     def test_yes_buy_positive_edge(self):
-        """Buy YES at 0.5, model says 0.6 → gross 0.10, fee 0.018, net 0.082."""
+        """Buy YES at 0.5, model says 0.6 → gross 0.10, fee 0.0125, net 0.0875."""
         result = apply_fees(p_model=0.6, p_market=0.5)
         assert result.gross_edge == pytest.approx(0.10, abs=1e-6)
-        assert result.fee == pytest.approx(0.018, abs=1e-6)
-        assert result.net_edge == pytest.approx(0.082, abs=1e-6)
-        # ROI = 0.082 / 0.5 = 0.164
-        assert result.net_ev_roi == pytest.approx(0.164, abs=1e-6)
+        assert result.fee == pytest.approx(0.0125, abs=1e-6)
+        assert result.net_edge == pytest.approx(0.0875, abs=1e-6)
+        # ROI = 0.0875 / 0.5 = 0.175
+        assert result.net_ev_roi == pytest.approx(0.175, abs=1e-6)
 
     def test_thin_edge_flips_negative_after_fee(self):
-        """2% edge at 50/50 is dead after 1.8% fee."""
+        """2% edge at 50/50 is tiny after the default 1.25% max fee."""
         result = apply_fees(p_model=0.52, p_market=0.50)
         assert result.gross_edge == pytest.approx(0.02, abs=1e-6)
-        assert result.fee == pytest.approx(0.018, abs=1e-6)
-        assert result.net_edge < 0.005  # almost zero
+        assert result.fee == pytest.approx(0.0125, abs=1e-6)
+        assert result.net_edge == pytest.approx(0.0075, abs=1e-6)
         # caller sees a positive but tiny ROI, well below any threshold
-        assert result.net_ev_roi < 0.01
+        assert result.net_ev_roi < 0.02
 
     def test_no_buy_negative_gross(self):
         """Buy NO when p_model < p_market. Cost basis is (1 - p_market)."""
         # market at 0.7, model at 0.5 -> NO is the play
         # gross_yes = -0.2 (we report it as is); we buy NO at 0.3
         result = apply_fees(p_model=0.5, p_market=0.7)
-        # fee at p=0.7: 0.018 * 4 * 0.7 * 0.3 = 0.01512
-        assert result.fee == pytest.approx(0.01512, abs=1e-6)
-        # net_edge for NO = 0.2 - 0.01512 = 0.18488
-        assert result.net_edge == pytest.approx(0.18488, abs=1e-6)
-        # ROI = 0.18488 / 0.3
-        assert result.net_ev_roi == pytest.approx(0.18488 / 0.3, abs=1e-6)
+        # fee at p=0.7: 0.05 * 0.7 * 0.3 = 0.0105
+        assert result.fee == pytest.approx(0.0105, abs=1e-6)
+        # net_edge for NO = 0.2 - 0.0105 = 0.1895
+        assert result.net_edge == pytest.approx(0.1895, abs=1e-6)
+        # ROI = 0.1895 / 0.3
+        assert result.net_ev_roi == pytest.approx(0.1895 / 0.3, abs=1e-6)
 
     def test_extreme_market_minimal_fee(self):
         """At p = 0.95 the fee is almost zero, edge survives."""
         result = apply_fees(p_model=0.97, p_market=0.95)
-        # fee = 0.018 * 4 * 0.95 * 0.05 = 0.00342
-        assert result.fee == pytest.approx(0.00342, abs=1e-6)
-        assert result.net_edge == pytest.approx(0.02 - 0.00342, abs=1e-6)
+        # fee = 0.05 * 0.95 * 0.05 = 0.002375
+        assert result.fee == pytest.approx(0.002375, abs=1e-6)
+        assert result.net_edge == pytest.approx(0.02 - 0.002375, abs=1e-6)
+
+    def test_market_fee_schedule_overrides_default(self):
+        result = apply_fees(
+            p_model=0.6,
+            p_market=0.5,
+            fee_rate=0.04,
+            fee_exponent=1.0,
+        )
+        assert result.fee == pytest.approx(0.01, abs=1e-6)
 
     def test_invalid_inputs_raise(self):
         with pytest.raises(ValueError):

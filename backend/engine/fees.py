@@ -1,16 +1,17 @@
 """Polymarket dynamic taker fees (STRATEGY.md §2.1).
 
 Polymarket charges a fee that peaks near the 50/50 price and drops to zero at
-the extremes. This is a defensive design: when the market is uncertain (≈ 0.5),
-the protocol earns the most, and small edges (~ 2%) can flip negative once the
-fee is netted out.
+the extremes. The current Gamma payload exposes a per-market ``feeSchedule``
+with a ``rate`` and ``exponent``; for Musk tweet-count markets observed on
+2026-05-30 this was ``rate=0.05, exponent=1``.
 
-Conservative model used in this codebase:
+Fallback model used in this codebase:
 
-    fee(q) = fee_max · 4 · q · (1 − q)
+    fee(q) = fee_rate · (q · (1 − q)) ** exponent
 
-with `fee_max = 0.018` (1.8%). The factor 4 ensures the parabola hits exactly
-`fee_max` at `q = 0.5` and zero at the boundaries.
+With the current fallback `fee_rate=0.05, exponent=1`, the max fee at q=0.5 is
+`0.0125` (1.25%). This is equivalent to the older parabola form
+`fee_max · 4 · q · (1 − q)` with `fee_max=0.0125`.
 
 Subtract the fee from gross edge **before** the EV-threshold check so a 2%
 nominal edge is correctly classified as a SKIP when the fee eats most of it.
@@ -20,7 +21,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-DEFAULT_FEE_MAX = 0.018
+DEFAULT_FEE_RATE = 0.05
+DEFAULT_FEE_EXPONENT = 1.0
+DEFAULT_FEE_MAX = DEFAULT_FEE_RATE * 0.25
 
 
 @dataclass(frozen=True)
@@ -31,7 +34,13 @@ class FeeAdjustedEdge:
     net_ev_roi: float       # net_edge / p_market (cost basis for YES buys)
 
 
-def taker_fee(p: float, fee_max: float = DEFAULT_FEE_MAX) -> float:
+def taker_fee(
+    p: float,
+    fee_max: float = DEFAULT_FEE_MAX,
+    *,
+    fee_rate: float | None = None,
+    fee_exponent: float = DEFAULT_FEE_EXPONENT,
+) -> float:
     """Return the Polymarket taker fee at probability `p`.
 
     The fee is symmetric: the same value applies whether you buy YES at price
@@ -39,7 +48,10 @@ def taker_fee(p: float, fee_max: float = DEFAULT_FEE_MAX) -> float:
 
     Args:
         p: market price in [0, 1].
-        fee_max: maximum fee (at p = 0.5). Defaults to 1.8%.
+        fee_max: legacy maximum fee (at p = 0.5). Used only when fee_rate is
+            omitted.
+        fee_rate: per-market fee schedule rate from Gamma, when available.
+        fee_exponent: per-market fee schedule exponent from Gamma.
 
     Returns:
         Fee fraction (e.g. 0.012 = 1.2%).
@@ -51,6 +63,13 @@ def taker_fee(p: float, fee_max: float = DEFAULT_FEE_MAX) -> float:
         raise ValueError(f"p must be in [0, 1], got {p}")
     if fee_max < 0.0:
         raise ValueError(f"fee_max must be non-negative, got {fee_max}")
+    if fee_rate is not None and fee_rate < 0.0:
+        raise ValueError(f"fee_rate must be non-negative, got {fee_rate}")
+    if fee_exponent <= 0.0:
+        raise ValueError(f"fee_exponent must be positive, got {fee_exponent}")
+
+    if fee_rate is not None:
+        return fee_rate * (p * (1.0 - p)) ** fee_exponent
 
     return fee_max * 4.0 * p * (1.0 - p)
 
@@ -59,6 +78,9 @@ def apply_fees(
     p_model: float,
     p_market: float,
     fee_max: float = DEFAULT_FEE_MAX,
+    *,
+    fee_rate: float | None = None,
+    fee_exponent: float = DEFAULT_FEE_EXPONENT,
 ) -> FeeAdjustedEdge:
     """Compute net edge and net EV ROI after Polymarket taker fee.
 
@@ -75,7 +97,12 @@ def apply_fees(
         raise ValueError(f"p_market must be in (0, 1), got {p_market}")
 
     gross = p_model - p_market
-    fee = taker_fee(p_market, fee_max=fee_max)
+    fee = taker_fee(
+        p_market,
+        fee_max=fee_max,
+        fee_rate=fee_rate,
+        fee_exponent=fee_exponent,
+    )
 
     if gross >= 0:
         net = gross - fee

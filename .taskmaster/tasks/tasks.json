@@ -892,7 +892,7 @@
         "description": "Для honest backtest нужны РЕАЛЬНЫЕ bid/ask на момент сигнала, не typical/midpoint. Собрать историю цен по resolved tweet-count рынкам из Polymarket CLOB.",
         "details": "backend/tests/backtest/data/collectors/. Реальные снапшоты по времени; без реконструкции из финала.",
         "testStrategy": "См. описание/детали; верификация прогоном на реальных данных.",
-        "updatedAt": "2026-05-31T16:30:53.648Z",
+        "updatedAt": "2026-06-01T10:57:15.803597+00:00",
         "subtasks": []
       },
       {
@@ -947,7 +947,7 @@
         "description": "Собрать ВСЕ resolved tweet-count рынки Маска из Gamma API и сохранить структурированный реестр (не print, а файл) — метаданные брэкетов, окна, исход. Основа: backend/scripts/fetch_resolved_2025.py (discovery/_parse_bracket/_winner_is_yes).",
         "details": "Новый файл backend/scripts/collect_market_history.py. Gamma /events?tag_slug=elon-musk&closed=true, пагинация. token_id=json.loads(clobTokenIds)[0]. Расширить диапазон 2025-04-01..today (убрать END_BOUND=2026-01-01). Выход data/raw/market_registry.json (gitignored), идемпотентная перезапись. Read-only, engine не трогать. См. docs/tickets/DATA-market-history.md.",
         "testStrategy": "Запустить модуль; json.load(market_registry.json) непустой, ключи {event_id,title,question,token_id,window_start,window_end,window_hours,bracket,winner_yes,outcome_prices}, >=40 рынков.",
-        "updatedAt": "2026-05-31T16:42:10.128Z",
+        "updatedAt": "2026-06-01T10:57:15.803597+00:00",
         "subtasks": []
       },
       {
@@ -967,7 +967,7 @@
       {
         "id": "75",
         "title": "DATA-08: Отчёт покрытия + sanity-check рынков",
-        "status": "pending",
+        "status": "in-progress",
         "priority": "medium",
         "dependencies": [
           "73",
@@ -977,7 +977,7 @@
         "description": "Свести собранные данные (реестр + ценовые ряды из таска 69 + таблица markets) в короткий отчёт покрытия и проверить вменяемость: на закрытии p_market сходится с исходом.",
         "details": "Новый файл backend/scripts/market_data_report.py. Выход stdout + data/processed/market_data_report.md: кол-во рынков, диапазон дат, распределение брэкетов, доля YES/NO, доля рынков с ценовой историей, доля sanity-расхождений |p_last - outcome|>0.1 со списком. Только чтение. Проверочный шаг блока DATA-market-history.",
         "testStrategy": "Запустить модуль; число рынков совпадает с DATA-06, доля расхождений близка к 0; отчётный .md создан.",
-        "updatedAt": "2026-05-31T15:50:30.407422+00:00",
+        "updatedAt": "2026-06-01T10:59:56.525Z",
         "subtasks": []
       },
       {
@@ -1037,7 +1037,7 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-06-01T10:56:41.488Z",
+      "lastModified": "2026-06-01T10:59:56.528Z",
       "taskCount": 79,
       "completedCount": 68,
       "tags": [

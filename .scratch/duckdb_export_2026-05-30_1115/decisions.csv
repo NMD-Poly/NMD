@@ -1,0 +1,2 @@
+id,market_id,question,direction,p_model,p_market,ev_roi,recommended_size,actual_size,decision,decided_at,resolved_yes,pnl,notes
+8b594164-cd0d-4461-90be-b945570c07ee,0xa390a85e67d73fab31acf4af1ec3fea1102b3e745b1e9fceaa9d4b6e875aadaa,"Will Elon Musk post 160-179 tweets from May 1 to May 8, 2026?",NO,0.555,0.625,0.0,0.0,,SKIP,2026-05-07 15:35:58.580217,,,

@@ -147,7 +147,7 @@ def test_generate_report_uses_paper_trades_and_decisions(tmp_path) -> None:
     assert "Samples: 4 (paper_trades=2, decisions=2)" in report
     assert "- Brier score: 0.0913" in report
     assert "- Hit rate: 100.0% (3/3)" in report
-    assert "- Net PnL: +$142.19" in report
+    assert "- Net PnL: +$143.05" in report
     assert "- Expected Calibration Error: 0.3000" in report
     assert "| 2d | 1 |" in report
     assert "| 7d | 1 |" in report
