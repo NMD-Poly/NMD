@@ -135,6 +135,7 @@
 | ~~CALIB-01~~ | ~~tweets_so_far в paper_trades + calibration_report.py~~ | ✅ Готово | 251 тест ✅; ratio = tweets_so_far / midpoint(actual_bracket) |
 | ~~CALIB-02~~ | ~~xtracker_ratio.py — 14 сэмплов апр-май 2026~~ | ✅ Готово | median ratio=1.073 → CORRECTION=0.932 |
 | ~~FIX-01~~ | ~~XTracker correction factor 0.932 в count_signals.py~~ | ✅ Готово | 261 тест ✅; raw/corrected в API ответе |
+| ~~DATA-03~~ | ~~Пересмотреть XTRACKER_CORRECTION=0.932 (DATA-02 показал raw точнее)~~ | ✅ Готово | Live-путь подтверждён как no-op: `TWEET_COUNT_CORRECTION=1.0`, `apply_count_correction(100)==100`; 0.932 оставлен только в held-out скрипте `verify_count_semantics.py` |
 | ~~DATA-09~~ | ~~Диагностика API-count vs официальный Post Counter~~ | ✅ Готово | 14/14 окон: `stats.total == len(/posts)`; reply metadata в payload отсутствуют |
 | ~~DATA-10~~ | ~~Убрать плоский коэффициент 0.932 из live-пайплайна~~ | ✅ Готово | единый source of truth в `xtracker_count.py`, default correction=1.0 |
 | ~~BUG-09~~ | ~~Weekly markets June 2+ не появляются — убрать active=true из Gamma discovery~~ | ✅ Готово | `active=true` убран; fallback `series_slug=elon-tweets`; live Gamma вернул June 2+ |

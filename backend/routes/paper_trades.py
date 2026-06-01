@@ -1,5 +1,6 @@
 """Paper trading endpoints for simulated position tracking."""
 
+from calendar import monthrange
 import logging
 import re
 import uuid
@@ -9,6 +10,7 @@ import duckdb
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.data.polymarket import fetch_market_by_id
+from backend.data.xtracker_count import fetch_tweet_count
 from backend.db import get_db
 from backend.models.schemas import (
     PaperTradeCreate,
@@ -181,16 +183,107 @@ def _parse_period_end_date(period_label: str | None) -> datetime | None:
         return None
 
     match = re.search(r"[\u2013\-]\s*(\w+ \d+,?\s*\d{4})", period_label)
-    if match is None:
+    if match is not None:
+        try:
+            return datetime.strptime(
+                match.group(1).strip(),
+                "%B %d, %Y",
+            ).replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+
+    # Supports labels like "All of May 2026".
+    month_match = re.match(r"^\s*All of\s+([A-Za-z]+)\s+(\d{4})\s*$", period_label)
+    if month_match is None:
         return None
 
+    month_name = month_match.group(1)
+    year = int(month_match.group(2))
     try:
-        return datetime.strptime(
-            match.group(1).strip(),
-            "%B %d, %Y",
-        ).replace(tzinfo=timezone.utc)
+        month = datetime.strptime(month_name, "%B").month
     except ValueError:
         return None
+    last_day = monthrange(year, month)[1]
+    return datetime(year, month, last_day, tzinfo=timezone.utc)
+
+
+def _parse_trade_bracket(bracket: str | None) -> tuple[int, int | None] | None:
+    if not bracket:
+        return None
+
+    plus_match = re.match(r"^\s*(\d+)\s*\+\s*$", bracket)
+    if plus_match is not None:
+        return int(plus_match.group(1)), None
+
+    range_match = re.match(r"^\s*(\d+)\s*[\u2013\-]\s*(\d+)\s*$", bracket)
+    if range_match is None:
+        return None
+    low = int(range_match.group(1))
+    high = int(range_match.group(2))
+    return low, high
+
+
+def _is_count_in_bracket(count: int, bracket: tuple[int, int | None]) -> bool:
+    low, high = bracket
+    if high is None:
+        return count >= low
+    return low <= count <= high
+
+
+def _month_window_for_label(
+    period_label: str,
+    close_hint: datetime | None,
+) -> tuple[datetime, datetime] | None:
+    month_match = re.match(r"^\s*All of\s+([A-Za-z]+)\s+(\d{4})\s*$", period_label)
+    if month_match is None:
+        return None
+
+    month_name = month_match.group(1)
+    year = int(month_match.group(2))
+    try:
+        month = datetime.strptime(month_name, "%B").month
+    except ValueError:
+        return None
+
+    if close_hint is not None:
+        anchor_hour = close_hint.hour
+        anchor_minute = close_hint.minute
+        anchor_second = close_hint.second
+    else:
+        anchor_hour = 0
+        anchor_minute = 0
+        anchor_second = 0
+
+    start = datetime(
+        year,
+        month,
+        1,
+        anchor_hour,
+        anchor_minute,
+        anchor_second,
+        tzinfo=timezone.utc,
+    )
+    if month == 12:
+        end = datetime(
+            year + 1,
+            1,
+            1,
+            anchor_hour,
+            anchor_minute,
+            anchor_second,
+            tzinfo=timezone.utc,
+        )
+    else:
+        end = datetime(
+            year,
+            month + 1,
+            1,
+            anchor_hour,
+            anchor_minute,
+            anchor_second,
+            tzinfo=timezone.utc,
+        )
+    return start, end
 
 
 def _parse_utc_datetime(value: object) -> datetime | None:
@@ -406,17 +499,34 @@ async def auto_resolve_paper_trades(
     voided_count = 0
     now = datetime.now(timezone.utc)
     bankroll = _get_bankroll(db)
+    monthly_count_cache: dict[tuple[str, str | None], int] = {}
 
     for market_id, trades in trades_by_market.items():
         market = await fetch_market_by_id(market_id)
+        if market is not None and market.id.strip().lower() != market_id.strip().lower():
+            logger.warning(
+                "fetched mismatched market for %s: got %s; treating as missing",
+                market_id,
+                market.id,
+            )
+            market = None
         if market is None:
             logger.warning("market not found: %s", market_id)
+            market_close_hints: dict[str, datetime | None] = {}
+            for *_, trade_close_date, trade_period_label in trades:
+                period = trade_period_label or ""
+                if period in market_close_hints and market_close_hints[period] is not None:
+                    continue
+                market_close_hints[period] = (
+                    _parse_utc_datetime(trade_close_date) if trade_close_date else None
+                )
+
             for (
                 trade_id,
                 _,
-                _,
-                _,
-                _,
+                trade_bracket,
+                direction_raw,
+                entry_price_raw,
                 size_raw,
                 created_at_raw,
                 trade_close_date,
@@ -424,6 +534,72 @@ async def auto_resolve_paper_trades(
             ) in trades:
                 created_at = _parse_utc_datetime(created_at_raw)
                 close_dt = _parse_utc_datetime(trade_close_date) if trade_close_date else None
+                period_label = trade_period_label or ""
+
+                month_close_hint = market_close_hints.get(period_label)
+                month_window = _month_window_for_label(period_label, month_close_hint)
+                if month_window is not None:
+                    month_start, month_end = month_window
+                    if now - month_end >= AUTO_RESOLVE_PERIOD_GRACE:
+                        cache_key = (
+                            period_label,
+                            month_close_hint.isoformat() if month_close_hint else None,
+                        )
+                        if cache_key not in monthly_count_cache:
+                            monthly_count_cache[cache_key] = await fetch_tweet_count(
+                                month_start,
+                                month_end,
+                            )
+                        monthly_count = monthly_count_cache[cache_key]
+                        parsed_bracket = _parse_trade_bracket(trade_bracket)
+                        if parsed_bracket is not None:
+                            resolved_yes = _is_count_in_bracket(
+                                monthly_count,
+                                parsed_bracket,
+                            )
+                            direction = PaperTradeDirection(direction_raw)
+                            entry_price = float(entry_price_raw)
+                            size = float(size_raw)
+                            pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
+                            actual_bracket = trade_bracket if resolved_yes else None
+
+                            db.execute(
+                                """
+                                UPDATE paper_trades
+                                SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?, tweets_so_far = ?
+                                WHERE id = ?
+                                """,
+                                [
+                                    PaperTradeStatus.RESOLVED.value,
+                                    resolved_yes,
+                                    pnl,
+                                    actual_bracket,
+                                    monthly_count,
+                                    trade_id,
+                                ],
+                            )
+                            bankroll = bankroll + size + pnl
+                            _set_bankroll(db, bankroll)
+                            results.append(
+                                {
+                                    "trade_id": trade_id,
+                                    "resolved_yes": resolved_yes,
+                                    "pnl": pnl,
+                                }
+                            )
+                            debug.append(
+                                {
+                                    "market_id": market_id,
+                                    "trade_id": trade_id,
+                                    "reason": "fallback_missing_market_month_count",
+                                    "close_date_api": None,
+                                    "period_end": month_end.isoformat(),
+                                    "period_label": period_label,
+                                    "tweets_so_far": monthly_count,
+                                }
+                            )
+                            continue
+
                 market_expired = close_dt is not None and close_dt < now
                 trade_old = (
                     created_at is not None

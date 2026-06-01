@@ -800,7 +800,7 @@
       {
         "id": "61",
         "title": "DATA-03: Пересмотреть XTRACKER_CORRECTION=0.932 (DATA-02 показал raw точнее)",
-        "status": "pending",
+        "status": "done",
         "priority": "medium",
         "dependencies": [
           "59"
@@ -808,7 +808,7 @@
         "description": "verify_count_semantics.py на 8 рынках: raw−poly=−2.5 (точно), corrected−poly=−17.5 (коррекция вредит). Коэффициент 0.932 (из xtracker_ratio.py, 14 сэмплов) противоречит этому. Решить: оставить, убрать (=1.0) или пересчитать.",
         "details": "Файл: backend/routes/count_signals.py (XTRACKER_CORRECTION). НЕ менять вслепую: два метода дают разный ответ (ratio 1.073 vs resolved-midpoint). Прогнать honest backtest с correction=1.0 vs 0.932 и сравнить PnL/Brier. Решение за владельцем после данных.",
         "testStrategy": "Backtest с обоими значениями correction; таблица PnL/Brier/hit-rate; зафиксировать выбор с обоснованием.",
-        "updatedAt": "2026-05-30T16:43:30.695653+00:00",
+        "updatedAt": "2026-06-01T11:19:24.447Z",
         "subtasks": []
       },
       {
@@ -967,7 +967,7 @@
       {
         "id": "75",
         "title": "DATA-08: Отчёт покрытия + sanity-check рынков",
-        "status": "in-progress",
+        "status": "done",
         "priority": "medium",
         "dependencies": [
           "73",
@@ -977,7 +977,7 @@
         "description": "Свести собранные данные (реестр + ценовые ряды из таска 69 + таблица markets) в короткий отчёт покрытия и проверить вменяемость: на закрытии p_market сходится с исходом.",
         "details": "Новый файл backend/scripts/market_data_report.py. Выход stdout + data/processed/market_data_report.md: кол-во рынков, диапазон дат, распределение брэкетов, доля YES/NO, доля рынков с ценовой историей, доля sanity-расхождений |p_last - outcome|>0.1 со списком. Только чтение. Проверочный шаг блока DATA-market-history.",
         "testStrategy": "Запустить модуль; число рынков совпадает с DATA-06, доля расхождений близка к 0; отчётный .md создан.",
-        "updatedAt": "2026-06-01T10:59:56.525Z",
+        "updatedAt": "2026-06-01T11:04:05.452Z",
         "subtasks": []
       },
       {
@@ -1033,13 +1033,25 @@
         "testStrategy": "Решение Gemini зафиксировано в STRATEGY.md; новые alpha0/beta0 проверены backtest BT-06 (Brier не хуже).",
         "updatedAt": "2026-05-31T16:11:59.921472+00:00",
         "subtasks": []
+      },
+      {
+        "id": "80",
+        "title": "BUG-10: Месячные \"All of May\" paper-трейды воидятся ($0) вместо резолва",
+        "status": "in-progress",
+        "priority": "high",
+        "dependencies": [],
+        "description": "Месячные трейды логируются с market_id в виде 0x-conditionId; fetch_market_by_id() его не находит → market=None → void по close_date (resolved_yes=NULL, pnl=0, ставка возвращена). Недельные окна резолвятся штатно. Итог: реальный исход месячных рынков теряется, P&L=0.",
+        "details": "Файлы: backend/routes/paper_trades.py (ветка void, ~432-501) и backend/data/polymarket.py (fetch_market_by_id). Вариант A (рекоменд.): научить fetch_market_by_id искать по 0x conditionId через Gamma (?condition_ids=). Вариант B: писать резолвимый Gamma/token id при логировании трейда. Вариант C: не воидить, если рынок просто не найден по id — отличать removed от unresolved. ВНИМАНИЕ: в этих двух файлах есть незакоммиченный диф другой сессии — сначала сверить, не конфликтует ли. Read-only система; engine не трогать.",
+        "testStrategy": "Резолв 'All of May 2026' трейдов даёт resolved_yes in (True/False) и ненулевой pnl (или корректный YES-выигрыш), а не void. Регресс-тест на conditionId lookup в test_polymarket.py.",
+        "updatedAt": "2026-06-01T11:18:10.867Z",
+        "subtasks": []
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-06-01T10:59:56.528Z",
-      "taskCount": 79,
-      "completedCount": 68,
+      "lastModified": "2026-06-01T11:19:24.449Z",
+      "taskCount": 80,
+      "completedCount": 70,
       "tags": [
         "master"
       ]

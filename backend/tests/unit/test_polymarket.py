@@ -86,11 +86,125 @@ def test_fetch_market_by_id_falls_back_to_closed_markets(
     market = asyncio.run(fetch_market_by_id("0xclosed"))
 
     assert calls == [
-        {"conditionId": "0xclosed", "limit": 1},
-        {"conditionId": "0xclosed", "limit": 1, "closed": "true"},
+        {"conditionId": "0xclosed", "limit": 100},
+        {"conditionId": "0xclosed", "limit": 100, "closed": "true"},
     ]
     assert market is not None
     assert market.resolved is True
+    assert market.winner == "YES"
+
+
+def test_fetch_market_by_id_ignores_unrelated_rows(
+    monkeypatch,
+) -> None:
+    calls: list[dict] = []
+
+    class FakeResponse:
+        def __init__(self, payload: list[dict]) -> None:
+            self.payload = payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> list[dict]:
+            return self.payload
+
+    class FakeAsyncClient:
+        def __init__(self, timeout: float) -> None:
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def get(self, url: str, params: dict) -> FakeResponse:
+            calls.append(params)
+            if params.get("closed") == "true":
+                return FakeResponse(
+                    [
+                        {
+                            "conditionId": "0xunrelated-2",
+                            "question": "Another unrelated market",
+                            "outcomePrices": '["0.5", "0.5"]',
+                            "endDate": "2026-05-09T16:00:00Z",
+                        }
+                    ]
+                )
+            return FakeResponse(
+                [
+                    {
+                        "conditionId": "0xunrelated-1",
+                        "question": "Unrelated market",
+                        "outcomePrices": '["0.5", "0.5"]',
+                        "endDate": "2026-05-09T16:00:00Z",
+                    }
+                ]
+            )
+
+    monkeypatch.setattr(polymarket.httpx, "AsyncClient", FakeAsyncClient)
+
+    market = asyncio.run(fetch_market_by_id("0xtarget"))
+
+    assert calls == [
+        {"conditionId": "0xtarget", "limit": 100},
+        {"conditionId": "0xtarget", "limit": 100, "closed": "true"},
+    ]
+    assert market is None
+
+
+def test_fetch_market_by_id_selects_matching_condition_id_not_first_row(
+    monkeypatch,
+) -> None:
+    class FakeResponse:
+        def __init__(self, payload: list[dict]) -> None:
+            self.payload = payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> list[dict]:
+            return self.payload
+
+    class FakeAsyncClient:
+        def __init__(self, timeout: float) -> None:
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def get(self, url: str, params: dict) -> FakeResponse:
+            return FakeResponse(
+                [
+                    {
+                        "conditionId": "0xother",
+                        "question": "Unrelated first row",
+                        "outcomePrices": '["0.01", "0.99"]',
+                        "endDate": "2026-05-09T16:00:00Z",
+                        "resolved": True,
+                        "winner": "NO",
+                    },
+                    {
+                        "conditionId": "0xtarget",
+                        "question": "Target market row",
+                        "outcomePrices": '["1", "0"]',
+                        "endDate": "2026-05-09T16:00:00Z",
+                        "resolved": True,
+                        "winner": "YES",
+                    },
+                ]
+            )
+
+    monkeypatch.setattr(polymarket.httpx, "AsyncClient", FakeAsyncClient)
+
+    market = asyncio.run(fetch_market_by_id("0xtarget"))
+
+    assert market is not None
+    assert market.id == "0xtarget"
     assert market.winner == "YES"
 
 

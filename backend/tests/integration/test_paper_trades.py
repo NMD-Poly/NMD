@@ -442,11 +442,81 @@ def test_auto_resolve_voids_missing_market_after_stored_close_date(
     ]
 
 
+def test_auto_resolve_missing_monthly_market_uses_period_count(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "missing-monthly-market",
+            "bracket": "800–839",
+            "direction": "YES",
+            "entry_price": 0.31,
+            "size": 100.0,
+            "p_model": 0.6,
+            "p_market": 0.31,
+            "kelly": 0.08,
+            "period_label": "All of April 2026",
+            "market_close_date": "2026-05-01T04:00:00Z",
+        },
+    )
+    assert create_resp.status_code == 200
+    trade_id = create_resp.json()["id"]
+
+    async def fake_fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
+        assert market_id == "missing-monthly-market"
+        return None
+
+    async def fake_fetch_tweet_count(*_args, **_kwargs) -> int:
+        return 829
+
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_market_by_id",
+        fake_fetch_market_by_id,
+    )
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_tweet_count",
+        fake_fetch_tweet_count,
+    )
+
+    auto_resp = client.post("/api/paper-trades/auto-resolve")
+    assert auto_resp.status_code == 200
+    payload = auto_resp.json()
+    assert payload["resolved_count"] == 1
+    assert payload["skipped_count"] == 0
+    assert payload["voided_count"] == 0
+    assert payload["results"] == [
+        {
+            "trade_id": trade_id,
+            "resolved_yes": True,
+            "pnl": pytest.approx(222.5806, abs=1e-4),
+        }
+    ]
+    assert any(
+        item.get("reason") == "fallback_missing_market_month_count"
+        for item in payload["debug"]
+    )
+
+    resolved = client.get("/api/paper-trades", params={"status": "resolved"})
+    assert resolved.status_code == 200
+    resolved_by_id = {trade["id"]: trade for trade in resolved.json()}
+    assert resolved_by_id[trade_id]["resolved_yes"] is True
+    assert resolved_by_id[trade_id]["tweets_so_far"] == 829
+
+
 def test_parse_period_end_date_from_label() -> None:
     parsed = _parse_period_end_date("May 15 – May 22, 2026")
 
     assert parsed is not None
     assert parsed.isoformat() == "2026-05-22T00:00:00+00:00"
+
+
+def test_parse_period_end_date_from_all_of_month_label() -> None:
+    parsed = _parse_period_end_date("All of May 2026")
+
+    assert parsed is not None
+    assert parsed.isoformat() == "2026-05-31T00:00:00+00:00"
 
 
 def test_auto_resolve_uses_period_label_when_gamma_close_date_is_future(
@@ -513,6 +583,58 @@ def test_auto_resolve_uses_period_label_when_gamma_close_date_is_future(
             "period_label": "January 1 – January 2, 2020",
         }
     ]
+
+
+def test_auto_resolve_treats_mismatched_market_response_as_missing(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "expected-market-id",
+            "bracket": "40-65",
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 100.0,
+            "p_model": 0.62,
+            "p_market": 0.5,
+            "kelly": 0.08,
+        },
+    )
+    assert create_resp.status_code == 200
+    trade_id = create_resp.json()["id"]
+
+    async def fake_fetch_market_by_id(_market_id: str) -> PolymarketMarket | None:
+        return PolymarketMarket(
+            id="different-market-id",
+            question="Wrong market",
+            yes_price=0.99,
+            no_price=0.01,
+            volume=1000.0,
+            volume_24h=50.0,
+            close_date="2099-01-01T00:00:00Z",
+            resolved=True,
+            winner="YES",
+        )
+
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_market_by_id",
+        fake_fetch_market_by_id,
+    )
+
+    auto_resp = client.post("/api/paper-trades/auto-resolve")
+    assert auto_resp.status_code == 200
+    payload = auto_resp.json()
+    assert payload["resolved_count"] == 0
+    assert payload["skipped_count"] == 1
+    assert payload["voided_count"] == 0
+
+    open_resp = client.get("/api/paper-trades", params={"status": "open"})
+    assert open_resp.status_code == 200
+    open_trades = open_resp.json()
+    assert len(open_trades) == 1
+    assert open_trades[0]["id"] == trade_id
 
 
 def test_auto_resolve_propagates_actual_bracket_to_period_losses(

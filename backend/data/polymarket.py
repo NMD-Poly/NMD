@@ -454,7 +454,8 @@ async def fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
     """
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
         try:
-            base_params = {"conditionId": market_id, "limit": 1}
+            normalized_market_id = market_id.strip().lower()
+            base_params = {"conditionId": market_id, "limit": 100}
             param_sets = [
                 base_params,
                 {**base_params, "closed": "true"},
@@ -464,10 +465,25 @@ async def fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
                 resp = await client.get(f"{GAMMA_API}/markets", params=params)
                 resp.raise_for_status()
                 results = resp.json()
-                if results:
+                if not isinstance(results, list) or not results:
+                    continue
+
+                for raw in results:
+                    condition_id = str(raw.get("conditionId") or "").strip().lower()
+                    if condition_id != normalized_market_id:
+                        continue
+                    market = _parse_market(raw)
+                    if market is None:
+                        continue
                     if params.get("closed") == "true":
                         logger.info("fetched closed market via param=%s", "closed")
-                    return _parse_market(results[0])
+                    return market
+
+                logger.warning(
+                    "Gamma returned %d market rows but none matched conditionId=%s",
+                    len(results),
+                    market_id,
+                )
 
             return None
         except httpx.RequestError as e:
