@@ -158,6 +158,7 @@ def save(data: dict[str, dict[str, Any]]) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     data = asyncio.run(collect())
     save(data)
 
