@@ -113,9 +113,13 @@ export interface CountSignal {
   horizon_label: string;
   polymarket_url: string | null;
   slug: string | null;
-  count_source: 'xtracker_posts' | 'xtracker_tracking_stats' | 'fallback';
+  count_source: 'xtracker_posts' | 'xtracker_tracking_stats' | 'fallback' | 'prior';
   count_quality: 'ok' | 'degraded';
   degrade_reason: string | null;
+  window_status: 'not_started' | 'live' | 'closed';
+  hours_until_start: number;
+  blocked_reasons: string[];
+  is_actionable: boolean;
   tradeability: {
     spread_ok: boolean;
     depth_ok: boolean;
@@ -169,6 +173,18 @@ export interface PnLSummary {
   avg_ev_roi: number | null;
   calibration_alert: boolean;
   recent_decisions: DecisionRecord[];
+}
+
+export interface PaperTradeSummary {
+  paper_bankroll: number;
+  total_pnl: number;
+  open_count: number;
+  resolved_count: number;
+  settled_count: number;
+  void_count: number;
+  wins: number;
+  losses: number;
+  win_rate: number | null;
 }
 
 export interface PnLHistory {

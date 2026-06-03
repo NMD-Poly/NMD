@@ -1,5 +1,8 @@
+import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../api/client';
+import { api, PaperTradeSummary } from '../api/client';
+import { formatProbabilityPrice } from '../utils/formatters';
 
 type PaperTradeDirection = 'YES' | 'NO';
 type PaperTradeStatus = 'open' | 'resolved';
@@ -25,12 +28,12 @@ interface PaperTrade {
   pnl: number | null;
 }
 
-interface PaperSummary {
-  paper_bankroll: number;
-  total_pnl: number;
-  open_count: number;
+interface AutoResolveResult {
   resolved_count: number;
-  win_rate: number | null;
+  skipped_count: number;
+  voided_count: number;
+  results: unknown[];
+  debug?: unknown[];
 }
 
 function money(value: number): string {
@@ -39,7 +42,7 @@ function money(value: number): string {
 }
 
 function price(value: number): string {
-  return `${(value * 100).toFixed(0)}¢`;
+  return formatProbabilityPrice(value);
 }
 
 function formatCreated(value: string): string {
@@ -58,12 +61,22 @@ function pnlClass(value: number | null): string {
   return value > 0 ? 'text-mint' : 'text-danger';
 }
 
+function resultLabel(trade: PaperTrade): { label: string; className: string } {
+  if (trade.resolved_yes === null) {
+    return { label: 'VOID', className: 'text-gray-500' };
+  }
+  if (trade.pnl !== null && trade.pnl > 0) {
+    return { label: 'WIN', className: 'text-mint' };
+  }
+  return { label: 'LOSS', className: 'text-danger' };
+}
+
 async function getPaperTrades(): Promise<PaperTrade[]> {
   return api.get<PaperTrade[]>('/paper-trades', { status: 'all' });
 }
 
-async function getPaperSummary(): Promise<PaperSummary> {
-  return api.get<PaperSummary>('/paper-trades/summary');
+async function getPaperSummary(): Promise<PaperTradeSummary> {
+  return api.get<PaperTradeSummary>('/paper-trades/summary');
 }
 
 async function resolvePaperTrade(id: string, resolvedYes: boolean): Promise<PaperTrade> {
@@ -78,12 +91,16 @@ async function deletePaperTrade(id: string): Promise<{ deleted: boolean; trade_i
   return api.delete<{ deleted: boolean; trade_id: string }>(`/paper-trades/${id}`);
 }
 
-async function autoResolvePaperTrades(): Promise<{ resolved_count: number; debug?: unknown[] }> {
-  return api.post<{ resolved_count: number; debug?: unknown[] }>('/paper-trades/auto-resolve');
+async function autoResolvePaperTrades(): Promise<AutoResolveResult> {
+  return api.post<AutoResolveResult>('/paper-trades/auto-resolve');
 }
 
 export function PaperTradingPanel() {
   const queryClient = useQueryClient();
+  const [resolveTarget, setResolveTarget] = useState<PaperTrade | null>(null);
+  const [autoConfirmOpen, setAutoConfirmOpen] = useState(false);
+  const [autoResult, setAutoResult] = useState<AutoResolveResult | null>(null);
+  const [showAutoDebug, setShowAutoDebug] = useState(false);
   const tradesQuery = useQuery({
     queryKey: ['paper-trades'],
     queryFn: getPaperTrades,
@@ -118,6 +135,8 @@ export function PaperTradingPanel() {
     onError: (err) => console.error('Auto-resolve failed:', err),
     onSuccess: (data) => {
       console.info('Auto-resolve:', data);
+      setAutoResult(data);
+      setShowAutoDebug(false);
       void invalidatePaperQueries();
     },
   });
@@ -130,8 +149,15 @@ export function PaperTradingPanel() {
   const error = tradesQuery.error || summaryQuery.error;
 
   function handleResolve(trade: PaperTrade) {
-    const resolvedYes = window.confirm('Resolved YES or NO?\n\nOK = YES, Cancel = NO');
-    resolveMutation.mutate({ id: trade.id, resolvedYes });
+    setResolveTarget(trade);
+  }
+
+  function submitResolve(resolvedYes: boolean) {
+    if (!resolveTarget) return;
+    resolveMutation.mutate(
+      { id: resolveTarget.id, resolvedYes },
+      { onSuccess: () => setResolveTarget(null) },
+    );
   }
 
   function handleUnresolve(id: string) {
@@ -158,11 +184,11 @@ export function PaperTradingPanel() {
               </h2>
               <button
                 type="button"
-                onClick={() => autoResolveMutation.mutate()}
+                onClick={() => setAutoConfirmOpen(true)}
                 disabled={autoResolveMutation.isPending}
                 className="rounded-pill border border-mint-dim px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-mint transition-colors hover:border-mint disabled:opacity-40"
               >
-                {autoResolveMutation.isPending ? 'Resolving...' : '🔄 Auto-Resolve All'}
+                {autoResolveMutation.isPending ? 'Resolving...' : 'Auto-Resolve All'}
               </button>
             </div>
           </div>
@@ -204,6 +230,29 @@ export function PaperTradingPanel() {
 
         {!loading && !error && (
           <>
+            {autoResult && (
+              <div className="rounded-[12px] border border-slate-light bg-slate/40 px-3 py-2 font-mono text-xs text-gray-300">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Auto-resolve: {autoResult.resolved_count} resolved, {autoResult.skipped_count} skipped, {autoResult.voided_count} voided
+                  </span>
+                  {autoResult.debug && autoResult.debug.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAutoDebug((value) => !value)}
+                      className="text-[10px] uppercase tracking-wider text-mint"
+                    >
+                      {showAutoDebug ? 'Hide debug' : 'Show debug'}
+                    </button>
+                  )}
+                </div>
+                {showAutoDebug && autoResult.debug && (
+                  <pre className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap rounded-[8px] bg-canvas p-2 text-[10px] text-gray-500">
+                    {JSON.stringify(autoResult.debug, null, 2)}
+                  </pre>
+                )}
+              </div>
+            )}
             <TradeSection title={`Open Positions (${openTrades.length})`}>
               <OpenTradesTable
                 trades={openTrades}
@@ -226,6 +275,25 @@ export function PaperTradingPanel() {
           </>
         )}
       </div>
+      {resolveTarget && (
+        <ResolveModal
+          trade={resolveTarget}
+          isSaving={resolveMutation.isPending}
+          onResolve={submitResolve}
+          onCancel={() => setResolveTarget(null)}
+        />
+      )}
+      {autoConfirmOpen && (
+        <AutoResolveModal
+          openCount={openTrades.length}
+          isSaving={autoResolveMutation.isPending}
+          onConfirm={() => {
+            setAutoConfirmOpen(false);
+            autoResolveMutation.mutate();
+          }}
+          onCancel={() => setAutoConfirmOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -247,7 +315,7 @@ function Metric({
   );
 }
 
-function TradeSection({ title, children }: { title: string; children: React.ReactNode }) {
+function TradeSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
       <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-gray-600">
@@ -400,7 +468,9 @@ function ResolvedTradesTable({
                 )}
               </td>
               <td className="px-3 py-2 text-right text-base leading-none">
-                {trade.pnl !== null && trade.pnl > 0 ? '✓' : '✕'}
+                <span className={`font-mono text-[10px] font-bold uppercase tracking-wider ${resultLabel(trade).className}`}>
+                  {resultLabel(trade).label}
+                </span>
               </td>
               <td className="px-3 py-2 text-right">
                 <div className="flex justify-end gap-2">
@@ -438,6 +508,106 @@ function DirectionBadge({ direction }: { direction: PaperTradeDirection }) {
     <span className={`rounded-pill px-2 py-0.5 text-[10px] font-bold ${className}`}>
       {direction}
     </span>
+  );
+}
+
+function ResolveModal({
+  trade,
+  isSaving,
+  onResolve,
+  onCancel,
+}: {
+  trade: PaperTrade;
+  isSaving: boolean;
+  onResolve: (resolvedYes: boolean) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+      <div className="w-full max-w-sm rounded-[12px] border border-slate-light bg-canvas p-4 shadow-xl">
+        <p className="font-mono text-[10px] uppercase tracking-widest text-gray-600">
+          Resolve Paper Trade
+        </p>
+        <p className="mt-2 font-mono text-sm font-bold text-white">
+          Did {trade.bracket} resolve YES or NO?
+        </p>
+        <p className="mt-1 font-mono text-xs text-gray-500">
+          Cancel closes this dialog without saving.
+        </p>
+        <div className="mt-4 flex gap-2">
+          <button
+            type="button"
+            onClick={() => onResolve(true)}
+            disabled={isSaving}
+            className="flex-1 rounded-pill bg-mint px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider text-canvas disabled:opacity-40"
+          >
+            YES
+          </button>
+          <button
+            type="button"
+            onClick={() => onResolve(false)}
+            disabled={isSaving}
+            className="flex-1 rounded-pill bg-danger px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider text-white disabled:opacity-40"
+          >
+            NO
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isSaving}
+            className="flex-1 rounded-pill border border-slate-light px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider text-gray-300 disabled:opacity-40"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AutoResolveModal({
+  openCount,
+  isSaving,
+  onConfirm,
+  onCancel,
+}: {
+  openCount: number;
+  isSaving: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+      <div className="w-full max-w-sm rounded-[12px] border border-slate-light bg-canvas p-4 shadow-xl">
+        <p className="font-mono text-[10px] uppercase tracking-widest text-gray-600">
+          Auto-Resolve All
+        </p>
+        <p className="mt-2 font-mono text-sm font-bold text-white">
+          Check {openCount} open paper positions?
+        </p>
+        <p className="mt-1 font-mono text-xs text-gray-500">
+          The backend may resolve, skip, or void each position based on market state.
+        </p>
+        <div className="mt-4 flex gap-2">
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isSaving || openCount === 0}
+            className="flex-1 rounded-pill bg-mint px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider text-canvas disabled:opacity-40"
+          >
+            Run
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isSaving}
+            className="flex-1 rounded-pill border border-slate-light px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider text-gray-300 disabled:opacity-40"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

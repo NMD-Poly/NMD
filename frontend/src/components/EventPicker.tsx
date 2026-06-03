@@ -83,12 +83,12 @@ function hoursUntil(closeDate: string): number {
 
 type FilterTab = 'all' | '2d' | '7d' | '8d' | 'monthly';
 
-const TABS: { id: FilterTab; label: string; matchDays: number | null; minDays?: number }[] = [
-  { id: 'all',     label: 'All',     matchDays: null },
-  { id: '2d',      label: '2-Day',   matchDays: 2 },
-  { id: '7d',      label: '7-Day',   matchDays: 7 },
-  { id: '8d',      label: '8-Day',   matchDays: 8 },
-  { id: 'monthly', label: 'Monthly', matchDays: 30, minDays: 20 },
+const TABS: { id: FilterTab; label: string; matches: (days: number) => boolean }[] = [
+  { id: 'all', label: 'All', matches: () => true },
+  { id: '2d', label: '2-Day', matches: (days) => days === 2 },
+  { id: '7d', label: '7-Day', matches: (days) => days === 7 },
+  { id: '8d', label: '8-Day', matches: (days) => days === 8 },
+  { id: 'monthly', label: 'Monthly', matches: (days) => days >= 20 },
 ];
 
 interface Props {
@@ -113,15 +113,12 @@ export function EventPicker({ selectedKey, onSelect }: Props) {
   const allEvents = groupByEvent(markets);
 
   function matchesTab(e: TweetCountEvent, tab: (typeof TABS)[number]): boolean {
-    if (tab.matchDays === null) return true;
-    const lo = tab.minDays ?? tab.matchDays - 1;
-    const hi = tab.matchDays + 1;
-    return e.windowDays >= lo && e.windowDays <= hi;
+    return tab.matches(e.windowDays);
   }
 
   // Only show tabs that have matching events
   const visibleTabs = TABS.filter(
-    (t) => t.matchDays === null || allEvents.some((e) => matchesTab(e, t)),
+    (t) => t.id === 'all' || allEvents.some((e) => matchesTab(e, t)),
   );
 
   const filtered =

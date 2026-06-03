@@ -834,3 +834,77 @@ def test_auto_resolve_voids_stale_missing_markets(
     assert summary["paper_bankroll"] == pytest.approx(1000.0)
     assert summary["open_count"] == 0
     assert summary["resolved_count"] == 1
+    assert summary["void_count"] == 1
+    assert summary["settled_count"] == 0
+    assert summary["wins"] == 0
+    assert summary["losses"] == 0
+    assert summary["win_rate"] is None
+
+
+def test_paper_summary_win_rate_excludes_voided_trades(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    winner_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "winner-market",
+            "bracket": "40-65",
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 50.0,
+            "p_model": 0.62,
+            "p_market": 0.5,
+            "kelly": 0.08,
+        },
+    )
+    void_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "void-market",
+            "bracket": "100+",
+            "direction": "NO",
+            "entry_price": 0.25,
+            "size": 50.0,
+            "p_model": 0.2,
+            "p_market": 0.25,
+            "kelly": None,
+        },
+    )
+    assert winner_resp.status_code == 200
+    assert void_resp.status_code == 200
+    winner_id = winner_resp.json()["id"]
+    void_id = void_resp.json()["id"]
+
+    resolve_resp = client.post(
+        f"/api/paper-trades/{winner_id}/resolve",
+        json={"resolved_yes": True},
+    )
+    assert resolve_resp.status_code == 200
+
+    async def fake_fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
+        assert market_id == "void-market"
+        return None
+
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_market_by_id",
+        fake_fetch_market_by_id,
+    )
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.VOID_MISSING_MARKET_AFTER",
+        timedelta(0),
+    )
+    auto_resp = client.post("/api/paper-trades/auto-resolve")
+    assert auto_resp.status_code == 200
+    assert auto_resp.json()["voided_count"] == 1
+    assert auto_resp.json()["results"][0]["trade_id"] == void_id
+
+    summary_resp = client.get("/api/paper-trades/summary")
+    assert summary_resp.status_code == 200
+    summary = summary_resp.json()
+    assert summary["resolved_count"] == 2
+    assert summary["settled_count"] == 1
+    assert summary["void_count"] == 1
+    assert summary["wins"] == 1
+    assert summary["losses"] == 0
+    assert summary["win_rate"] == pytest.approx(1.0)

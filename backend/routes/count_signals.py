@@ -20,7 +20,7 @@ from typing import Any
 
 from dateutil import parser as dateparser
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from backend.data.historical_rates import load_model
 from backend.data.xtracker_count import apply_count_correction, fetch_tweet_count
@@ -44,6 +44,10 @@ P_FLOOR: float = 0.12
 DELTA_MAX: float = 0.15
 MAX_SPREAD_ALLOWED: float = 0.05
 MIN_VOLUME_24H_USD: float = 1000.0
+
+WINDOW_NOT_STARTED = "not_started"
+WINDOW_LIVE = "live"
+WINDOW_CLOSED = "closed"
 
 _BRACKET_RANGE_RE = re.compile(r"post\s+(\d+)[–\-](\d+)\s+tweets", re.IGNORECASE)
 _BRACKET_OPEN_RE  = re.compile(r"post\s+(\d+)\+\s+tweets",          re.IGNORECASE)
@@ -223,6 +227,10 @@ class CountSignalResponse(BaseModel):
     count_source: str = "xtracker_posts"
     count_quality: str = "ok"
     degrade_reason: str | None = None
+    window_status: str = WINDOW_LIVE
+    hours_until_start: float = 0.0
+    blocked_reasons: list[str] = Field(default_factory=list)
+    is_actionable: bool = False
     tradeability: dict[str, bool]
 
 
@@ -329,6 +337,11 @@ def _tradeability_status(
     }
 
 
+def _append_reason(reasons: list[str], reason: str, condition: bool) -> None:
+    if condition and reason not in reasons:
+        reasons.append(reason)
+
+
 @router.post("/count-signals", response_model=CountSignalResponse)
 async def get_count_signal(
     body: CountSignalRequest,
@@ -380,27 +393,39 @@ async def get_count_signal(
         period_start = close_dt - timedelta(hours=24)
 
     now = datetime.now(timezone.utc)
-    total_hours     = max((close_dt - period_start).total_seconds() / 3600, 1.0)
-    hours_elapsed   = max((now - period_start).total_seconds() / 3600, 0.1)
+    total_hours = max((close_dt - period_start).total_seconds() / 3600, 1.0)
+    hours_until_start = max((period_start - now).total_seconds() / 3600, 0.0)
+    is_pre_start = now < period_start
+    window_status = (
+        WINDOW_NOT_STARTED
+        if is_pre_start
+        else WINDOW_CLOSED if now >= close_dt else WINDOW_LIVE
+    )
+    hours_elapsed = 0.0 if is_pre_start else max((now - period_start).total_seconds() / 3600, 0.1)
     hours_remaining = max((close_dt - now).total_seconds() / 3600, 0.0)
 
-    cache_key = f"{body.slug or ''}:{period_start.isoformat()}:{close_dt.isoformat()}"
-    cached_count = _cache_get(cache_key)
-    if cached_count is not None:
-        raw_count = max(0, int(cached_count))
+    if is_pre_start:
+        raw_count = 0
+        tweets_so_far = 0
+        count_source = "prior"
     else:
-        try:
-            raw_count = await fetch_tweet_count(period_start, now)
-        except Exception as exc:
-            raise HTTPException(status_code=503, detail=f"XTracker unavailable: {exc}")
-        _cache_set(cache_key, raw_count)
+        cache_key = f"{body.slug or ''}:{period_start.isoformat()}:{close_dt.isoformat()}"
+        cached_count = _cache_get(cache_key)
+        if cached_count is not None:
+            raw_count = max(0, int(cached_count))
+        else:
+            try:
+                raw_count = await fetch_tweet_count(period_start, now)
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail=f"XTracker unavailable: {exc}")
+            _cache_set(cache_key, raw_count)
 
-    tweets_so_far = apply_count_correction(raw_count)
-    logger.info(
-        "XTracker raw=%d corrected=%d",
-        raw_count,
-        tweets_so_far,
-    )
+        tweets_so_far = apply_count_correction(raw_count)
+        logger.info(
+            "XTracker raw=%d corrected=%d",
+            raw_count,
+            tweets_so_far,
+        )
     tradeability = _tradeability_status(
         best_bid=body.best_bid,
         best_ask=body.best_ask,
@@ -412,7 +437,7 @@ async def get_count_signal(
         bracket_min=bracket_min,
         bracket_max=bracket_max,
         period_start=period_start,
-        now=now,
+        now=period_start if is_pre_start else now,
         period_end=close_dt,
         model=_RATE_MODEL,
     )
@@ -433,6 +458,7 @@ async def get_count_signal(
     kelly_fraction: float | None = None
     recommended_size: float | None = None
     size_final: float | None = None
+    blocked_reasons: list[str] = []
 
     volume_history: list[VolumePoint] = []
     gap_result = adams_gap(
@@ -440,7 +466,18 @@ async def get_count_signal(
         last_tweet_at=None,
     )
 
-    if body.p_market > 0.0:
+    _append_reason(blocked_reasons, "window_not_started", is_pre_start)
+    _append_reason(blocked_reasons, "window_closed", window_status == WINDOW_CLOSED)
+    _append_reason(blocked_reasons, "missing_price", body.p_market <= 0.0)
+    _append_reason(blocked_reasons, "wide_spread", not tradeability["spread_ok"])
+    _append_reason(blocked_reasons, "low_liquidity", not tradeability["liquidity_ok"])
+    _append_reason(blocked_reasons, "low_depth", not tradeability["depth_ok"])
+    _append_reason(blocked_reasons, "degraded_count", count_quality != "ok")
+    if degrade_reason:
+        _append_reason(blocked_reasons, degrade_reason, True)
+    _append_reason(blocked_reasons, "adams_gap", gap_result.active)
+
+    if body.p_market > 0.0 and not is_pre_start:
         p_market = min(0.999, body.p_market)
         pool_weight = _linear_pool_weight(
             effective_elapsed=count_result.effective_elapsed,
@@ -469,6 +506,13 @@ async def get_count_signal(
         )
         market_in_floor = P_FLOOR <= p_market <= (1.0 - P_FLOOR)
         delta_within_cap = abs(p_final - p_market) <= DELTA_MAX
+
+        _append_reason(blocked_reasons, "no_edge", raw_direction == "NONE")
+        _append_reason(blocked_reasons, "ev_below_threshold", fee_block.net_ev_roi < ev.ev_threshold)
+        _append_reason(blocked_reasons, "price_floor", not market_in_floor)
+        _append_reason(blocked_reasons, "delta_cap", not delta_within_cap)
+        _append_reason(blocked_reasons, "short_horizon", hours_remaining < 6.0)
+        _append_reason(blocked_reasons, "insufficient_observation", not has_observed_data)
 
         signal_allowed = (
             raw_direction != "NONE"
@@ -511,15 +555,17 @@ async def get_count_signal(
     rounded_p_model = round(p_model, 4)
     rounded_p_final = round(p_final, 4)
     rounded_p_market = round(p_market, 4) if p_market is not None else None
-    background_tasks.add_task(
-        _log_signal_history,
-        market_id=body.market_id,
-        bracket=_format_bracket(body.question, bracket_min, bracket_max),
-        p_model=rounded_p_model,
-        p_final=rounded_p_final,
-        p_market=rounded_p_market,
-        tweets_so_far=count_result.tweets_so_far,
-    )
+    is_actionable = direction in ("YES", "NO") and not blocked_reasons
+    if window_status == WINDOW_LIVE and rounded_p_market is not None and count_quality == "ok":
+        background_tasks.add_task(
+            _log_signal_history,
+            market_id=body.market_id,
+            bracket=_format_bracket(body.question, bracket_min, bracket_max),
+            p_model=rounded_p_model,
+            p_final=rounded_p_final,
+            p_market=rounded_p_market,
+            tweets_so_far=count_result.tweets_so_far,
+        )
 
     return CountSignalResponse(
         market_id=body.market_id,
@@ -562,6 +608,10 @@ async def get_count_signal(
         count_source=count_source,
         count_quality=count_quality,
         degrade_reason=degrade_reason,
+        window_status=window_status,
+        hours_until_start=round(hours_until_start, 1),
+        blocked_reasons=blocked_reasons,
+        is_actionable=is_actionable,
         tradeability=tradeability,
     )
 

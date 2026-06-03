@@ -15,6 +15,7 @@ import {
   YAxis,
 } from 'recharts';
 import { CountSignal, Market, api } from '../api/client';
+import { formatProbabilityPrice } from '../utils/formatters';
 
 interface BracketRow {
   market: Market;
@@ -66,6 +67,28 @@ function formatPriceHistoryTick(value: string): string {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function blockedReasonLabel(reason: string): string {
+  const labels: Record<string, string> = {
+    window_not_started: 'Not started',
+    window_closed: 'Window closed',
+    missing_price: 'No executable quote',
+    price_floor: 'Price outside floor',
+    wide_spread: 'Wide spread',
+    low_liquidity: 'Low liquidity',
+    low_depth: 'Low depth',
+    insufficient_observation: 'Insufficient observation',
+    short_horizon: 'Short horizon',
+    degraded_count: 'Degraded count',
+    missing_window_bounds: 'Missing window bounds',
+    invalid_window_bounds: 'Invalid window bounds',
+    delta_cap: 'Delta cap',
+    ev_below_threshold: 'EV below threshold',
+    no_edge: 'No edge',
+    adams_gap: 'Adams gap',
+  };
+  return labels[reason] ?? reason.replace(/_/g, ' ');
 }
 
 async function getSignalHistory(signal: CountSignal): Promise<SignalHistoryPoint[]> {
@@ -138,13 +161,13 @@ function DecisionButtons({
   const [paperLogging, setPaperLogging] = useState(false);
   const [paperToast, setPaperToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const hasMarketPrice = signal.p_market !== null;
+  const hasMarketPrice = signal.p_market !== null && signal.p_market > 0;
   const paperSize = signal.size_final ?? signal.recommended_size;
   const canPaperBuy =
-    hasMarketPrice &&
-    signal.direction !== 'NONE' &&
+    signal.is_actionable &&
     paperSize !== null &&
     paperSize > 0;
+  const canSkip = signal.window_status === 'live' && hasMarketPrice;
 
   async function handleDecision(d: 'BUY' | 'SKIP') {
     const pMarket = signal.p_market;
@@ -221,14 +244,14 @@ function DecisionButtons({
       <div className="flex gap-2">
         <button
           onClick={() => handleDecision('BUY')}
-          disabled={logging || signal.direction === 'NONE' || !hasMarketPrice}
+          disabled={logging || !signal.is_actionable}
           className="flex-1 py-2.5 rounded-pill bg-mint text-canvas font-bold font-mono uppercase tracking-wider text-xs disabled:opacity-30 hover:opacity-90 transition-opacity"
         >
           BUY
         </button>
         <button
           onClick={() => handleDecision('SKIP')}
-          disabled={logging || !hasMarketPrice}
+          disabled={logging || !canSkip}
           className="flex-1 py-2.5 rounded-pill border border-slate-light text-gray-300 font-bold font-mono uppercase tracking-wider text-xs hover:border-gray-400 transition-colors"
         >
           SKIP
@@ -239,7 +262,7 @@ function DecisionButtons({
         disabled={paperLogging || !canPaperBuy}
         className="w-full py-2.5 rounded-pill bg-ultraviolet text-white font-bold font-mono uppercase tracking-wider text-xs disabled:opacity-30 hover:opacity-90 transition-opacity"
       >
-        {paperLogging ? 'Opening…' : '📄 Paper BUY'}
+        {paperLogging ? 'Opening…' : 'Paper BUY'}
       </button>
       {logged && (
         <div className="text-center font-mono text-[10px] text-gray-500 uppercase tracking-widest py-1.5 border border-slate-light rounded-pill">
@@ -366,7 +389,7 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
         <div className="space-y-3">
           <ProbBar value={s.p_model} label="Model Probability" color="#3cffd0" />
           {hasMarketPrice ? (
-            <ProbBar value={s.p_market!} label="Market Price" color="#5200ff" />
+            <ProbBar value={s.p_market!} label="Market Price" color="#5200ff" subLabel={formatProbabilityPrice(s.p_market)} />
           ) : (
             <MetricTile label="Market Price" value="–" valueColor="text-gray-500" />
           )}
@@ -377,6 +400,24 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
             </span>
           </div>
         </div>
+
+        {s.blocked_reasons.length > 0 && (
+          <div className="rounded-[12px] border border-slate-light px-3 py-2">
+            <p className="font-mono text-[9px] text-gray-500 uppercase tracking-widest mb-1">
+              Blocked
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {s.blocked_reasons.map((reason) => (
+                <span
+                  key={reason}
+                  className="rounded-pill bg-slate px-2 py-0.5 font-mono text-[10px] text-gray-400"
+                >
+                  {blockedReasonLabel(reason)}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Probability history */}
         {showHistoryChart && (
@@ -609,6 +650,8 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
                 color: s.ev_roi_net !== null && s.ev_roi_net > 0 ? 'text-mint' : 'text-danger',
               },
               { label: 'Horizon', value: s.horizon_label },
+              { label: 'Window', value: s.window_status === 'not_started' ? `Starts in ${s.hours_until_start.toFixed(1)}h` : s.window_status },
+              { label: 'Quote', value: hasMarketPrice ? formatProbabilityPrice(s.p_market) : 'No executable quote' },
             ].map(({ label, value, color }) => (
               <div key={label} className="flex justify-between py-1.5 border-b border-slate-light">
                 <span className="text-gray-500">{label}</span>

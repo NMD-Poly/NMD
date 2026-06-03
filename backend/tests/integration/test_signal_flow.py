@@ -198,6 +198,46 @@ class TestCountSignalsMissingMarketPrice:
 
 
 class TestCountSignalsQualityGuards:
+    def test_pre_start_window_uses_prior_preview_without_xtracker_or_history(self, client, monkeypatch, tmp_path):
+        count_signals._COUNT_CACHE.clear()
+        db_path = tmp_path / "prestart_history.duckdb"
+        monkeypatch.setenv("DUCKDB_PATH", str(db_path))
+        prestart_client = TestClient(app)
+        now = datetime.now(timezone.utc)
+        payload = {
+            "market_id": "pre-start-market",
+            "question": "Will Elon Musk post 50-60 tweets from June 5 to June 12, 2026?",
+            "close_date": (now + timedelta(days=9)).isoformat(),
+            "start_date": (now + timedelta(days=2)).isoformat(),
+            "p_market": 0.50,
+            "bankroll": 1000,
+            "slug": "pre-start-market",
+        }
+
+        with patch("backend.routes.count_signals.fetch_tweet_count") as fetch_count:
+            resp = prestart_client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        fetch_count.assert_not_called()
+        body = resp.json()
+        assert body["window_status"] == "not_started"
+        assert body["hours_until_start"] > 0
+        assert body["tweets_so_far"] == 0
+        assert body["xtracker_raw"] == 0
+        assert body["count_source"] == "prior"
+        assert body["p_market"] is None
+        assert body["edge"] is None
+        assert body["direction"] == "NONE"
+        assert body["is_actionable"] is False
+        assert body["blocked_reasons"] == ["window_not_started"]
+
+        history = prestart_client.get(
+            "/api/signal-history",
+            params={"market_id": "pre-start-market", "bracket": "50-60"},
+        )
+        assert history.status_code == 200
+        assert history.json() == []
+
     def test_missing_start_date_marks_degraded_and_blocks_entry(self, client):
         with patch("backend.routes.count_signals.fetch_tweet_count", return_value=120):
             resp = client.post("/api/count-signals", json={
@@ -214,6 +254,9 @@ class TestCountSignalsQualityGuards:
         assert body["count_quality"] == "degraded"
         assert body["degrade_reason"] == "missing_window_bounds"
         assert body["direction"] == "NONE"
+        assert "degraded_count" in body["blocked_reasons"]
+        assert "missing_window_bounds" in body["blocked_reasons"]
+        assert body["is_actionable"] is False
         assert body["size_final"] == 0.0
 
     def test_wide_spread_blocks_signal_even_with_positive_edge(self, client):
@@ -255,7 +298,9 @@ class TestCountSignalsQualityGuards:
         assert resp.status_code == 200
         body = resp.json()
         assert body["tradeability"]["spread_ok"] is False
+        assert "wide_spread" in body["blocked_reasons"]
         assert body["direction"] == "NONE"
+        assert body["is_actionable"] is False
         assert body["size_final"] == 0.0
 
 
@@ -594,12 +639,13 @@ class TestSignalHistory:
         db_path = tmp_path / "signal_history.duckdb"
         monkeypatch.setenv("DUCKDB_PATH", str(db_path))
         client = TestClient(app)
+        now = datetime.now(timezone.utc)
 
         payload = {
             "market_id": "history-market",
-            "question": "Will Elon Musk post 10-20 tweets in May 2026?",
-            "close_date": "2026-06-01T00:00:00Z",
-            "start_date": "2026-05-01T00:00:00Z",
+            "question": "Will Elon Musk post 10-20 tweets from June 1 to June 8, 2026?",
+            "close_date": (now + timedelta(days=4)).isoformat(),
+            "start_date": (now - timedelta(days=3)).isoformat(),
             "p_market": 0.5,
             "bankroll": 1000,
             "slug": "history-market",

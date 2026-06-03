@@ -850,7 +850,10 @@ def get_paper_trade_summary(
             COALESCE(SUM(COALESCE(pnl, 0)), 0) AS total_pnl,
             SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open_count,
             SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved_count,
-            SUM(CASE WHEN status = 'resolved' AND COALESCE(pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins
+            SUM(CASE WHEN status = 'resolved' AND resolved_yes IS NULL THEN 1 ELSE 0 END) AS void_count,
+            SUM(CASE WHEN status = 'resolved' AND resolved_yes IS NOT NULL THEN 1 ELSE 0 END) AS settled_count,
+            SUM(CASE WHEN status = 'resolved' AND resolved_yes IS NOT NULL AND COALESCE(pnl, 0) > 0 THEN 1 ELSE 0 END) AS wins,
+            SUM(CASE WHEN status = 'resolved' AND resolved_yes IS NOT NULL AND COALESCE(pnl, 0) <= 0 THEN 1 ELSE 0 END) AS losses
         FROM paper_trades
         """
     ).fetchone()
@@ -858,13 +861,20 @@ def get_paper_trade_summary(
     total_pnl = float(row[0] or 0.0)
     open_count = int(row[1] or 0)
     resolved_count = int(row[2] or 0)
-    wins = int(row[3] or 0)
-    win_rate = (wins / resolved_count) if resolved_count > 0 else None
+    void_count = int(row[3] or 0)
+    settled_count = int(row[4] or 0)
+    wins = int(row[5] or 0)
+    losses = int(row[6] or 0)
+    win_rate = (wins / settled_count) if settled_count > 0 else None
 
     return PaperTradeSummary(
         paper_bankroll=round(bankroll, 2),
         total_pnl=round(total_pnl, 2),
         open_count=open_count,
         resolved_count=resolved_count,
+        settled_count=settled_count,
+        void_count=void_count,
+        wins=wins,
+        losses=losses,
         win_rate=round(win_rate, 3) if win_rate is not None else None,
     )

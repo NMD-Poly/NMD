@@ -1,4 +1,5 @@
 import { CountSignal, Market } from '../api/client';
+import { formatProbabilityPrice } from '../utils/formatters';
 
 interface BracketRow {
   market: Market;
@@ -26,8 +27,27 @@ function edgeColor(edge: number) {
 }
 
 function hasMarketPrice(signal: CountSignal | null, market: Market) {
-  const price = signal?.p_market ?? market.yes_price;
+  const price = signal ? signal.p_market : market.yes_price;
   return price !== null && price > 0;
+}
+
+function reasonLabel(signal: CountSignal): string {
+  if (signal.window_status === 'not_started') return 'Not started';
+  if (signal.blocked_reasons.includes('missing_price')) return 'No quote';
+  if (signal.blocked_reasons.includes('wide_spread')) return 'Wide spread';
+  if (
+    signal.blocked_reasons.includes('low_liquidity') ||
+    signal.blocked_reasons.includes('low_depth')
+  ) {
+    return 'Low liquidity';
+  }
+  if (signal.blocked_reasons.includes('short_horizon')) return 'Horizon';
+  if (signal.blocked_reasons.includes('insufficient_observation')) return 'Low obs';
+  if (signal.blocked_reasons.includes('degraded_count')) return 'Count';
+  if (signal.blocked_reasons.includes('price_floor')) return 'Floor';
+  if (signal.blocked_reasons.includes('delta_cap')) return 'Delta cap';
+  if (signal.blocked_reasons.includes('ev_below_threshold')) return 'EV low';
+  return signal.direction;
 }
 
 function bracketLabel(signal: CountSignal | null, market: Market) {
@@ -97,7 +117,7 @@ export function BracketTable({ rows, selectedMarketId, onSelect }: Props) {
                   )}
                 </td>
                 <td className="text-right pr-3 text-gray-400">
-                  {hasPrice ? `${(((signal?.p_market ?? market.yes_price) as number) * 100).toFixed(0)}¢` : '–'}
+                  {formatProbabilityPrice(signal ? signal.p_market : market.yes_price)}
                 </td>
                 <td className="text-right pr-3">
                   {signal && hasPrice && signal.edge !== null ? (
@@ -116,8 +136,10 @@ export function BracketTable({ rows, selectedMarketId, onSelect }: Props) {
                 <td className="text-right">
                   {signal && hasPrice ? (
                     <span className={`font-bold ${directionColor(signal.direction)}`}>
-                      {signal.direction}
+                      {signal.is_actionable ? signal.direction : reasonLabel(signal)}
                     </span>
+                  ) : signal ? (
+                    <span className="text-gray-600">{reasonLabel(signal)}</span>
                   ) : (
                     <span className="text-gray-600">–</span>
                   )}

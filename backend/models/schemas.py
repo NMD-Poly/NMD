@@ -308,4 +308,8 @@ class PaperTradeSummary(BaseModel):
     total_pnl: float
     open_count: int
     resolved_count: int
+    settled_count: int = 0
+    void_count: int = 0
+    wins: int = 0
+    losses: int = 0
     win_rate: float | None

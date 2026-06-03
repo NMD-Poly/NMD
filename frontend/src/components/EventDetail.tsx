@@ -52,6 +52,7 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
   const resolvedCount = periodDecisions.filter((d) => d.resolved_yes !== null).length;
 
   const liveSignal = signalResults.find((r) => r.data)?.data ?? null;
+  const isNotStarted = liveSignal?.window_status === 'not_started';
   const isLoadingLive = signalResults.some((r) => r.isLoading);
 
   const rows = visibleMarkets.map((m, i) => ({
@@ -158,7 +159,7 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
                 </p>
               </div>
             </div>
-          ) : liveSignal ? (
+          ) : liveSignal && !isNotStarted ? (
             <div className="mt-3">
               <LiveCountBar
                 tweetsSoFar={liveSignal.tweets_so_far}
@@ -171,6 +172,15 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
                 bracketMin={selectedSignal?.bracket_min}
                 bracketMax={selectedSignal?.bracket_max}
               />
+            </div>
+          ) : liveSignal && isNotStarted ? (
+            <div className="mt-3 rounded-[12px] border border-slate-light px-3 py-2">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-gray-600">
+                Not started
+              </p>
+              <p className="mt-1 font-mono text-xs text-gray-400">
+                Prior preview only. Starts in {liveSignal.hours_until_start.toFixed(1)}h.
+              </p>
             </div>
           ) : (
             <div className="mt-3 h-10 flex items-center gap-2">

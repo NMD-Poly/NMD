@@ -204,6 +204,10 @@
   "count_source": "xtracker_posts",
   "count_quality": "ok",
   "degrade_reason": null,
+  "window_status": "live",
+  "hours_until_start": 0.0,
+  "blocked_reasons": [],
+  "is_actionable": true,
   "tradeability": { "spread_ok": true, "depth_ok": true, "liquidity_ok": true }
 }
 ```
