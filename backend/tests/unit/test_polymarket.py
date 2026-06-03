@@ -86,8 +86,8 @@ def test_fetch_market_by_id_falls_back_to_closed_markets(
     market = asyncio.run(fetch_market_by_id("0xclosed"))
 
     assert calls == [
-        {"conditionId": "0xclosed", "limit": 100},
-        {"conditionId": "0xclosed", "limit": 100, "closed": "true"},
+        {"condition_ids": "0xclosed", "limit": 100},
+        {"condition_ids": "0xclosed", "limit": 100, "closed": "true"},
     ]
     assert market is not None
     assert market.resolved is True
@@ -148,8 +148,8 @@ def test_fetch_market_by_id_ignores_unrelated_rows(
     market = asyncio.run(fetch_market_by_id("0xtarget"))
 
     assert calls == [
-        {"conditionId": "0xtarget", "limit": 100},
-        {"conditionId": "0xtarget", "limit": 100, "closed": "true"},
+        {"condition_ids": "0xtarget", "limit": 100},
+        {"condition_ids": "0xtarget", "limit": 100, "closed": "true"},
     ]
     assert market is None
 

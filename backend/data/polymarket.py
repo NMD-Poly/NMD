@@ -449,13 +449,13 @@ async def fetch_markets(
 async def fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
     """Fetch a single market by its condition ID.
 
-    Gamma API's /markets/{id} path expects a numeric id, not conditionId.
-    Using query param conditionId avoids the 422 error.
+    Gamma API's /markets/{id} path expects a numeric id, not condition ID.
+    Use the condition_ids query param to filter by condition ID server-side.
     """
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
         try:
             normalized_market_id = market_id.strip().lower()
-            base_params = {"conditionId": market_id, "limit": 100}
+            base_params = {"condition_ids": market_id, "limit": 100}
             param_sets = [
                 base_params,
                 {**base_params, "closed": "true"},
