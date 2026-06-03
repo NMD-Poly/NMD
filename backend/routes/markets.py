@@ -27,6 +27,12 @@ def _to_response(m) -> MarketResponse:
         best_bid=m.best_bid,
         best_ask=m.best_ask,
         spread=m.spread,
+        active=m.active,
+        closed=m.closed,
+        accepting_orders=m.accepting_orders,
+        uma_resolution_status=m.uma_resolution_status,
+        closed_time=m.closed_time,
+        is_tradable=m.is_tradable,
     )
 
 

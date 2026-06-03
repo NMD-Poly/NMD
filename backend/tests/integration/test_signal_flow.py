@@ -194,6 +194,8 @@ class TestCountSignalsMissingMarketPrice:
             "spread_ok": True,
             "depth_ok": True,
             "liquidity_ok": True,
+            "book_ok": True,
+            "slippage_ok": True,
         }
 
 
@@ -259,6 +261,34 @@ class TestCountSignalsQualityGuards:
         assert body["is_actionable"] is False
         assert body["size_final"] == 0.0
 
+    def test_closed_market_status_blocks_without_xtracker(self, client):
+        count_signals._COUNT_CACHE.clear()
+        now = datetime.now(timezone.utc)
+        payload = {
+            "market_id": "closed-sub-bracket",
+            "question": "Will Elon Musk post 40-59 tweets from May 29 to June 5, 2026?",
+            "close_date": (now + timedelta(hours=48)).isoformat(),
+            "start_date": (now - timedelta(hours=120)).isoformat(),
+            "p_market": 0.0,
+            "bankroll": 1000,
+            "slug": "closed-sub-bracket",
+            "closed": True,
+            "accepting_orders": False,
+            "is_tradable": False,
+        }
+
+        with patch("backend.routes.count_signals.fetch_tweet_count") as fetch_count:
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        fetch_count.assert_not_called()
+        body = resp.json()
+        assert body["count_source"] == "market_status"
+        assert body["direction"] == "NONE"
+        assert body["is_actionable"] is False
+        assert "market_closed" in body["blocked_reasons"]
+        assert "orders_closed" in body["blocked_reasons"]
+
     def test_wide_spread_blocks_signal_even_with_positive_edge(self, client):
         now = datetime.now(timezone.utc)
         payload = {
@@ -302,6 +332,107 @@ class TestCountSignalsQualityGuards:
         assert body["direction"] == "NONE"
         assert body["is_actionable"] is False
         assert body["size_final"] == 0.0
+
+    def test_clob_book_failure_blocks_action_without_500(self, client):
+        count_signals._COUNT_CACHE.clear()
+        now = datetime.now(timezone.utc)
+        payload = {
+            "market_id": "book-failure-market",
+            "question": "Will Elon Musk post 50-60 tweets from May 30 to Jun 3, 2026?",
+            "close_date": (now + timedelta(hours=96)).isoformat(),
+            "start_date": (now - timedelta(hours=24)).isoformat(),
+            "p_market": 0.50,
+            "bankroll": 1000,
+            "slug": "book-failure-market",
+            "token_id": "token-1",
+            "volume_24h": 50000,
+        }
+
+        async def _boom(_token_id: str):
+            raise RuntimeError("network down")
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch("backend.routes.count_signals.fetch_book", side_effect=_boom),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=TweetCountResult(
+                    tweets_so_far=54,
+                    hours_elapsed=24.0,
+                    hours_remaining=96.0,
+                    effective_elapsed=120.0,
+                    effective_remaining=0.0,
+                    rate_per_hour=1.0,
+                    expected_total=146.0,
+                    p_model=0.65,
+                    ci_low=80.0,
+                    ci_high=160.0,
+                    model_alpha=10.0,
+                    model_beta=10.0,
+                ),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["tradeability"]["book_ok"] is False
+        assert body["tradeability"]["depth_ok"] is False
+        assert "book_unavailable" in body["blocked_reasons"]
+        assert body["direction"] == "NONE"
+        assert body["is_actionable"] is False
+
+    def test_clob_thin_book_blocks_otherwise_valid_signal(self, client):
+        count_signals._COUNT_CACHE.clear()
+        now = datetime.now(timezone.utc)
+        payload = {
+            "market_id": "thin-book-market",
+            "question": "Will Elon Musk post 50-60 tweets from May 30 to Jun 3, 2026?",
+            "close_date": (now + timedelta(hours=96)).isoformat(),
+            "start_date": (now - timedelta(hours=24)).isoformat(),
+            "p_market": 0.50,
+            "bankroll": 1000,
+            "slug": "thin-book-market",
+            "token_id": "token-1",
+            "volume_24h": 50000,
+        }
+        book = OrderBook(
+            token_id="token-1",
+            bids=[BookLevel(0.49, 5)],
+            asks=[BookLevel(0.51, 5)],
+        )
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch("backend.routes.count_signals.fetch_book", return_value=book),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=TweetCountResult(
+                    tweets_so_far=54,
+                    hours_elapsed=24.0,
+                    hours_remaining=96.0,
+                    effective_elapsed=120.0,
+                    effective_remaining=0.0,
+                    rate_per_hour=1.0,
+                    expected_total=146.0,
+                    p_model=0.65,
+                    ci_low=80.0,
+                    ci_high=160.0,
+                    model_alpha=10.0,
+                    model_beta=10.0,
+                ),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["microstructure"] is not None
+        assert body["microstructure"]["is_thin"] is True
+        assert body["tradeability"]["depth_ok"] is False
+        assert "low_depth" in body["blocked_reasons"]
+        assert body["direction"] == "NONE"
+        assert body["is_actionable"] is False
 
 
 class TestCountSignalsNetEvGate:

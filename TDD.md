@@ -30,7 +30,7 @@ A code bug can break the app. A calibration bug can lose money. Tests must cover
 
 Current baseline from local verification:
 
-- `292 passed` across backend unit and integration tests.
+- `316 passed` across backend unit and integration tests.
 - Backtest fixture runs on 13 market scenarios; model prior calibration uses 58 clean `HISTORICAL_WINDOWS`.
 - Latest backtest headline: market-total Brier `0.9780 / 1.0938 / 0.9530` and normalized per-bracket Brier `0.0348 / 0.0394 / 0.0343` at 25% / 50% / 75% elapsed.
 - Latest replay PnL after crossing spread and fees: `-$115.68` across 13 trades.
@@ -65,6 +65,8 @@ Current baseline from local verification:
 - `GET /api/signal-history` returns the latest p_model/p_market samples for a bracket.
 - Paper-trade routes open, resolve, unresolve, delete, summarize, and auto-resolve virtual positions.
 - External API failures return clear errors or fallback states.
+- Closed or non-accepting Polymarket sub-brackets return read-only status and never produce actionable count signals.
+- CLOB book failures, thin books, and high slippage block actionable count signals while preserving model diagnostics.
 
 ### Frontend Behavior
 

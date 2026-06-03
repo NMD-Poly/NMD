@@ -11,7 +11,7 @@
 - **Предметная область:** Торговля брекет-рынками на количество твитов Маска — Gamma-Poisson сигналы + Режим B (ручное исполнение)
 - **Высокоуровневая архитектура:** React SPA ↔ FastAPI REST-сервер ↔ Polymarket Gamma API + XTracker API (счётчик твитов)
 - **Основные модули:**
-  - `backend/data/polymarket.py` — Gamma API + XTracker: обнаружение tweet-count рынков
+  - `backend/data/polymarket.py` — Gamma API + XTracker: обнаружение tweet-count рынков + bracket-level tradability status
   - `backend/data/xtracker_count.py` — XTracker: live tweet count для периода
   - `backend/data/historical_rates.py` — разрешённые рынки для калибровки Gamma prior
   - `backend/data/import_historical.py` — CSV importer, печатает строки для `HISTORICAL_WINDOWS`
@@ -208,13 +208,31 @@
   "hours_until_start": 0.0,
   "blocked_reasons": [],
   "is_actionable": true,
-  "tradeability": { "spread_ok": true, "depth_ok": true, "liquidity_ok": true }
+  "tradeability": {
+    "spread_ok": true,
+    "depth_ok": true,
+    "liquidity_ok": true,
+    "book_ok": true,
+    "slippage_ok": true
+  },
+  "microstructure": {
+    "obi": 0.0,
+    "vamp": 0.5,
+    "best_bid": 0.49,
+    "best_ask": 0.51,
+    "spread": 0.02,
+    "bid_size": 500.0,
+    "ask_size": 500.0,
+    "is_thin": false,
+    "slippage": 0.01
+  }
 }
 ```
 
 ### Внешние API-вызовы (Бэкенд → Polymarket)
-- `GET https://gamma-api.polymarket.com/events?tag=Elon+Musk&closed=false&limit=200` — primary Gamma tag discovery; backend дополнительно требует `close_date > now` и `resolved=false`
-- `GET https://gamma-api.polymarket.com/events?series_slug=elon-tweets&closed=false&limit=200` — fallback discovery when tag search returns fewer than 3 usable tweet-count markets
+- `GET https://gamma-api.polymarket.com/events?series_slug=elon-tweets&closed=false&limit=200` — primary Gamma series discovery; backend дополнительно требует `close_date > now`, keeps bracket-level `closed` / `acceptingOrders`, and returns non-tradable brackets as read-only.
+- `GET https://gamma-api.polymarket.com/events?tag=Elon+Musk&closed=false&limit=200` — fallback discovery when series search returns fewer than 3 usable tweet-count markets.
+- `GET https://clob.polymarket.com/book?token_id=...` — read-only CLOB depth check for `/api/count-signals`; unavailable or thin books block action without placing orders.
 - `GET https://xtracker.polymarket.com/api/users/elonmusk/posts?startDate=...&endDate=...` — tweet count
 
 ### Правила совместимости

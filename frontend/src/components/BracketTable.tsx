@@ -31,8 +31,18 @@ function hasMarketPrice(signal: CountSignal | null, market: Market) {
   return price !== null && price > 0;
 }
 
-function reasonLabel(signal: CountSignal): string {
+function reasonLabel(signal: CountSignal, market: Market): string {
+  if (market.closed || signal.blocked_reasons.includes('market_closed')) return 'Closed';
+  if (
+    market.accepting_orders === false ||
+    signal.blocked_reasons.includes('orders_closed')
+  ) {
+    return 'Orders off';
+  }
+  if (!market.is_tradable || signal.blocked_reasons.includes('not_tradable')) return 'Read-only';
   if (signal.window_status === 'not_started') return 'Not started';
+  if (signal.blocked_reasons.includes('book_unavailable')) return 'No book';
+  if (signal.blocked_reasons.includes('high_slippage')) return 'Slippage';
   if (signal.blocked_reasons.includes('missing_price')) return 'No quote';
   if (signal.blocked_reasons.includes('wide_spread')) return 'Wide spread';
   if (
@@ -136,10 +146,10 @@ export function BracketTable({ rows, selectedMarketId, onSelect }: Props) {
                 <td className="text-right">
                   {signal && hasPrice ? (
                     <span className={`font-bold ${directionColor(signal.direction)}`}>
-                      {signal.is_actionable ? signal.direction : reasonLabel(signal)}
+                      {signal.is_actionable ? signal.direction : reasonLabel(signal, market)}
                     </span>
                   ) : signal ? (
-                    <span className="text-gray-600">{reasonLabel(signal)}</span>
+                    <span className="text-gray-600">{reasonLabel(signal, market)}</span>
                   ) : (
                     <span className="text-gray-600">–</span>
                   )}

@@ -26,6 +26,11 @@ def test_parse_market_reads_resolution_fields() -> None:
             "feeSchedule": {"rate": 0.05, "exponent": 1},
             "bestBid": "0.41",
             "bestAsk": "0.44",
+            "active": True,
+            "closed": True,
+            "acceptingOrders": False,
+            "umaResolutionStatus": "resolved",
+            "closedTime": "2026-05-08 20:00:00+00",
         }
     )
 
@@ -37,6 +42,12 @@ def test_parse_market_reads_resolution_fields() -> None:
     assert market.best_bid == 0.41
     assert market.best_ask == 0.44
     assert market.spread == pytest.approx(0.03, abs=1e-9)
+    assert market.active is True
+    assert market.closed is True
+    assert market.accepting_orders is False
+    assert market.uma_resolution_status == "resolved"
+    assert market.closed_time == "2026-05-08 20:00:00+00"
+    assert market.is_tradable is False
 
 
 def test_fetch_market_by_id_falls_back_to_closed_markets(
@@ -266,10 +277,14 @@ def test_gamma_discovery_does_not_send_active_filter(monkeypatch) -> None:
 
     markets = asyncio.run(_fetch_musk_markets_from_gamma())
 
-    assert calls[0] == {"closed": "false", "tag": "Elon Musk", "limit": 200}
+    assert calls == [
+        {"closed": "false", "series_slug": "elon-tweets", "limit": 200},
+        {"closed": "false", "tag": "Elon Musk", "limit": 200},
+    ]
     assert all("active" not in params for params in calls)
-    assert [market.id for market in markets] == ["0xfuture"]
+    assert [market.id for market in markets] == ["0xfuture", "0xresolved"]
     assert markets[0].start_date == "2999-06-02T16:00:00Z"
+    assert markets[1].is_tradable is False
 
 
 def test_gamma_discovery_uses_series_fallback_when_tag_search_is_sparse(
@@ -323,7 +338,7 @@ def test_gamma_discovery_uses_series_fallback_when_tag_search_is_sparse(
     markets = asyncio.run(_fetch_musk_markets_from_gamma())
 
     assert calls == [
-        {"closed": "false", "tag": "Elon Musk", "limit": 200},
         {"closed": "false", "series_slug": "elon-tweets", "limit": 200},
+        {"closed": "false", "tag": "Elon Musk", "limit": 200},
     ]
     assert [market.id for market in markets] == ["0xseries"]

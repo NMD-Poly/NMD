@@ -79,7 +79,7 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
         return (
           signal.edge > ALERT_EDGE_THRESHOLD
           && signal.kelly_fraction > ALERT_KELLY_MIN
-          && signal.direction !== 'NONE'
+          && signal.is_actionable
         );
       })
       .sort((a, b) => (b.edge ?? 0) - (a.edge ?? 0))[0] ?? null;

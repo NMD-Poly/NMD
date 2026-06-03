@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-05-31 (DATA-09/10 + count quality gates)
+- Последнее обновление: 2026-06-03 (Elon tweet-market tradability + CLOB book gates)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -15,6 +15,7 @@
 - ✅ **CALIB-03**: `historical_rates.py` очищен до 58 независимых окон (+10 excluded metadata); α₀=5.208 β₀=3.861 E[λ]=1.349
 - ✅ **CHART-01a/b**: `signal_history` backend + LineChart p_model vs p_market
 - ✅ **BUG-09**: Gamma discovery больше не зависит от `active=true`; fallback на `series_slug=elon-tweets`
+- ✅ **BUG-10**: `elon-tweets` series primary discovery, bracket-level read-only status, CLOB book/depth gates in `/api/count-signals`
 - 🟡 **HAWK-01**: Исследовать Hawkes Process через Gemini (burst-моделирование)
 - 🔜 **DEPLOY-01**: Docker + хост
 - Ветка разработки: `feature/accuracy-improvements`
@@ -30,7 +31,7 @@
 | Activity profile | ✅ Обновлено | EMA blend η=0.15 из 781 постов; mean=1.0 min=0.067 max=1.798 |
 | Fees, Kelly, EV, Gamma | ✅ Готово | Все модули реализованы и протестированы |
 | POST /api/count-signals | ✅ Готово | Полный пайплайн: count → p_model → signal |
-| GET /api/markets | ✅ Исправлено | Gamma `closed=false` + `series_slug=elon-tweets` fallback; live check: 3 open tweet events |
+| GET /api/markets | ✅ Исправлено | Gamma `series_slug=elon-tweets` primary; live check 2026-06-03: 3 events / 78 brackets / 7 read-only |
 | POST /api/decisions | ✅ Исправлено | BUY/SKIP → DuckDB; p_market=null блокирует лог; summary возвращает записи |
 | Фронтенд: EventPicker | ✅ Готово | Периоды + фильтр 2d/7d/8d/monthly |
 | Фронтенд: BracketTable | ✅ Готово | p_model, edge, Kelly, direction |
@@ -38,6 +39,7 @@
 | Фронтенд: AnalysisPanel | ✅ Готово | Probability bars + Recharts + BUY/SKIP |
 | Paper Trading | ✅ Готово | DuckDB + API + Dashboard + Paper BUY кнопка |
 | Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
+| CLOB book gates | ✅ Подключено | `/api/count-signals` blocks book unavailable/thin/high-slippage signals without order execution |
 | Brier α-коррекция | ⚠️ Структурно готово | Ждёт ≥ 50 разрешённых BUY |
 | Backtesting | ⚠️ Верифицировано честным replay | 13 markets; normalized Brier 0.0343–0.0394; replay PnL -$115.68; старые ROI +400% claims сняты |
 | historical_rates.py helper | ✅ Готово | 58 clean prior windows + 10 excluded metadata; add_resolved_market() + validation tests |
@@ -139,6 +141,7 @@
 | ~~DATA-09~~ | ~~Диагностика API-count vs официальный Post Counter~~ | ✅ Готово | 14/14 окон: `stats.total == len(/posts)`; reply metadata в payload отсутствуют |
 | ~~DATA-10~~ | ~~Убрать плоский коэффициент 0.932 из live-пайплайна~~ | ✅ Готово | единый source of truth в `xtracker_count.py`, default correction=1.0 |
 | ~~BUG-09~~ | ~~Weekly markets June 2+ не появляются — убрать active=true из Gamma discovery~~ | ✅ Готово | `active=true` убран; fallback `series_slug=elon-tweets`; live Gamma вернул June 2+ |
+| ~~BUG-10~~ | ~~Closed sub-brackets и CLOB depth для Elon tweet markets~~ | ✅ Готово | Series primary; closed/acceptingOrders read-only; CLOB book gates; 316 backend tests ✅; TS чистый |
 | DEPLOY-01 | Docker Compose + Cloudflare Tunnel (хост найден) | 🟡 Средний | Продакшн |
 
 ---

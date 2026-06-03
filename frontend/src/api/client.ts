@@ -18,6 +18,12 @@ export interface Market {
   best_bid: number | null;
   best_ask: number | null;
   spread: number | null;
+  active: boolean;
+  closed: boolean;
+  accepting_orders: boolean | null;
+  uma_resolution_status: string | null;
+  closed_time: string | null;
+  is_tradable: boolean;
 }
 
 export interface Tweet {
@@ -113,7 +119,7 @@ export interface CountSignal {
   horizon_label: string;
   polymarket_url: string | null;
   slug: string | null;
-  count_source: 'xtracker_posts' | 'xtracker_tracking_stats' | 'fallback' | 'prior';
+  count_source: 'xtracker_posts' | 'xtracker_tracking_stats' | 'fallback' | 'prior' | 'market_status';
   count_quality: 'ok' | 'degraded';
   degrade_reason: string | null;
   window_status: 'not_started' | 'live' | 'closed';
@@ -124,7 +130,10 @@ export interface CountSignal {
     spread_ok: boolean;
     depth_ok: boolean;
     liquidity_ok: boolean;
+    book_ok: boolean;
+    slippage_ok: boolean;
   };
+  microstructure: MicrostructureBlock | null;
 }
 
 export interface Decision {
@@ -314,6 +323,10 @@ export class PolymarketAPI {
       best_ask: market.best_ask,
       volume_24h: market.volume_24h,
       token_id: market.token_id,
+      active: market.active,
+      closed: market.closed,
+      accepting_orders: market.accepting_orders,
+      is_tradable: market.is_tradable,
       bankroll,
     });
     return response.data;

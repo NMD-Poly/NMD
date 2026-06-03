@@ -22,6 +22,12 @@ class MarketResponse(BaseModel):
     best_bid: float | None = None
     best_ask: float | None = None
     spread: float | None = None
+    active: bool = True
+    closed: bool = False
+    accepting_orders: bool | None = None
+    uma_resolution_status: str | None = None
+    closed_time: str | None = None
+    is_tradable: bool = True
 
 
 # --- Estimate ---

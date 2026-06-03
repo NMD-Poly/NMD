@@ -54,8 +54,40 @@ class PolymarketMarket:
     best_bid: float | None = None
     best_ask: float | None = None
     spread: float | None = None
+    active: bool = True
+    closed: bool = False
+    accepting_orders: bool | None = None
+    uma_resolution_status: str | None = None
+    closed_time: str | None = None
+    is_tradable: bool = True
     resolved: bool = False
     winner: str | None = None
+
+
+def _parse_bool(raw: object, *, default: bool = False) -> bool:
+    if isinstance(raw, str):
+        value = raw.strip().lower()
+        if value == "true":
+            return True
+        if value == "false":
+            return False
+        return default
+    if raw is None:
+        return default
+    return bool(raw)
+
+
+def _parse_optional_bool(raw: object) -> bool | None:
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        value = raw.strip().lower()
+        if value == "true":
+            return True
+        if value == "false":
+            return False
+        return None
+    return bool(raw)
 
 
 def _parse_outcome_prices(raw: object) -> tuple[float, float]:
@@ -133,11 +165,17 @@ def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket 
     if best_bid is not None and best_ask is not None:
         spread = max(0.0, best_ask - best_bid)
 
-    resolved_raw = raw.get("resolved", False)
-    if isinstance(resolved_raw, str):
-        resolved = resolved_raw.strip().lower() == "true"
-    else:
-        resolved = bool(resolved_raw)
+    active = _parse_bool(raw.get("active"), default=True)
+    closed = _parse_bool(raw.get("closed"), default=False)
+    accepting_orders = _parse_optional_bool(raw.get("acceptingOrders"))
+    resolved = _parse_bool(raw.get("resolved"), default=False)
+    uma_resolution_raw = raw.get("umaResolutionStatus")
+    uma_resolution_status = (
+        uma_resolution_raw.strip().lower()
+        if isinstance(uma_resolution_raw, str) and uma_resolution_raw.strip()
+        else None
+    )
+    closed_time = raw.get("closedTime") or None
 
     winner_raw = raw.get("winner")
     winner = winner_raw.strip().upper() if isinstance(winner_raw, str) else None
@@ -161,6 +199,14 @@ def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket 
         except (TypeError, ValueError):
             fee_exponent = None
 
+    is_tradable = (
+        active
+        and not closed
+        and not resolved
+        and accepting_orders is not False
+        and uma_resolution_status != "resolved"
+    )
+
     return PolymarketMarket(
         id=condition_id,
         question=question,
@@ -180,6 +226,12 @@ def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket 
         best_bid=best_bid,
         best_ask=best_ask,
         spread=spread,
+        active=active,
+        closed=closed,
+        accepting_orders=accepting_orders,
+        uma_resolution_status=uma_resolution_status,
+        closed_time=closed_time,
+        is_tradable=is_tradable,
     )
 
 
@@ -235,7 +287,7 @@ async def _fetch_event_markets(slug: str) -> list[PolymarketMarket]:
             for raw in raw_markets:
                 m = _parse_market(raw, event_slug=slug)
                 if m is not None:
-                    m.start_date = event_start
+                    m.start_date = event_start or raw.get("gameStartTime") or raw.get("startTime")
                     out.append(m)
             return out
         except Exception as exc:
@@ -292,13 +344,11 @@ def _markets_from_events(
             m = _parse_market(raw, event_slug=slug)
             if m is None or m.id in seen:
                 continue
-            if m.resolved:
-                continue
             if not _market_closes_after_now(m, now):
                 continue
             if not _is_tweet_count_market(m.question):
                 continue
-            m.start_date = event_start
+            m.start_date = event_start or raw.get("gameStartTime") or raw.get("startTime")
             seen.add(m.id)
             out.append(m)
 
@@ -308,38 +358,38 @@ def _markets_from_events(
 async def _fetch_musk_markets_from_gamma() -> list[PolymarketMarket]:
     """Discover Musk tweet-count markets via Gamma /events."""
     now = datetime.now(timezone.utc)
-    params = {
+    series_params = {
         "closed": "false",
-        "tag": "Elon Musk",
+        "series_slug": ELON_TWEETS_SERIES_SLUG,
         "limit": 200,
     }
 
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
         try:
-            resp = await client.get(f"{GAMMA_API}/events", params=params)
+            resp = await client.get(f"{GAMMA_API}/events", params=series_params)
             resp.raise_for_status()
-            events: list[dict] = resp.json()
+            series_events: list[dict] = resp.json()
         except Exception as exc:
-            logger.warning("Gamma events tag search failed: %s", exc)
-            return []
+            logger.warning("Gamma series search failed: %s", exc)
+            series_events = []
 
     seen: set[str] = set()
-    out = _markets_from_events(events, now=now, seen=seen)
+    out = _markets_from_events(series_events, now=now, seen=seen)
 
     if len(out) < MIN_TAG_MARKETS_BEFORE_SERIES_FALLBACK:
-        series_params = {
+        tag_params = {
             "closed": "false",
-            "series_slug": ELON_TWEETS_SERIES_SLUG,
+            "tag": "Elon Musk",
             "limit": 200,
         }
         async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
             try:
-                resp = await client.get(f"{GAMMA_API}/events", params=series_params)
+                resp = await client.get(f"{GAMMA_API}/events", params=tag_params)
                 resp.raise_for_status()
-                series_events: list[dict] = resp.json()
-                out.extend(_markets_from_events(series_events, now=now, seen=seen))
+                tag_events: list[dict] = resp.json()
+                out.extend(_markets_from_events(tag_events, now=now, seen=seen))
             except Exception as exc:
-                logger.warning("Gamma series search failed: %s", exc)
+                logger.warning("Gamma events tag search failed: %s", exc)
 
     logger.info("Gamma search found %d open tweet-count markets", len(out))
     return out
@@ -349,8 +399,8 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
     """Fetch all open @elonmusk tweet-count markets.
 
     Strategy:
-    1. Gamma tag search plus series fallback (primary — no geo-block)
-    2. XTracker slug list (supplemental — adds markets not tagged "Elon Musk")
+    1. Gamma elon-tweets series plus tag fallback (primary — no geo-block)
+    2. XTracker slug list only when Gamma is sparse (best-effort fallback)
     Results are merged, deduplicated, and sorted by close date.
     """
     now = datetime.now(timezone.utc)
@@ -358,8 +408,12 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
     # Primary: Gamma tag search
     gamma_markets = await _fetch_musk_markets_from_gamma()
 
-    # Supplemental: XTracker slugs (best-effort, may be geo-blocked)
-    xtracker_slugs = await _fetch_musk_slugs_from_xtracker()
+    # Supplemental: XTracker slugs (best-effort, may be geo-blocked).
+    # Avoid dozens of stale slug fetches when the elon-tweets series already
+    # returns the active weekly set.
+    xtracker_slugs = []
+    if len(gamma_markets) < MIN_TAG_MARKETS_BEFORE_SERIES_FALLBACK:
+        xtracker_slugs = await _fetch_musk_slugs_from_xtracker()
 
     seen: set[str] = {m.id for m in gamma_markets}
     all_markets: list[PolymarketMarket] = list(gamma_markets)
@@ -376,7 +430,7 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
             for m in result:
                 if m.id in seen:
                     continue
-                if m.resolved or not _market_closes_after_now(m, now):
+                if not _market_closes_after_now(m, now):
                     continue
                 if not _is_tweet_count_market(m.question):
                     continue

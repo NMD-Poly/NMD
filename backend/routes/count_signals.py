@@ -22,6 +22,7 @@ from dateutil import parser as dateparser
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
+from backend.data.clob import fetch_book
 from backend.data.historical_rates import load_model
 from backend.data.xtracker_count import apply_count_correction, fetch_tweet_count
 from backend.engine.anomaly import VolumePoint, adams_gap
@@ -30,7 +31,9 @@ from backend.engine.ev import compute_ev, horizon_label, kelly_safety_for_horizo
 from backend.engine.fees import apply_fees
 from backend.engine.gamma_reduction import gamma_factor, reduce_size
 from backend.engine.kelly import cap_position_size, compute_kelly
+from backend.engine.microstructure import compute_metrics, compute_slippage
 from backend.engine.tweet_count import compute_bracket_probability
+from backend.models.schemas import MicrostructureBlock
 
 # Load once at import time — uses historical prior if data is available
 _RATE_MODEL = load_model()
@@ -134,6 +137,11 @@ class CountSignalRequest(BaseModel):
     best_ask: float | None = None
     volume_24h: float | None = None
     token_id: str | None = None
+    active: bool = True
+    closed: bool = False
+    accepting_orders: bool | None = None
+    resolved: bool = False
+    is_tradable: bool = True
     bankroll: float = 1000.0
 
     @field_validator("market_id", "question")
@@ -232,6 +240,7 @@ class CountSignalResponse(BaseModel):
     blocked_reasons: list[str] = Field(default_factory=list)
     is_actionable: bool = False
     tradeability: dict[str, bool]
+    microstructure: MicrostructureBlock | None = None
 
 
 class SignalHistoryRecord(BaseModel):
@@ -334,6 +343,8 @@ def _tradeability_status(
         "spread_ok": spread_ok,
         "depth_ok": depth_ok,
         "liquidity_ok": liquidity_ok,
+        "book_ok": True,
+        "slippage_ok": True,
     }
 
 
@@ -401,10 +412,25 @@ async def get_count_signal(
         if is_pre_start
         else WINDOW_CLOSED if now >= close_dt else WINDOW_LIVE
     )
+    market_status_blocks: list[str] = []
+    if body.closed or body.resolved:
+        market_status_blocks.append("market_closed")
+    if body.accepting_orders is False:
+        market_status_blocks.append("orders_closed")
+    if not body.active:
+        market_status_blocks.append("market_inactive")
+    if not body.is_tradable and not market_status_blocks:
+        market_status_blocks.append("not_tradable")
+    market_is_tradable = not market_status_blocks
+
     hours_elapsed = 0.0 if is_pre_start else max((now - period_start).total_seconds() / 3600, 0.1)
     hours_remaining = max((close_dt - now).total_seconds() / 3600, 0.0)
 
-    if is_pre_start:
+    if not market_is_tradable:
+        raw_count = 0
+        tweets_so_far = 0
+        count_source = "market_status"
+    elif is_pre_start:
         raw_count = 0
         tweets_so_far = 0
         count_source = "prior"
@@ -431,6 +457,41 @@ async def get_count_signal(
         best_ask=body.best_ask,
         volume_24h=body.volume_24h,
     )
+    microstructure: MicrostructureBlock | None = None
+    book_fetch_failed = False
+    book_empty = False
+
+    if market_is_tradable and body.token_id:
+        try:
+            book = await fetch_book(body.token_id)
+        except Exception as exc:
+            logger.warning("CLOB book fetch failed for %s: %s", body.token_id, exc)
+            book = None
+            book_fetch_failed = True
+
+        if book is None:
+            tradeability["book_ok"] = False
+            tradeability["depth_ok"] = False
+        elif book.is_empty:
+            book_empty = True
+            tradeability["book_ok"] = False
+            tradeability["depth_ok"] = False
+        else:
+            metrics = compute_metrics(book)
+            tradeability["book_ok"] = True
+            tradeability["spread_ok"] = metrics.spread <= MAX_SPREAD_ALLOWED
+            tradeability["depth_ok"] = not metrics.is_thin
+            microstructure = MicrostructureBlock(
+                obi=metrics.obi,
+                vamp=metrics.vamp,
+                best_bid=metrics.best_bid,
+                best_ask=metrics.best_ask,
+                spread=metrics.spread,
+                bid_size=metrics.bid_size,
+                ask_size=metrics.ask_size,
+                is_thin=metrics.is_thin,
+                slippage=0.0,
+            )
 
     count_result = compute_bracket_probability(
         tweets_so_far=tweets_so_far,
@@ -468,6 +529,9 @@ async def get_count_signal(
 
     _append_reason(blocked_reasons, "window_not_started", is_pre_start)
     _append_reason(blocked_reasons, "window_closed", window_status == WINDOW_CLOSED)
+    for reason in market_status_blocks:
+        _append_reason(blocked_reasons, reason, True)
+    _append_reason(blocked_reasons, "book_unavailable", book_fetch_failed or book_empty)
     _append_reason(blocked_reasons, "missing_price", body.p_market <= 0.0)
     _append_reason(blocked_reasons, "wide_spread", not tradeability["spread_ok"])
     _append_reason(blocked_reasons, "low_liquidity", not tradeability["liquidity_ok"])
@@ -506,6 +570,16 @@ async def get_count_signal(
         )
         market_in_floor = P_FLOOR <= p_market <= (1.0 - P_FLOOR)
         delta_within_cap = abs(p_final - p_market) <= DELTA_MAX
+        slippage_ok = True
+        if microstructure is not None and raw_direction != "NONE":
+            slippage = compute_slippage(
+                book,  # type: ignore[arg-type]
+                side=raw_direction,
+            )
+            microstructure.slippage = round(slippage, 6)
+            if abs(edge) > 0:
+                slippage_ok = (slippage / abs(edge)) <= 0.5
+            tradeability["slippage_ok"] = slippage_ok
 
         _append_reason(blocked_reasons, "no_edge", raw_direction == "NONE")
         _append_reason(blocked_reasons, "ev_below_threshold", fee_block.net_ev_roi < ev.ev_threshold)
@@ -513,6 +587,7 @@ async def get_count_signal(
         _append_reason(blocked_reasons, "delta_cap", not delta_within_cap)
         _append_reason(blocked_reasons, "short_horizon", hours_remaining < 6.0)
         _append_reason(blocked_reasons, "insufficient_observation", not has_observed_data)
+        _append_reason(blocked_reasons, "high_slippage", not slippage_ok)
 
         signal_allowed = (
             raw_direction != "NONE"
@@ -525,7 +600,10 @@ async def get_count_signal(
             and tradeability["spread_ok"]
             and tradeability["depth_ok"]
             and tradeability["liquidity_ok"]
+            and tradeability["book_ok"]
+            and tradeability["slippage_ok"]
             and count_quality == "ok"
+            and market_is_tradable
         )
 
         if signal_allowed:
@@ -556,7 +634,12 @@ async def get_count_signal(
     rounded_p_final = round(p_final, 4)
     rounded_p_market = round(p_market, 4) if p_market is not None else None
     is_actionable = direction in ("YES", "NO") and not blocked_reasons
-    if window_status == WINDOW_LIVE and rounded_p_market is not None and count_quality == "ok":
+    if (
+        window_status == WINDOW_LIVE
+        and rounded_p_market is not None
+        and count_quality == "ok"
+        and market_is_tradable
+    ):
         background_tasks.add_task(
             _log_signal_history,
             market_id=body.market_id,
@@ -613,6 +696,7 @@ async def get_count_signal(
         blocked_reasons=blocked_reasons,
         is_actionable=is_actionable,
         tradeability=tradeability,
+        microstructure=microstructure,
     )
 
 
