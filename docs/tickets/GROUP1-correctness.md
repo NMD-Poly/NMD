@@ -60,7 +60,7 @@ tm set-status --id=61 --status=done
 
 ## #79 — CALIB-04: перекалибровка prior α0/β0  →  **[Gemini, НЕ Codex]**
 
-> Формульный таск. По CLAUDE.md изменения математического ядра — только через Gemini Gem «Polymarket Architect». Ниже — бриф для вставки в Gem (вместе с загруженными `CONTEXT.md`, `STATE.md`, `STRATEGY.md`). Codex код НЕ пишет, пока Gemini не утвердит формулу/числа.
+> Формульный таск. По `GEM_PROMPT.md` / `WORKFLOW.md` изменения математического ядра — только через Gemini Gem. Ниже — бриф для вставки в Gem (вместе с загруженными `AI_CONTEXT.md`, `SYSTEM_DESCRIPTION_FOR_GEMINI.md`, `CONTEXT.md`, `STATE.md`, `STRATEGY.md`). Codex код НЕ пишет, пока Gemini не утвердит формулу/числа.
 
 ```
 БРИФ ДЛЯ GEMINI (Gem: Polymarket Architect)
@@ -88,3 +88,8 @@ tm set-status --id=61 --status=done
 ```
 
 (Этот таск НЕ закрывается коммитом Codex. Закрывать `tm set-status --id=79 --status=done` только после применения утверждённой Gemini правки отдельным тикетом.)
+# Historical Ticket Snapshot
+
+> Historical snapshot generated before the 2026-06-05 AI context cleanup. Use
+> `AI_CONTEXT.md`, `STATE.md`, and Task Master for current priority. This file is
+> retained for ticket/audit history.

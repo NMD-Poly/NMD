@@ -1,7 +1,7 @@
 # CONTEXT.md — Архитектура системы
 
 ## Мета
-- Последнее обновление: 2026-05-20
+- Последнее обновление: 2026-06-05
 - Владелец: Максым
 - Статус: активен
 
@@ -19,7 +19,7 @@
   - `backend/engine/tweet_count.py` — compute_bracket_probability()
   - `backend/engine/activity_profile.py` — часовые веса активности Маска
   - `backend/engine/fees.py`, `kelly.py`, `ev.py`, `gamma_reduction.py` — сигнальный пайплайн
-  - `backend/routes/count_signals.py` — POST /api/count-signals (главный эндпоинт)
+  - `backend/routes/count_signals.py` — POST /api/count-signals (главный эндпоинт; `p_final` pooling + actionability gates)
   - `backend/routes/paper_trades.py` — paper trading API + auto-resolve/delete
   - `frontend/src/components/` — EventPicker, BracketTable, LiveCountBar, AnalysisPanel
 
@@ -43,6 +43,7 @@
 ## 3. Карта репозитория
 ```
 /
+├── AI_CONTEXT.md       ← короткий актуальный AI context router
 ├── REQ.md              ← требования к продукту
 ├── CONTEXT.md          ← этот файл
 ├── STATE.md            ← статус задач и бэклог
@@ -58,7 +59,7 @@
 │   │   ├── xtracker_count.py   ← live tweet count для периода
 │   │   ├── historical_rates.py ← разрешённые рынки для prior calibration
 │   │   ├── import_historical.py← CSV → HISTORICAL_WINDOWS stdout
-│   │   └── llm.py              ← Claude Sonnet (legacy, не в count pipeline)
+│   │   └── llm.py              ← legacy LLM helper, не в count pipeline
 │   ├── engine/
 │   │   ├── rate_model.py       ← GammaPoissonModel (NegBin CDF, fit, posterior)
 │   │   ├── tweet_count.py      ← compute_bracket_probability()
@@ -137,6 +138,7 @@
 
 ### Инварианты (никогда не нарушать)
 - `0 ≤ P_model ≤ 1` всегда — валидировать на входе
+- `0 ≤ P_final ≤ 1` всегда — action probability после market pooling
 - `0 ≤ P_market ≤ 1` всегда — из цен Gamma API
 - `kelly_fraction ≤ 0.25 × full_kelly` всегда (ограничение дробного Kelly)
 - `direction = NONE` в count-signal pipeline если net EV ROI ниже horizon threshold или до закрытия < 6ч; legacy `edge.py` сохраняет порог `0.05` для старого `/api/signals`
@@ -194,7 +196,7 @@
   "tweets_so_far": 28,
   "rate_per_hour": 1.34, "expected_total": 52.3,
   "ci_low": 36.1, "ci_high": 70.8,
-  "p_model": 0.41, "p_market": 0.32,
+  "p_model": 0.41, "p_final": 0.37, "p_market": 0.32,
   "edge": 0.09, "direction": "YES",
   "fee": 0.0087, "net_edge": 0.0813,
   "ev_roi": 0.28, "ev_roi_net": 0.254,
@@ -238,6 +240,17 @@
 ### Правила совместимости
 - Ломающие изменения → повышать версию в префиксе (`/v2/...`)
 - Фронтенд деградирует gracefully при отсутствии опциональных полей
+
+### Count-signal action probability
+
+`POST /api/count-signals` считает raw `p_model`, но fee/EV/Kelly/actionability применяются к `p_final`:
+
+```text
+p_final = w * p_model + (1 - w) * p_market
+edge = p_final - p_market
+```
+
+Дополнительные live gates: price floor `0.12`, delta cap `0.15`, minimum observation `0.15` elapsed fraction or one tweet, book/spread/liquidity/depth/slippage, count quality, bracket status, and horizon block under 6h.
 
 ### Правила обратной совместимости
 - Ломающие изменения внутреннего API требуют повышения версии в префиксе (`/v2/...`)
@@ -330,7 +343,7 @@ CREATE TABLE paper_trades (
 |---|---|---|
 | Polymarket Gamma API | $0 | Публичный, auth не нужен |
 | XTracker count API | $0 | Публичный endpoint, но возможны rate limits / availability issues |
-| Claude Sonnet legacy endpoints | Низкая / optional | Не входит в основной count-signal pipeline |
+| Legacy LLM endpoints | Низкая / optional | Не входит в основной count-signal pipeline |
 
 Основной пайплайн `POST /api/count-signals` не требует LLM-вызова.
 

@@ -1,160 +1,143 @@
-# STATE.md — Текущее состояние проекта
+# Task Master PRD - Polymarket Prediction System
 
-## Мета
-- Последнее обновление: 2026-05-09
-- Владелец: Максым
-- Текущая фаза: **Активная торговля / Режим B**
+Last updated: 2026-06-05
+Owner: Maksym
+Status: active
 
----
+This PRD is used only as Task Master context. Do not treat older generated task
+descriptions as more authoritative than `AI_CONTEXT.md`, code, tests, or current
+runtime output.
 
-## 1. Текущая цель
+## Product Goal
 
-Система **запущена и работает** в Режиме B (ручное исполнение). Основной фокус:
-- Собирать разрешённые рынки в `historical_rates.py` → улучшать Gamma prior
-- Логировать BUY/SKIP решения → накапливать данные для Brier-калибровки
-- Запустить бэктест (`backend/tests/backtest/`) → верифицировать модель на held-out данных
+Build a local trading-support dashboard for Elon Musk tweet-count Polymarket
+bracket markets.
 
----
+The application should help Maksym decide whether a bracket price is worth
+manual action by comparing live count-derived probability against market price,
+while enforcing risk discipline and preserving a complete decision/paper-trade
+record.
 
-## 2. Снапшот статуса
+## Current Operating Mode
 
-| Слой | Статус | Примечания |
-|------|--------|-----------|
-| Gamma-Poisson модель | ✅ Готово | Откалиброван на 10 разрешённых рынках |
-| XTracker tweet count | ✅ Готово | live count через `/api/users/elonmusk/posts` |
-| Activity profile | ✅ Готово | Часовые веса UTC, CDT-referenced |
-| Fees, Kelly, EV, Gamma | ✅ Готово | Все модули реализованы и протестированы |
-| POST /api/count-signals | ✅ Готово | Полный пайплайн: count → p_model → signal |
-| GET /api/markets | ✅ Готово | musk_only=true, limit=200, Vite proxy |
-| POST /api/decisions | ✅ Готово | BUY/SKIP + resolve + PnL summary |
-| Фронтенд: EventPicker | ✅ Готово | Периоды + фильтр 2d/7d/8d/monthly |
-| Фронтенд: BracketTable | ✅ Готово | p_model, edge, Kelly, direction |
-| Фронтенд: LiveCountBar | ✅ Готово | Прогресс + CI + time bar |
-| Фронтенд: AnalysisPanel | ✅ Готово | Probability bars + Recharts + BUY/SKIP |
-| Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
-| Brier α-коррекция | ⚠️ Структурно готово | Ждёт ≥ 50 разрешённых BUY |
-| Backtesting | 🔄 Код создан | Запустить и проверить результаты |
+- Mode B: manual execution only.
+- Backend is read-only for exchange APIs.
+- No automated order placement.
+- Paper trading and decision logging are allowed.
 
----
+## Current Strategy
 
-## 3. Завершённые фазы
+Active strategy: Gamma-Poisson tweet-count modeling.
 
-### Фаза 1 — Ядро бэкенда ✅
+Core pipeline:
 
-| Задача | Статус |
-|--------|--------|
-| FastAPI scaffold | ✅ |
-| Polymarket Gamma коннектор | ✅ |
-| Движок Kelly | ✅ |
-| Движок EV / fees / gamma | ✅ |
-| Pydantic схемы | ✅ |
-| DuckDB + схема | ✅ |
-| Unit-тесты | ✅ |
+1. Discover Musk tweet-count events via Polymarket Gamma, primarily
+   `series_slug=elon-tweets` with fallback discovery paths.
+2. Fetch live post count from XTracker for the market window.
+3. Compute raw `p_model` with Gamma-Poisson posterior and activity-profile
+   effective hours.
+4. Compute action probability:
+   `p_final = w * p_model + (1 - w) * p_market`.
+5. Evaluate edge, fees, net EV, horizon threshold, Kelly, gamma reduction, and
+   tradeability gates from `p_final`.
+6. Show diagnostics in the dashboard.
+7. Log BUY/SKIP and paper-trade outcomes for calibration.
 
-### Фаза 2 — Фронтенд ✅
+Current fitted live prior from `backend.data.historical_rates.load_model()`:
 
-| Задача | Статус |
-|--------|--------|
-| React + Vite scaffold | ✅ |
-| TanStack Query | ✅ |
-| EventPicker + период-группировка | ✅ |
-| BracketTable | ✅ |
-| LiveCountBar + CI визуализация | ✅ |
-| AnalysisPanel + Recharts | ✅ |
-| Vite proxy (нет CORS) | ✅ |
-| Bankroll input | ✅ |
+- `alpha=6.4137`
+- `beta=4.5933`
+- `E[lambda]=1.3963` tweets/effective-hour
+- 58 included historical windows, 10 excluded metadata rows
 
-### Фаза 3 — Gamma-Poisson модель ✅ (Пивот от сентимент-Байеса)
+The older `5.2082 / 3.8610` constants are fallback defaults in
+`backend/engine/rate_model.py`, not the fitted live model.
 
-**Пивот (2026-05-07):** Вместо сентимент-анализа твитов (BF × sentiment × entity_match × recency) — прямой Gamma-Poisson учёт количества твитов для bracket markets.
+## Current Evidence
 
-| Задача | Статус |
-|--------|--------|
-| GammaPoissonModel (rate_model.py) | ✅ |
-| NegBin CDF без scipy | ✅ |
-| Activity profile (activity_profile.py) | ✅ |
-| compute_bracket_probability() | ✅ |
-| POST /api/count-signals | ✅ |
-| Historical resolved markets (historical_rates.py) | ✅ 10 записей |
-| XTracker tweet count (xtracker_count.py) | ✅ |
-| Market discovery: Gamma tag + XTracker slugs | ✅ |
-| Параллельный fetch (asyncio.gather) | ✅ |
-| token_id parsing fix | ✅ |
+- Backend unit/integration baseline: 316 tests passing in the latest documented
+  local snapshot.
+- Backtest fixture: 13 market scenarios.
+- Normalized per-bracket Brier at 25/50/75 percent elapsed:
+  `0.0348 / 0.0394 / 0.0343`.
+- Replay PnL after fees/spread: `-$115.68`.
+- Replay win rate: `1/13`.
 
----
+Conclusion: calibration can look good, but profitability is not proven.
+Positive net expectancy must be demonstrated before increasing capital.
 
-## 4. Активный бэклог (приоритет ↓)
+## Profitability-First Critical Path
 
-| ID | Задача | Приоритет | Влияние |
-|----|--------|-----------|---------|
-| BT-01 | Запустить backtest_count_signals.py — верифицировать Brier ≤ 0.20 | 🔴 Высокий | Даёт уверенность в модели |
-| BT-02 | Добавлять в historical_rates.py при каждом разрешении рынка | 🔴 Высокий | Улучшает prior |
-| LOG-01 | Начать логировать все BUY/SKIP через кнопки в AnalysisPanel | 🔴 Высокий | База для Brier α-коррекции |
-| UX-01 | Error detail in EventPicker — показывать текст ошибки (уже добавлен) | ✅ Готово | |
-| UX-02 | Автоматический выбор первого события при загрузке | 🟡 Средний | UX |
-| UX-03 | Период "закрыт" — показывать итог, не скрывать | 🟡 Средний | UX |
-| RISK-01 | Подключить Adams Gap к /count-signals (нужен volume feed) | 🟡 Средний | Риск |
-| RISK-02 | Brier α-коррекция Kelly при ≥ 50 BUY | 🟡 Средний | Риск |
-| PERF-01 | Кеш count-signals в памяти (30с TTL) — избежать лишних XTracker запросов | 🟢 Низкий | Производительность |
-| AUTO-01 | Режим A: MetaMask подпись EIP-712 | 🟢 Низкий | Удобство |
+Until Maksym explicitly chooses a different priority, Task Master work should
+prefer this order:
 
----
+1. `#78 BT-06` - honest walk-forward replay after count fixes.
+2. `#70 ALPHA-02` - stratified alpha test by window phase on real fixtures.
+3. `#79 CALIB-04` - Gemini prior/calibration decision if replay/alpha requires
+   math changes.
+4. `#71 SCHED-01` - continuous live-paper scheduler after the evidence path is
+   clear, or earlier only if forward data collection is explicitly prioritized.
 
-## 5. Ключевые технические решения
+`task-master next` may recommend `#71`, but scheduler work should not override
+the profitability-first path by default.
 
-| Дата | Решение | Причина |
-|------|---------|---------|
-| 2026-04-26 | Стек: React + FastAPI | ML-friendly бэкенд + реактивный фронтенд |
-| 2026-04-30 | Пивот: Sonnet → не в основном пайплайне | Счётная модель не требует LLM |
-| 2026-05-07 | **Пивот: сентимент BF → Gamma-Poisson tweet count** | Сигнал наблюдаем напрямую; модель не требует суждения о намерении |
-| 2026-05-07 | Цель: только tweet-count bracket markets | Наибольшая информационная асимметрия при известном live count |
-| 2026-05-09 | Vite proxy вместо прямых CORS-запросов | Убирает CORS-проблемы; cleanер архитектура |
-| 2026-05-09 | limit=200 для musk_only markets | 164 рынка не влезали в старый лимит 50 |
-| 2026-05-09 | token_id: json.loads(clobTokenIds) | clobTokenIds была JSON-строкой, не списком |
-| 2026-05-09 | asyncio.gather для 35 XTracker slug-запросов | Снизил latency с ~350s до ~3s |
+## Functional Requirements
 
----
+1. Discover active Elon Musk tweet-count markets and show brackets, prices,
+   dates, status, and Polymarket links.
+2. Fetch live count from XTracker and degrade clearly when unavailable.
+3. Compute `CountSignalResponse` with `p_model`, `p_final`, `p_market`, edge,
+   direction, fee, EV, Kelly, size, horizon, count quality, blocked reasons,
+   tradeability, and microstructure diagnostics.
+4. Block action when horizon, EV, price floor, delta cap, minimum observation,
+   book, liquidity, spread, slippage, count quality, or bracket tradability
+   gates fail.
+5. Log BUY/SKIP decisions and resolved outcomes.
+6. Support paper trades with open, resolve, unresolve, auto-resolve, void,
+   delete, bankroll accounting, and summary.
+7. Persist recent signal history and display p_model/p_final/p_market charts.
+8. Run honest backtest and alpha-test scripts from the repository root.
 
-## 6. Запуск (dev)
+## Non-Goals
 
-```bash
-# Бэкенд
-cd "Prediction system for Polymarket"
-python -m uvicorn backend.main:app --reload --port 8000
+- No automated exchange order execution.
+- No VPN/location-circumvention workflow.
+- No SaaS/multi-user/billing scope.
+- No production capital increase before live/paper evidence supports positive
+  net expectancy.
+- No math changes in core engine files without explicit owner/Gemini approval.
 
-# Фронтенд
-cd frontend
-npm run dev          # http://localhost:5173
-```
+## Acceptance Gates
 
-### Переменные окружения (.env в корне проекта)
-```
-ANTHROPIC_API_KEY=sk-ant-...   # нужен только для legacy /estimates
-BACKEND_HOST=127.0.0.1
-BACKEND_PORT=8000
-LOG_LEVEL=INFO
-```
+Engineering gates:
 
----
+- Backend unit/integration tests pass.
+- Backtest and alpha scripts run from repo root.
+- Frontend typecheck passes when frontend code changes.
+- JSON/docs syntax checks pass for documentation/task context changes.
+- No secrets in source code.
 
-## 7. Метрики прогресса
+Trading gates before real capital:
 
-| Метрика | Цель | Текущее |
-|---------|------|---------|
-| Разрешённых рынков в historical_rates.py | ≥ 20 | 10 |
-| Разрешённых BUY-решений | ≥ 50 (для Brier α) | 0 (начало) |
-| Brier score (backtest, held-out) | ≤ 0.20 | TBD |
-| Процент побед на BUY | ≥ 58% | TBD |
-| % active событий с signal NONE | < 40% | TBD |
+- At least 50 resolved BUY decisions for initial Brier/Kelly calibration.
+- Preferably hundreds of forward paper decisions for statistical confidence.
+- Model beats market on the relevant tradable subset, not just aggregate Brier.
+- Net PnL is positive after fees, spread, slippage, and manual delay.
+- Drawdown remains acceptable under bankroll caps.
 
----
+## Task Generation Guidance
 
-## 8. Риски
-
-| Риск | Вероятность | Митигация |
-|------|-------------|-----------|
-| XTracker geo-blocking | Средняя | Gamma tag search — основной путь; XTracker — дополнение |
-| XTracker считает посты иначе чем Polymarket | Средняя | Бэктест на разрешённых рынках выявит систематическую ошибку |
-| Периоды с аномальной активностью Маска | Высокая | ANOMALY-метка в historical_rates.py; prior учитывает дисперсию |
-| Медленный XTracker count (>15s) | Низкая | Кеш с TTL; fallback на prior-прогноз |
-| Polymarket меняет структуру bracket-вопросов | Низкая | Регексы в _parse_bracket() покрывают форматы 2025-2026 |
+- Generate small, coherent tasks tied to owner layers.
+- Do not force one-file tickets when the owner layer crosses route/schema/test/UI.
+- Gemini Gem "Polymarket Manager" is the active manager and Codex ticket author.
+  Claude/Cowork is deprecated for this workflow.
+- For math/model changes, create Gemini review/decision tasks before Codex
+  implementation.
+- For documentation/context work, update `AI_CONTEXT.md` first, then dependent
+  docs.
+- Codex tickets should include explicit `ОБНОВИТЬ КОНТЕКСТ` and `КОММИТ`
+  sections.
+- Default commit policy: after green validation, Codex creates one focused
+  Conventional Commit for the task. The ticket must say `no commit` if a task
+  should not be committed.
+- Do not hand-edit `.taskmaster/tasks/tasks.json`; use the CLI.

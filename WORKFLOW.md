@@ -1,185 +1,243 @@
-# WORKFLOW.md — Рабочий процесс AI-команды
+# WORKFLOW.md - AI Team Workflow
 
-## Состав команды
+Last updated: 2026-06-05
 
-| Агент | Роль | Где живёт |
-|-------|------|-----------|
-| **Gemini Gem** "Polymarket Architect" | Математика, архитектура, валидация формул | Google Gemini → Gems |
-| **Claude** (Cowork) | Менеджер: читает STATE.md, формулирует тикеты | Cowork desktop app |
-| **Codex CLI** | Исполнитель: пишет код по тикетам | Терминал IntelliJ IDEA |
-| **Task Master** | Трекер задач: список, статусы, следующий шаг | `tm ...` или полный `npx` вызов |
+## Active Roles
+
+| Agent | Role | Where |
+|---|---|---|
+| **Gemini Gem** "Polymarket Manager" | Project manager, math/research reviewer, Codex ticket author | Google Gemini -> Gems |
+| **Codex** | Implementation agent: code, tests, docs, validation, task commit | Codex desktop/CLI |
+| **NotebookLM** | Research memory and long-form source synthesis | NotebookLM |
+| **Task Master** | Structured backlog and status tracker | `tm ...` or full `npx` invocation |
+
+Claude/Cowork is no longer part of the active workflow and should not generate
+Codex tickets, manage Task Master, or act as an architecture gate.
 
 ---
 
-## Ежедневный ритм (5 минут утром)
+## Daily Start
 
 ```bash
-# 1. Посмотреть что делать сегодня
 tm next
-
-# 2. Открыть детали задачи
 tm show <id>
-
-# 3. Отметить начало работы
-tm set-status --id=<id> --status=in-progress
+tm list
 ```
 
-Открыть Claude (Cowork) → попросить сформулировать тикет для Codex по задаче из `task-master next`.
+Then open Gemini Gem and ask it to choose the next task using:
+
+- `AI_CONTEXT.md`
+- `STATE.md`
+- Task Master output
+- latest Codex result or commit, if any
+- latest NotebookLM/research findings, if any
+
+`task-master next` is a signal, not an absolute override. Until profitability is
+proven, the default order remains:
+
+`#78 BT-06 -> #70 ALPHA-02 -> #79 CALIB-04 decision -> #71 SCHED-01`
 
 ---
 
-## Полный цикл одной задачи
+## One-Task Loop
 
+```text
+Maksym
+  |
+  v
+Gemini Gem
+  - reads current context and Task Master
+  - runs/requests math or research review when needed
+  - writes one Codex ticket with acceptance, validation, context-update, commit
+  |
+  v
+Codex
+  - reads AGENTS.md + AI_CONTEXT.md + ticket files
+  - implements the smallest coherent surface
+  - validates
+  - updates context docs required by the ticket
+  - creates a focused task commit when validation passes and the ticket allows it
+  |
+  v
+Maksym / Task Master
+  - review result
+  - set task status done/in-progress/blocked
+  - feed result back to Gemini and NotebookLM if useful
 ```
-┌─────────────────────────────────────────────────────────┐
-│                    НАЧАЛО ЗАДАЧИ                        │
-└───────────────────┬─────────────────────────────────────┘
-                    │
-                    ▼
-         task-master next
-         (узнать что делать)
-                    │
-                    ▼
-┌─────────────────────────────────────────────────────────┐
-│  Если задача касается математики / формул / архитектуры │
-│  → Gemini Gem "Polymarket Architect"                    │
-│                                                         │
-│  Промпт: "Проверь формулу X. Вот реализация: [код]"    │
-│  Gemini даёт одобрение или указывает на ошибку          │
-└───────────────────┬─────────────────────────────────────┘
-                    │ одобрено
-                    ▼
-┌─────────────────────────────────────────────────────────┐
-│  Claude (Cowork) — формулирует тикет для Codex          │
-│                                                         │
-│  Формат тикета:                                         │
-│  ЗАДАЧА: [одна строка]                                  │
-│  ФАЙЛ: [точный путь]                                    │
-│  КОНТЕКСТ: [схема данных / сигнатура]                   │
-│  ОГРАНИЧЕНИЯ: [правила]                                 │
-│  ОЖИДАЕМЫЙ РЕЗУЛЬТАТ: [что должно работать]             │
-│  ТЕСТ: [как проверить]                                  │
-└───────────────────┬─────────────────────────────────────┘
-                    │ тикет готов
-                    ▼
-┌─────────────────────────────────────────────────────────┐
-│  Codex CLI (IntelliJ терминал) — реализует              │
-│                                                         │
-│  Даёшь Codex: тикет + точные файлы из секции ФАЙЛ       │
-│  Codex пишет код, запускает тесты                       │
-│  Проверяешь результат                                   │
-└───────────────────┬─────────────────────────────────────┘
-                    │ готово
-                    ▼
-         tm set-status --id=<id> --status=done
-         Обновить STATE.md если нужно
-```
+
+Gemini may do deep research before writing a ticket. Codex may do local
+repository research during implementation. NotebookLM is for longer source
+collections and synthesis, not for changing code.
 
 ---
 
-## Что кому давать (правило контекста)
+## Codex Ticket Template
+
+Gemini should generate Codex tickets in this format:
+
+```text
+ЗАДАЧА: [one precise outcome]
+TASK MASTER: [existing id/status, or "none - do not edit tasks.json manually"]
+ФАЙЛЫ: [smallest coherent surface; include tests/docs when required]
+КОНТЕКСТ ДЛЯ CODEX:
+- [runtime facts, schemas, function signatures, current metrics]
+- [links to relevant docs/research, if any]
+OWNER LAYER: [route / engine / data connector / frontend / docs / scripts]
+ОГРАНИЧЕНИЯ:
+- [hard invariant]
+- [what not to touch]
+ACCEPTANCE:
+- [observable result 1]
+- [observable result 2]
+ВАЛИДАЦИЯ:
+- [exact command or manual check]
+ОБНОВИТЬ КОНТЕКСТ:
+- AI_CONTEXT.md: [yes/no and what fact changes]
+- STATE.md: [yes/no and what status/metric changes]
+- SYSTEM_DESCRIPTION_FOR_GEMINI.md: [yes/no if actual behavior changes]
+- STRATEGY.md/TDD.md/README.md: [yes/no if policy, tests, or onboarding changes]
+RESEARCH / NOTEBOOKLM:
+- [none, or what research note/source pack to attach]
+КОММИТ:
+- After green validation, create one focused Conventional Commit:
+  `<type>(<scope>): <short imperative summary>`
+- Do not commit if validation fails, secrets are present, or unrelated
+  overlapping worktree changes cannot be separated safely.
+```
+
+The ticket should include a `КОММИТ` section by default. If the task must not be
+committed, Gemini must say `КОММИТ: no commit` and explain why.
+
+---
+
+## Context Refresh Rules
+
+Update context when any of these change:
+
+1. A Codex task changes runtime behavior, tests, APIs, schemas, trading math,
+   backtest scripts, alpha scripts, collectors, or UI workflow.
+2. A Codex task closes or materially changes a Task Master priority.
+3. New resolved markets, paper trades, calibration samples, replay results,
+   Brier metrics, PnL, or win-rate evidence are collected.
+4. Gemini makes a math/policy decision that affects prior, pooling, gates,
+   Kelly, calibration, or trade selection.
+5. External research changes assumptions about Polymarket, XTracker, fees,
+   bracket semantics, API behavior, or market microstructure.
+6. `AI_CONTEXT.md` is older than the latest meaningful commit or older than one
+   week during active work.
+7. A NotebookLM source pack becomes the new reference for a research question.
+
+Update order:
+
+1. `AI_CONTEXT.md` - compact current facts and critical path.
+2. `STATE.md` - task status, evidence, risks, next actions.
+3. `SYSTEM_DESCRIPTION_FOR_GEMINI.md` - only when actual code behavior changes.
+4. `STRATEGY.md` - only when intended trading policy changes.
+5. `TDD.md` - when validation strategy or acceptance tests change.
+6. `.taskmaster/docs/prd.txt` - when Task Master generation context changes.
+7. `README.md` - only for durable onboarding or high-level status changes.
+
+Do not duplicate long research into every doc. Store long research as a dated
+note under `docs/` and link it from `AI_CONTEXT.md` or `STATE.md`.
+
+---
+
+## What To Give Each Tool
 
 ### Gemini Gem
-**Давать:** конкретный вопрос + фрагмент кода / формулу (не весь проект)
-**Не давать:** фронтенд-файлы, routes, boilerplate
-**Примеры вопросов:**
-```
-"Проверь side-aware Kelly: YES f*=net_edge/(1-P_market), NO f*=net_edge/P_market, затем horizon safety 0.15/0.20/0.25. Верна ли она?"
-"Brier score на бэктесте = 0.23. Что это говорит о калибровке?"
-"Стоит ли добавить Adams Gap в основной пайплайн сейчас?"
-```
 
-### Claude (Cowork)
-**Давать:** STATE.md + вопрос о следующем шаге
-**Роль:** читает STATE.md → смотрит task-master → формулирует точный тикет
-**Не просить:** писать production-код, менять математику
+Give:
 
-### Codex CLI
-**Давать:** тикет от Claude + точные файлы из секции ФАЙЛ (не весь проект)
-**Не давать:** STRATEGY.md, весь CONTEXT.md, несколько несвязанных файлов
-**Правило:** один тикет = одна связная задача; обычно 1 файл, иногда 2-3 связанных файла для API/UI/тестов
+- `AI_CONTEXT.md`, `STATE.md`, `SYSTEM_DESCRIPTION_FOR_GEMINI.md`
+- `STRATEGY.md`, `CONTEXT.md`, `TDD.md` when the task touches math, contracts,
+  validation, or architecture
+- Task Master `next/list/show` output
+- relevant Codex diff/result
+- NotebookLM/research summaries when they are decision-relevant
+
+Ask Gemini for:
+
+- next task selection
+- math and policy decisions
+- research synthesis
+- Codex ticket generation
+- context refresh instructions
+
+### Codex
+
+Give:
+
+- the Gemini-generated ticket
+- `AGENTS.md` and `AI_CONTEXT.md`
+- relevant source files and docs named in `ФАЙЛЫ`
+
+Codex can read additional repository files when needed to find the owning layer.
+Do not give Codex `.env`, `node_modules`, generated build artifacts, or
+unrelated files.
+
+### NotebookLM
+
+Use for:
+
+- long external research packets
+- comparing multiple source documents
+- preserving deep research that should not live in compact agent context
+
+NotebookLM output should feed back into Gemini as a short decision memo, not as
+unbounded context for Codex.
 
 ---
 
-## Команды Task Master (шпаргалка)
+## Task Master Commands
 
 ```bash
-# Установка алиаса tm (один раз):
-echo 'alias tm="npx -y -p node@22 -p task-master-ai task-master"' >> ~/.zshrc && source ~/.zshrc
+# Optional alias:
+echo 'alias tm="PATH=\"/opt/homebrew/bin:$HOME/.bun/bin:$PATH\" npx -y -p node@22 -p task-master-ai task-master"' >> ~/.zshrc
 
-tm list                                  # все задачи с статусами
-tm next                                  # следующая незаблокированная задача
-tm show <id>                             # детали задачи с тест-стратегией
-tm set-status --id=<id> --status=in-progress  # начать задачу
-tm set-status --id=<id> --status=done         # завершить задачу
+tm list
+tm next
+tm show <id>
+tm set-status --id=<id> --status=in-progress
+tm set-status --id=<id> --status=done
 ```
 
-### Важные ограничения Task Master CLI
+Important:
 
-- В текущей версии CLI нет команды `tm add`. Не использовать её в тикетах.
-- Новые задачи создаются через `tm add-task --prompt="..."`, но эта команда требует рабочий AI provider и может падать, если `ANTHROPIC_API_KEY` отсутствует/невалиден.
-- Если `add-task` упал, сначала проверь существующие задачи: `tm list --with-subtasks` или `tm show <id>`. Часто задача уже есть в `.taskmaster/tasks/tasks.json`.
-- Для Codex-задач безопасный минимум: найти существующий ID, выполнить `tm set-status --id=<id> --status=in-progress`, сделать работу, затем `tm set-status --id=<id> --status=done`.
-- Если ID реально нет и `add-task` недоступен, не редактировать `.taskmaster/tasks/tasks.json` вручную. Продолжить кодовую часть и явно сообщить, что Task Master task не создан из-за provider/CLI ошибки.
-
-### Ошибка `PreToolUse hook returned unsupported updatedInput`
-
-Это не git hook и не ошибка проекта. В репозитории нет локального `PreToolUse` hook-а; сообщение приходит из внешней обвязки Codex/Claude tooling перед выполнением команды.
-
-Практические правила:
-
-- смотреть на фактический exit code/output команды, а не только на строку hook warning;
-- избегать интерактивных команд без необходимости (`git add -p`, TTY-сессии), если тот же результат можно получить точечным `git add <file>` или отдельным patch;
-- если warning повторяется, продолжать работу только после проверки `git status`, `git diff --cached` и результата команды.
+- Do not use `tm add` in tickets; this command is not available.
+- `tm add-task --prompt="..."` requires a working AI provider and may fail.
+- Do not hand-edit `.taskmaster/tasks/tasks.json`.
+- If a new task cannot be created, reuse an existing matching ID or finish the
+  work and report that Task Master was not updated.
 
 ---
 
-## Текущие задачи (на 2026-05-20)
+## Hard Invariants
 
-| ID | Задача | Приоритет | Разблокирована? |
-|----|--------|-----------|-----------------|
-| LOG-01 | Накопить ≥50 разрешённых BUY/SKIP решений | 🔴 HIGH | ✅ Да |
-| BUG-09 | Gamma discovery без `active=true` + fallback `series_slug=elon-tweets` | ✅ DONE | ✅ Да |
-| DATA-09 | Проверка `len(/posts)` vs официальный Post Counter | ✅ DONE | ✅ Да |
-| DATA-10 | Убрать flat correction из live pipeline (default=1.0) | ✅ DONE | ✅ Да |
-| HAWK-01 | Исследовать Hawkes Process и timestamp availability | 🟡 MEDIUM | ✅ Да |
-| RISK-01 | Подключить Adams Gap после появления volume feed | 🟡 MEDIUM | Ждёт data source |
-| RISK-02 | Brier α-коррекция Kelly | 🟡 MEDIUM | Ждёт ≥50 BUY |
-| DEPLOY-01 | Docker Compose + Cloudflare Tunnel | 🟡 MEDIUM | ✅ Да |
-
----
-
-## Правила которые нельзя нарушать (для всех агентов)
-
-- `0 ≤ P_model ≤ 1` и `0 ≤ P_market ≤ 1` — всегда
-- `kelly_fraction ≤ 0.25 × full_kelly` — в `backend/engine/kelly.py`
-- `size_final ≤ 10% bankroll` — финальный cap позиции
-- `direction = NONE` если net EV ROI ниже horizon threshold или до закрытия < 6ч
-- **Никакого авто-исполнения ордеров** — система read-only
-- `backend/engine/rate_model.py` — не трогать без явного разрешения
-- `.env` — никогда не читать и не выводить содержимое
+- `0 <= p_model <= 1`, `0 <= p_final <= 1`, `0 <= p_market <= 1`.
+- `kelly_fraction <= 0.25 * full_kelly`.
+- `size_final <= 10% bankroll`.
+- `direction = NONE` if net EV ROI is below the horizon threshold or there are
+  less than 6 hours remaining.
+- No automated exchange order execution in the MVP.
+- Never read, print, or commit `.env`.
+- Do not change `backend/engine/rate_model.py` or trading formulas without an
+  explicit owner/Gemini decision.
 
 ---
 
-## Структура файлов оркестрации
+## Orchestration Files
 
-```
+```text
 Prediction system for Polymarket/
-├── CLAUDE.md          ← инструкции для Claude (этот файл читается автоматически)
-├── AGENTS.md          ← инструкции для Codex CLI (читается при старте)
-├── WORKFLOW.md        ← этот файл — рабочий процесс команды
-├── GEM_PROMPT.md      ← system prompt для Gemini Gem
-├── STATE.md           ← источник правды: статус и бэклог
-├── CONTEXT.md         ← архитектура и API-контракты
+├── GEM_PROMPT.md      <- Gemini Manager Gem instructions
+├── AGENTS.md          <- Codex operating rules
+├── AI_CONTEXT.md      <- compact current context router
+├── WORKFLOW.md        <- active AI workflow
+├── CLAUDE.md          <- deprecated stub; not active workflow
+├── STATE.md           <- current status and backlog
+├── CONTEXT.md         <- architecture and API contracts
+├── STRATEGY.md        <- intended trading policy
 └── .taskmaster/
-    ├── tasks/tasks.json   ← задачи Task Master
-    └── docs/prd.txt       ← PRD для регенерации задач
+    ├── tasks/tasks.json
+    └── docs/prd.txt
 ```
-
----
-
-## Когда обновлять STATE.md
-
-- После каждого закрытого рынка → добавить в `historical_rates.py` + обновить метрики
-- После выполнения задачи из бэклога → убрать из раздела 4
-- Еженедельно → обновить раздел 7 (метрики прогресса)

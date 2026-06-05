@@ -1,8 +1,12 @@
 # Дорожная карта: незакрытые тикеты (Task Master, 11 открытых)
 
+> Historical snapshot from 2026-06-01. Use `AI_CONTEXT.md`, current `STATE.md`,
+> and Task Master for live priority. The current profitability-first order is
+> `#78 BT-06 → #70 ALPHA-02 → #79 CALIB-04 decision → #71 SCHED-01`.
+
 Сгенерировано 2026-06-01. Все таски со статусом ≠ `done` из `tasks.json`, сгруппированы по порядку выполнения (зависимости + логика: сначала корректность, потом ревалидация, потом автоматизация, потом гейты, потом деплой).
 
-Исполнитель: **Codex**, кроме помеченных **[Gemini]** (формулы/модель — по CLAUDE.md только через Gemini).
+Исполнитель: **Codex**, кроме помеченных **[Gemini]** (формулы/модель — по `GEM_PROMPT.md` / `WORKFLOW.md` только через Gemini).
 
 ---
 

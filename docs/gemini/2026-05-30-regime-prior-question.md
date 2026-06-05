@@ -88,3 +88,8 @@ Honest walk-forward backtest и реальный paper trading вышли в с�
 строки ~342–412 — где формируется direction/size, для оценки adverse selection.
 
 **Не загружать:** frontend/, .env, node_modules, прочие routes.
+# Historical Gemini Prompt Snapshot
+
+> Historical snapshot from 2026-05-30. Use `AI_CONTEXT.md` and
+> `SYSTEM_DESCRIPTION_FOR_GEMINI.md` for current live prior, p_final pooling,
+> and task priority. This file is kept as audit history.

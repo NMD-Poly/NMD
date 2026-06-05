@@ -21,10 +21,9 @@ activity_profile is unavailable (flat profile → multiplier = 1.0).
 
 Defaults
 --------
-  α₀ = 5.2082, β₀ = 3.8610  →  prior mean rate ≈ 1.349 tweets/effective-hour
-  Translates to ≈ 64.7 tweets over a flat 48-hour window.
-  Synchronized with the cleaned independent historical prior in
-  backend.data.historical_rates.
+  α₀ = 5.2082, β₀ = 3.8610  → fallback mean rate ≈ 1.349 tweets/effective-hour.
+  These constants are used only when fitting from historical windows is not
+  possible. The live model is loaded from backend.data.historical_rates.load_model().
 """
 from __future__ import annotations
 
@@ -33,10 +32,9 @@ from dataclasses import dataclass, field
 from datetime import date
 
 # ── defaults ─────────────────────────────────────────────────────────────────
-# Calibrated via GammaPoissonModel.fit() on 58 cleaned independent windows
-# (48h, 168h, 192h windows, 2024–2026).
-# Prior mean λ = 1.349 tweets/hr  →  ≈ 64.7 expected tweets / 48h window.
-# Prior std(λ) = 0.591/hr  →  44% coefficient of variation (captures burstiness).
+# Fallback constants. The production route loads a recency-weighted fitted model
+# from backend.data.historical_rates.load_model(). Keep these conservative and
+# treat them as a safe fallback, not as the current fitted live prior.
 DEFAULT_ALPHA: float = 5.2082
 DEFAULT_BETA:  float = 3.8610
 DEFAULT_RECENCY_TAU_DAYS: float = 45.0

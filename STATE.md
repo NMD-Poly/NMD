@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-06-03 (Elon tweet-market tradability + CLOB book gates)
+- Последнее обновление: 2026-06-05 (Gemini Manager workflow + task-based commit policy)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -9,15 +9,18 @@
 
 ## 1. Текущая цель
 
-Система работает в Режиме B. Последний блок работ закрыл paper trading cleanup, historical import, расширение prior data и chart history. Текущий фокус:
+Система работает в Режиме B. Последний блок работ закрыл paper trading cleanup, historical import, расширение prior data, chart history, bracket-level tradability и CLOB book gates. Текущий фокус:
 - ✅ **ACC-01/02/03**: Activity profile + α₀/β₀ лог + h_eff в live предсказаниях
 - ✅ **HT-01**: Kaggle CSV importer + 2024 Q4 / 2025 Q1 окна в `HISTORICAL_WINDOWS`
-- ✅ **CALIB-03**: `historical_rates.py` очищен до 58 независимых окон (+10 excluded metadata); α₀=5.208 β₀=3.861 E[λ]=1.349
+- ✅ **CALIB-03**: `historical_rates.py` очищен до 58 независимых окон (+10 excluded metadata); live `load_model()` на 2026-06-05 даёт α₀=6.4137 β₀=4.5933 E[λ]=1.3963
 - ✅ **CHART-01a/b**: `signal_history` backend + LineChart p_model vs p_market
 - ✅ **BUG-09**: Gamma discovery больше не зависит от `active=true`; fallback на `series_slug=elon-tweets`
 - ✅ **BUG-10**: `elon-tweets` series primary discovery, bracket-level read-only status, CLOB book/depth gates in `/api/count-signals`
-- 🟡 **HAWK-01**: Исследовать Hawkes Process через Gemini (burst-моделирование)
-- 🔜 **DEPLOY-01**: Docker + хост
+- 🔴 **BT-06 #78**: перепрогнать honest walk-forward replay после count fixes
+- 🔴 **ALPHA-02 #70**: проверить alpha by window phase на реальной фикстуре
+- 🟡 **CALIB-04 #79**: решение Gemini по prior/calibration, если replay/alpha требует математики
+- 🔜 **SCHED-01 #71**: непрерывный live-paper scheduler после evidence path или по явному выбору forward-data
+- 🤖 **AI workflow**: Gemini Gem "Polymarket Manager" формирует Codex-тикеты; Codex реализует, валидирует, обновляет контекст и делает task commit после зелёной проверки, если тикет разрешает.
 - Ветка разработки: `feature/accuracy-improvements`
 
 ---
@@ -26,7 +29,7 @@
 
 | Слой | Статус | Примечания |
 |------|--------|-----------|
-| Gamma-Poisson модель | ✅ Обновлено | 58 независимых окон; α₀=5.208 β₀=3.861 E[λ]=1.349 твит/эфф-час — параметры логируются при старте |
+| Gamma-Poisson модель | ✅ Обновлено | 58 независимых окон; live fit α₀=6.4137 β₀=4.5933 E[λ]=1.3963 твит/эфф-час — параметры логируются при старте |
 | XTracker tweet count | ✅ Исправлено | DATA-09 подтвердил `len(/posts) == Post Counter` на resolved окнах; default correction=1.0 |
 | Activity profile | ✅ Обновлено | EMA blend η=0.15 из 781 постов; mean=1.0 min=0.067 max=1.798 |
 | Fees, Kelly, EV, Gamma | ✅ Готово | Все модули реализованы и протестированы |
@@ -111,6 +114,10 @@
 | ~~BUG-08~~ | ~~DuckDB WAL corruption — singleton + Lock + CHECKPOINT~~ | ✅ Готово | threading.Lock + close_db() в lifespan; WAL исчезает после shutdown ✅ |
 | ~~FEAT-01~~ | ~~PRICE HISTORY area chart в AnalysisPanel~~ | ✅ Готово | AreaChart p_market + p_model, 50% ReferenceLine, placeholder < 2 точек ✅ |
 | ~~PT-09~~ | ~~Auto-resolve void: трейды старше 7 дней без рынка → pnl=0, bankroll возврат~~ | ✅ Готово | voided_count в ответе; resolved_yes=NULL; 5 тестов ✅ |
+| BT-06 | Honest walk-forward replay после count fixes | 🔴 Высокий | Проверить, убрал ли count fix отрицательный PnL |
+| ALPHA-02 | Стратифицированный alpha-test по фазе окна на реальной фикстуре | 🔴 Высокий | Go/no-go для торговой идеи |
+| CALIB-04 | Gemini prior/calibration decision | 🟡 Средний | Нельзя менять математику без вердикта |
+| SCHED-01 | Непрерывный live-paper scheduler | 🔴 Высокий | Накопление forward evidence; после BT/ALPHA или по явному выбору |
 | LOG-01 | Накопить ≥50 разрешённых BUY/SKIP решений через AnalysisPanel | 🔴 Высокий | База для Brier α-коррекции |
 | UX-01 | Error detail in EventPicker — показывать текст ошибки (уже добавлен) | ✅ Готово | |
 | ~~UX-02~~ | ~~Автоматический выбор первого события при загрузке~~ | ✅ Готово | EventPicker.tsx:135 useEffect уже реализован |

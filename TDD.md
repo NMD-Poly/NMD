@@ -2,7 +2,7 @@
 
 ## Meta
 
-- Last updated: 2026-05-30
+- Last updated: 2026-06-05
 - Owner: Maksym
 - Status: active
 - Current strategy: Gamma-Poisson tweet-count bracket markets
@@ -32,6 +32,7 @@ Current baseline from local verification:
 
 - `316 passed` across backend unit and integration tests.
 - Backtest fixture runs on 13 market scenarios; model prior calibration uses 58 clean `HISTORICAL_WINDOWS`.
+- Current fitted live prior sanity check: `alpha=6.4137`, `beta=4.5933`, `E[lambda]=1.3963`.
 - Latest backtest headline: market-total Brier `0.9780 / 1.0938 / 0.9530` and normalized per-bracket Brier `0.0348 / 0.0394 / 0.0343` at 25% / 50% / 75% elapsed.
 - Latest replay PnL after crossing spread and fees: `-$115.68` across 13 trades.
 
@@ -50,11 +51,13 @@ Current baseline from local verification:
 ### Signal Pipeline
 
 - `p_model` and `p_market` are validated or clamped at the correct boundary.
+- `p_final` is the action probability after linear market pooling, and fee/EV/Kelly decisions use `p_final`, not raw `p_model`.
 - Direction is `YES`, `NO`, or `NONE` according to edge and EV rules.
 - Fees are applied before net EV decisions.
 - Kelly fraction never exceeds configured safety caps.
 - `size_final` respects horizon reduction and absolute risk limits.
 - No new position is recommended when the horizon rule blocks entry.
+- Actionability also respects current anti-adverse-selection and tradeability gates: price floor, delta cap, minimum observation, book availability, spread, liquidity/depth, slippage, count quality, and bracket tradability.
 
 ### API Contracts
 
@@ -82,6 +85,7 @@ Current baseline from local verification:
 
 The model is not considered profitable until live outcomes pass these gates:
 
+- honest replay and alpha testing support a tradable subset, preferably before scheduler work is treated as the main path;
 - at least 50 resolved BUY decisions;
 - normalized per-bracket Brier score `≤ 0.20` out of sample;
 - BUY hit rate `≥ 58%`;

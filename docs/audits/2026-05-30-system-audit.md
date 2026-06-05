@@ -1,5 +1,9 @@
 # 2026-05-30 System Audit
 
+> Historical snapshot. Use `AI_CONTEXT.md`, current code/tests, and `STATE.md`
+> for live agent context. Numbers below describe the 2026-05-30 audit state and
+> may intentionally differ from current fitted prior/test counts.
+
 ## Scope
 
 Deep pass over the trading system, math assumptions, signal engine, backtest,

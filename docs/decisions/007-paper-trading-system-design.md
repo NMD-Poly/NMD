@@ -13,7 +13,7 @@
 вместо перехода на Polymarket — система записывает виртуальную позицию, отслеживает P&L и
 накапливает данные для Brier α-коррекции (RISK-02).
 
-> Implementation note (2026-05-20): paper trading is live with backend routes, dashboard, manual resolve, unresolve, auto-resolve, stale-missing-market void fallback, and `DELETE /api/paper-trades/{id}`. Some endpoint names below reflect the original PT-01..PT-04 design and are superseded by `backend/routes/paper_trades.py` as source of truth.
+> Implementation note (2026-06-05): paper trading is live with backend routes, dashboard, manual resolve, unresolve, auto-resolve, stale-missing-market void fallback, and `DELETE /api/paper-trades/{id}`. Some endpoint names below reflect the original PT-01..PT-04 design and are superseded by `backend/routes/paper_trades.py` as source of truth. Current count-signal edge/actionability uses `p_final - p_market`; older schema notes below are historical.
 
 ---
 
@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS paper_trades (
     direction       VARCHAR(3) CHECK (direction IN ('YES', 'NO')),
     p_model         FLOAT NOT NULL CHECK (p_model >= 0 AND p_model <= 1),
     p_market        FLOAT NOT NULL CHECK (p_market >= 0 AND p_market <= 1),
-    edge            FLOAT NOT NULL,          -- p_model - p_market
+    edge            FLOAT NOT NULL,          -- historical PT design; current signal edge is p_final - p_market
     kelly_fraction  FLOAT NOT NULL,
     bankroll_before FLOAT NOT NULL,          -- баланс до сделки
     size            FLOAT NOT NULL CHECK (size > 0),   -- сумма ставки в $

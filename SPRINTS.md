@@ -1,6 +1,12 @@
 # SPRINTS.md — План до запуска (live paper на реальных данных)
 
-**Создан:** 2026-05-30 · **Дедлайн:** 2026-06-15 (середина июня) · **Менеджер:** Claude · **Исполнитель:** Codex · **Мат-валидация:** Gemini
+> Status note, 2026-06-05: this is a sprint plan snapshot. Use `AI_CONTEXT.md`
+> for current AI task routing. The current profitability-first order is
+> `#78 BT-06 → #70 ALPHA-02 → #79 CALIB-04 decision → #71 SCHED-01`, unless
+> Maksym explicitly chooses scheduler-first forward data collection. Active
+> manager is now Gemini Gem "Polymarket Manager"; Claude references are legacy.
+
+**Создан:** 2026-05-30 · **Дедлайн:** 2026-06-15 (середина июня) · **Менеджер:** Gemini Gem · **Исполнитель:** Codex · **Research memory:** NotebookLM
 
 ---
 
@@ -35,7 +41,7 @@ Gemini: N>300 на уровне сделок). Включение денег —
 | S1·D2-3 | 1-2 июня | Собрать реальную walk-forward фикстуру: ВСЕ resolved Musk tweet-count рынки + реальные tweet timestamps | BT-05 #63 | Codex |
 | S1·D2-3 | 1-2 июня | Сборщик реальных CLOB price-history снапшотов (bid/ask на момент сигнала) | DATA-05 #69 | Codex |
 | S1·D4 | 3 июня | Стратифицированный alpha-тест по фазе окна (early/mid/late) на реальной фикстуре | ALPHA-02 #70 | Codex |
-| S1·D5 | 4 июня | **Решающий гейт:** разбор результатов с Gemini. Есть ли альфа и ГДЕ (фаза/тип брекета)? | — | Claude+Gemini |
+| S1·D5 | 4 июня | **Решающий гейт:** разбор результатов с Gemini. Есть ли альфа и ГДЕ (фаза/тип брекета)? | — | Gemini |
 
 **Выход Sprint 1 (контрольная точка):** реальная фикстура (N максимально доступное) + ответ
 «есть ли альфа и где». Развилка:
@@ -50,10 +56,10 @@ Gemini: N>300 на уровне сделок). Включение денег —
 
 | День | Дата | Задача | Кто |
 |---|---|---|---|
-| S2·D1-2 | 5-6 июня | Перенастроить гейт под зону edge (напр. только early-window); пересобрать правила входа | Claude→Codex |
+| S2·D1-2 | 5-6 июня | Перенастроить гейт под зону edge (напр. только early-window); пересобрать правила входа | Gemini→Codex |
 | S2·D3 | 7 июня | Gemini: валидация новой логики входа + sizing под доказанный edge | Gemini |
 | S2·D4-5 | 8-9 июня | Реализация + honest backtest на реальной фикстуре; критерий PnL>0 на CI | Codex |
-| S2·D6 | 10 июня | Финал: alpha_test проходит на реальных данных, метрики зафиксированы | Claude |
+| S2·D6 | 10 июня | Финал: alpha_test проходит на реальных данных, метрики зафиксированы | Gemini |
 
 ### Ветка 2B — альфы нет: пивот модели (выбор Максыма)
 
@@ -78,7 +84,7 @@ dashboard-вердикт; решение Максыма о продолжени�
 | S3·D1-2 | 11-12 июня | Непрерывный планировщик: авто-опрос рынков → сигнал → авто-лог paper → авто-резолв | SCHED-01 #71 | Codex |
 | S3·D2-3 | 12-13 июня | Деплой: Docker Compose + хост + Cloudflare Tunnel (работает 24/7) | DEPLOY-01 | Codex |
 | S3·D3-4 | 13-14 июня | Live calibration dashboard (CALIB-04 в UI): Brier_model vs market, hit rate, net PnL, ECE, N | CALIB-04 #54 | Codex |
-| S3·D4 | 14 июня | Письменные критерии перехода на реальные деньги | GONOGO-01 #72 | Claude+Gemini |
+| S3·D4 | 14 июня | Письменные критерии перехода на реальные деньги | GONOGO-01 #72 | Gemini |
 | S3·D5 | 15 июня | **Запуск:** система живёт в paper на реальных данных, метрики видны, трек-рекорд копится | — | Все |
 
 **Выход Sprint 3 (дедлайн 15 июня):** продакшн live-paper система + дашборд калибровки +

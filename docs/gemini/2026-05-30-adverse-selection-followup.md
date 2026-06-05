@@ -62,3 +62,8 @@ market» = «max ошибка модели»). Поэтому никакой у�
 - этот файл
 - `backend/tests/backtest/backtest_count_signals.py` (логика отбора `_best_trade_for_checkpoint`, replay PnL)
 - ранее загруженные: `STRATEGY.md`, `rate_model.py`, `historical_rates.py`, первый запрос
+# Historical Gemini Follow-Up Snapshot
+
+> Historical snapshot from 2026-05-30. Use `AI_CONTEXT.md` and
+> `SYSTEM_DESCRIPTION_FOR_GEMINI.md` for current live prior, p_final pooling,
+> and task priority. This file is kept as audit history.

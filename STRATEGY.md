@@ -3,7 +3,7 @@
 > **Режим:** Ручной / Движок полуавтоматических сигналов (основной).
 > **Долгосрочная цель:** Сохранить возможность перейти к полной автоматизации (авто-исполнение через CLOB) без переписывания математики и пайплайнов.
 
-Этот документ — единственный источник истины для торговой логики. Весь код реализации (математика бэкенда, API-эндпоинты, фронтенд-карточки) должен соответствовать формулам и правилам, определённым здесь. Если код расходится с этим документом — исправляется код.
+Этот документ — источник истины для намеренной торговой логики. Код, тесты и runtime output являются источником истины для фактической реализации. Если код расходится с этим документом — сначала зафиксировать drift и только затем менять код или стратегию.
 
 ---
 
@@ -68,10 +68,10 @@ v_w = Σ w_i (r_i - m_w)^2 / Σ w_i
 β₀ = m_w / v_w
 ```
 
-При `reference_date = 2026-05-30`:
+При `reference_date = 2026-06-05`:
 ```
 α₀ = 6.4137,  β₀ = 4.5933
-→ E[λ] = 1.396 твит/эфф-час
+→ E[λ] = 1.3963 твит/эфф-час
 → σ[λ] = 0.551 твит/эфф-час
 → implied 48h mean = 67.0 твитов
 → параметры логируются при загрузке модели
@@ -178,11 +178,11 @@ Polymarket берёт динамическую комиссию тейкера �
 fee(q) = fee_rate · (q · (1 − q))^exponent
 ```
 
-Вычитаем **до** проверки EV-порога:
+В live `count-signals` сначала считается action probability `p_final` через market pooling (§2.5), затем комиссия вычитается **до** проверки EV-порога:
 
 ```
-gross_edge = p_model − p_market
-net_edge   = gross_edge − fee(p_market)
+gross_edge = p_final − p_market
+net_edge   = abs(gross_edge) − fee(p_market)
 ev_roi_net = net_edge / p_market        # для YES-покупки
 ```
 
@@ -192,7 +192,7 @@ ev_roi_net = net_edge / p_market        # для YES-покупки
 
 ### 2.2 Дробный Kelly
 
-Имея `p_model = p`, котировку `p_market = q`:
+Имея `p_final = p`, котировку `p_market = q`:
 
 **Полная доля Kelly:**
 ```
@@ -251,6 +251,31 @@ size_final = initial_size · γ(t)
 
 Порог применяется к **net EV ROI** (после вычета комиссии). Сигнал `NONE`, если порог не достигнут.
 
+### 2.5 Market pooling и actionability gates
+
+Текущий live-пайплайн не торгует напрямую от raw `p_model`. Перед fee/EV/Kelly применяется линейный opinion pool:
+
+```
+w = effective_elapsed / (effective_elapsed + effective_remaining)
+p_final = w · p_model + (1 − w) · p_market
+edge = p_final − p_market
+```
+
+В начале окна `w` близок к 0, поэтому модель почти не спорит с рынком. По мере накопления effective-time `p_final` приближается к `p_model`.
+
+Сигнал разрешён только если одновременно выполняются:
+
+- `raw_direction != NONE`;
+- `net_ev_roi >= ev_threshold`;
+- `0.12 <= p_market <= 0.88` (`P_FLOOR`);
+- `abs(p_final - p_market) <= 0.15` (`DELTA_MAX`);
+- `hours_remaining >= 6`;
+- `elapsed_fraction >= 0.15` или `tweets_so_far >= 1` (`MIN_OBSERVED`);
+- book/spread/liquidity/depth/slippage gates проходят;
+- `count_quality == "ok"`;
+- market/bracket tradable;
+- Adams Gap неактивен.
+
 ---
 
 ## 3. Управление риском
@@ -258,6 +283,7 @@ size_final = initial_size · γ(t)
 ### 3.1 Инварианты (никогда не нарушать)
 
 - `p_model ∈ [0.01, 0.99]` — обрезать при вычислении
+- `p_final ∈ [0.001, 0.999]` — action probability после pooling
 - `p_market ∈ [0.001, 0.999]` — защита от деления на ноль
 - `kelly_fraction ≤ 0.25 × f*` — дробный Kelly max
 - `size_final ≤ bankroll × 0.10` — абсолютный кап на позицию в 10% банкролла
@@ -408,9 +434,10 @@ frontend/src/
    b. Парсинг `period_start` из `start_date` (event startTime из Gamma).
    c. Fetch tweet count: `xtracker_count.fetch_tweet_count(period_start, now)`.
    d. Compute: `compute_bracket_probability(tweets_so_far, bracket, period_start, now, period_end, model)` → `p_model`.
-   e. Tradeability gates: spread/liquidity/depth-proxy + count quality.
-   f. Edge → fee adjustment → Kelly → gamma reduction.
-   g. Return `CountSignalResponse` с полным payload (включая `count_source`, `count_quality`, `degrade_reason`, `tradeability`).
+   e. Linear market pooling: `p_final = w*p_model + (1-w)*p_market`.
+   f. Tradeability/actionability gates: price floor, delta cap, minimum observation, spread/liquidity/depth/slippage + count quality.
+   g. Edge → fee adjustment → EV gate → Kelly → gamma reduction.
+   h. Return `CountSignalResponse` с полным payload (включая `p_model`, `p_final`, `count_source`, `count_quality`, `degrade_reason`, `tradeability`).
 4. **BracketTable** отображает все брекеты параллельно (useQueries).
 5. **LiveCountBar** показывает текущий счёт, проекцию и CI.
 6. **AnalysisPanel** — выбранный брекет: probability bars, p_model vs p_market history chart, метрики, BUY/SKIP.
@@ -435,6 +462,8 @@ frontend/src/
 | 2.2 Kelly α-горизонт | 0.15/0.20/0.25 | ✅ | `engine/ev.py` |
 | 2.3 Гамма-редукция | √(T_rem/T_init) | ✅ | `engine/gamma_reduction.py` |
 | 2.4 EV-пороги | 12%/9%/7% net | ✅ | `engine/ev.py` |
+| 2.5 Market pooling | `p_final` from model/market blend | ✅ | `routes/count_signals.py` |
+| 2.5 Actionability gates | floor/delta/min-observed/tradeability | ✅ | `routes/count_signals.py` |
 | 3.2 Adams Gap | детектор всплеска | ⚠️ реализован, не подключён | `engine/anomaly.py` |
 | 3.3 Brier α-коррекция | α_brier | ⚠️ структурно готово, нет данных | — |
 | 4 Режим B | BUY/SKIP логирование | ✅ | `routes/decisions.py` |
@@ -448,19 +477,19 @@ frontend/src/
 
 ### Топ приоритеты до следующей версии
 
-1. **Подключить Adams Gap** — нужен endpoint объёма или WebSocket CLOB.
-2. **Brier α-коррекция** — собрать ≥ 50 разрешённых BUY для активации.
-3. **Backtesting** — продолжить walk-forward replay; текущий normalized per-bracket Brier проходит, но PnL replay отрицательный.
-4. **Обновлять historical_rates.py** еженедельно при разрешении рынков.
-5. **Микроструктура (OBI/VAMP)** — модуль готов (`engine/microstructure.py`); подключить когда будет нужен более точный таргетинг входа.
+1. **BT-06** — перепрогнать honest walk-forward replay после count fixes.
+2. **ALPHA-02** — проверить, есть ли alpha by window phase на реальной фикстуре.
+3. **CALIB-04** — если replay/alpha требует математики, получить Gemini decision по prior/calibration.
+4. **SCHED-01** — включать continuous live-paper scheduler после evidence path или по явному выбору forward-data.
+5. **Brier α-коррекция** — собрать ≥ 50 разрешённых BUY для активации.
 6. **Execution realism** — учитывать manual delay/slippage в live gating и weekly recalibration порогов.
 
 ---
 
 ## 8. Роадмап
 
-### Шаг 1 — Backtesting ⚠️ (код создан, profitability не доказана)
-`backend/tests/backtest/backtest_count_signals.py` — leave-one-out оценка Gamma-Poisson на разрешённых рынках. Выход: market-total Brier, normalized per-bracket Brier, replay PnL после execution delay и fees. На 2026-05-30 replay отрицательный (`-$115.68`), поэтому backtest нельзя использовать как доказательство прибыльности.
+### Шаг 1 — Backtesting / Alpha Test ⚠️ (profitability не доказана)
+`backend/tests/backtest/backtest_count_signals.py` — leave-one-out оценка Gamma-Poisson на разрешённых рынках. `backend/scripts/alpha_test.py` — stratified alpha check by window phase на реальной фикстуре. Выход: Brier_model vs Brier_market, replay PnL после execution delay/fees/spread, BUY win rate. Текущий replay отрицательный (`-$115.68`, `1/13`), поэтому backtest нельзя использовать как доказательство прибыльности.
 
 ### Шаг 2 — Расширение исторических данных
 Ежегодно при разрешении рынков добавлять в `historical_rates.py` запись `(count, hours)`. Цель: 20+ записей для стабильной калибровки prior.

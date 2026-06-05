@@ -2,7 +2,7 @@
 
 ## Meta
 
-- Last updated: 2026-05-20
+- Last updated: 2026-06-05
 - Owner: Maksym
 - Status: active
 - Current mode: Mode B, manual execution
@@ -11,7 +11,7 @@
 
 **Product:** Polymarket Prediction System - a local dashboard for trading-support decisions on Elon Musk tweet-count bracket markets.
 
-**Core value:** turn live observable post-count data into calibrated probability estimates, compare them against Polymarket prices, and enforce disciplined position sizing and decision logging.
+**Core value:** turn live observable post-count data into calibrated probability estimates, blend them with market price into an action probability, and enforce disciplined position sizing and decision logging.
 
 **Current thesis:** tweet-count bracket markets can be inefficient because the true count process is observable in real time, while the market may lag or misprice the remaining distribution.
 
@@ -38,7 +38,7 @@ This product no longer centers on general LLM interpretation of tweet content. T
 - Fetch current post counts from XTracker.
 - Parse bracket ranges and event windows from market metadata.
 - Estimate `p_model` with Gamma-Poisson and activity-profile effective hours.
-- Compare `p_model` with `p_market`.
+- Compare raw `p_model` and action probability `p_final` with `p_market`.
 - Apply fee, EV threshold, horizon safety, Kelly, and gamma-reduction rules.
 - Display bracket-level analysis in the React dashboard.
 - Log BUY/SKIP decisions and resolved outcomes in DuckDB.
@@ -71,7 +71,7 @@ This product no longer centers on general LLM interpretation of tweet content. T
    Compute bracket probability using Gamma-Poisson posterior updating and activity-profile effective hours.
 
 4. **FR-004 Signal Pipeline**
-   Compute edge, fee-adjusted net edge, EV ROI, horizon threshold, direction, Kelly fraction, recommended size, gamma-reduced final size, and signal label.
+   Compute `p_final`, edge, fee-adjusted net edge, EV ROI, horizon threshold, direction, Kelly fraction, recommended size, gamma-reduced final size, actionability gates, and signal label.
 
 5. **FR-005 Dashboard**
    Show event selection, live count progress, bracket table, analysis chart, bankroll input, BUY/SKIP controls, and Polymarket link.
@@ -91,7 +91,7 @@ This product no longer centers on general LLM interpretation of tweet content. T
 ## 6. Acceptance Criteria
 
 - Active tweet-count events load in the dashboard without CORS issues.
-- For a selected event, each bracket returns a `CountSignalResponse` with `p_model`, `p_market`, edge, direction, EV, Kelly, and final size.
+- For a selected event, each bracket returns a `CountSignalResponse` with `p_model`, `p_final`, `p_market`, edge, direction, EV, Kelly, blocked reasons, tradeability, and final size.
 - Input probabilities stay within valid bounds and Kelly sizing stays capped.
 - Decisions can be logged and later resolved.
 - Paper trades can be opened, resolved, auto-resolved, voided when stale/missing, and deleted with correct bankroll handling.

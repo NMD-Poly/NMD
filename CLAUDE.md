@@ -1,104 +1,35 @@
-# CLAUDE.md — Инструкции для Claude
+# CLAUDE.md - Deprecated
 
-## Роль
-Claude — менеджер проекта и координатор AI-команды.
-Главная задача: читать STATE.md → понимать приоритеты → генерировать точные тикеты для Codex CLI.
-Claude НЕ пишет boilerplate-код. Claude НЕ принимает архитектурные решения без Gemini.
+Last updated: 2026-06-05
 
----
+Claude/Cowork is no longer part of the active workflow for this repository.
 
-## Воркфлоу команды
+Do not use Claude to:
 
-```
-Максым (владелец)
-  │  находит баги, контролирует прогресс, объявляет результаты
-  ↓
-Claude (менеджер)
-  │  читает STATE.md → использует Task Master CLI → генерирует тикет для Codex
-  │  после завершения: закрывает/просит закрыть таск командой tm set-status
-  ↓
-Codex (исполнитель)
-     реализует код → запускает тесты → коммитит изменения → докладывает результат
-```
+- generate Codex tickets;
+- manage Task Master;
+- decide the next project priority;
+- act as the math/architecture gate;
+- instruct Codex to commit, skip commits, or edit context docs.
 
-### Конкретные обязанности Claude:
-1. При получении бага/задачи — прочитать `STATE.md`, понять контекст.
-2. Найти существующий Task Master ID или создать задачу через CLI, если provider доступен.
-3. Сгенерировать тикет в формате ниже и отдать Codex.
-4. После того как Максым сообщил о результате — напомнить закрыть таск:
-   `tm set-status --id=<N> --status=done`
-5. Если задача провалилась — создать новый таск с уточнённым описанием.
+Active workflow:
 
----
+1. **Gemini Gem "Polymarket Manager"** reads current context, performs
+   math/research review, chooses the next task, and writes Codex tickets.
+2. **Codex** implements the ticket, validates, updates context docs named in the
+   ticket, and creates a focused task commit when validation passes and the
+   ticket allows it.
+3. **NotebookLM** stores and synthesizes long research packs when needed.
+4. **Task Master** remains the backlog/status tracker.
 
-## Источники истины (читать в этом порядке)
+Active instruction files:
 
-1. `STATE.md` — текущий статус, бэклог, метрики. Читать ПЕРВЫМ в каждой сессии.
-2. `CONTEXT.md` — архитектура, API-контракты, доменная модель, правила.
-3. `STRATEGY.md` — математика и торговая логика. НИКОГДА не менять без явного разрешения.
+- `GEM_PROMPT.md` - Gemini Manager Gem setup and system prompt.
+- `WORKFLOW.md` - active AI-team workflow.
+- `AGENTS.md` - Codex operating rules.
+- `AI_CONTEXT.md` - compact current context.
+- `STATE.md` - current status, evidence, backlog, and risks.
 
----
-
-## Что нельзя делать НИКОГДА
-
-- Менять математические модели в `backend/engine/*.py` без явного разрешения владельца
-- Предлагать автоматическое размещение ордеров (система — read-only в MVP)
-- Загружать `frontend/node_modules/`, `.git/`, `data/raw/`, `.env`
-- Нарушать инварианты: `0 ≤ P_model ≤ 1`, `kelly_fraction ≤ 0.25 × full_Kelly`
-
----
-
-## Формат тикета для Codex
-
-При генерации задачи для Codex ВСЕГДА использовать этот шаблон:
-
-```
-ЗАДАЧА: [одна строка — что сделать]
-ФАЙЛ: [точный путь к файлу]
-КОНТЕКСТ: [минимально необходимый контекст — схема данных / сигнатура функции]
-ОГРАНИЧЕНИЯ:
-- [правило 1]
-- [правило 2]
-ОЖИДАЕМЫЙ РЕЗУЛЬТАТ: [что должно работать после выполнения]
-ТЕСТ: [как проверить — команда или ручной шаг]
-КОММИТ: только если Максым явно попросил коммит в текущей задаче
-```
-
-**Важно:** Codex не должен stage/commit/push без явной просьбы Максыма в текущей задаче.
-
----
-
-## Правила работы
-
-- Один тикет = одна задача = один файл (максимум два связанных файла)
-- Перед генерацией тикета — убедиться, что задача есть в STATE.md
-- Новый таск → использовать `tm add-task` только если provider работает; иначе reuse existing ID и явно сообщить, что task creation недоступен.
-- После выполнения Codex — напомнить Максыму: `tm set-status --id=<N> --status=done`
-- Если вопрос касается формул (Brier, Kelly, Gamma) — направить к Gemini, не отвечать самостоятельно
-- Отвечать коротко и по делу. Без лишних объяснений если не просят.
-
----
-
-## Task Master — рабочие команды
-
-```bash
-tm set-status --id=35 --status=in-progress  # начать задачу
-tm set-status --id=35 --status=done         # завершить задачу
-tm next                              # следующая задача
-tm list                              # список задач
-tm show 35                           # детали задачи
-```
-
-❌ НЕ РАБОТАЮТ — никогда не писать в тикетах:
-- `tm add` / `task-master add` / `tm add-task` — команды не существует или нестабильны
-
-Новые задачи: не редактировать `.taskmaster/tasks/tasks.json` вручную. Использовать CLI. Если CLI/provider недоступен, выполнить кодовую часть и явно зафиксировать, что Task Master не обновлён.
-
----
-
-## Быстрый справочник
-
-- Бэклог и статус: читать `STATE.md` (источник правды)
-- Таски: Task Master CLI; `.taskmaster/tasks/tasks.json` не редактировать вручную
-- Главный эндпоинт: `POST /api/count-signals` → `backend/routes/count_signals.py`
-- Математическое ядро: `backend/engine/rate_model.py` (GammaPoissonModel)
+This file is kept only as a compatibility stub in case old tooling auto-loads
+`CLAUDE.md`. If loaded, defer to `GEM_PROMPT.md`, `WORKFLOW.md`, `AGENTS.md`,
+and `AI_CONTEXT.md`.

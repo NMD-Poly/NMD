@@ -112,3 +112,7 @@ tm set-status --id=75 --status=done
 `DATA-06 (73) → #69 (цены) → DATA-07 (74) → DATA-08 (75)`. Зависимости в Task Master: 74←73, 75←{73,69,74}.
 
 **После блока:** добавить строки DATA-06/07/08 в STATE.md §4 «Активный бэклог». Когда будет полный набор resolved-окон — отдельным тикетом расширить `HISTORICAL_WINDOWS` в `historical_rates.py` (формулы — через Gemini, не в этом блоке).
+# Historical Ticket Snapshot
+
+> Historical snapshot generated before the 2026-06-05 AI context cleanup. Use
+> `AI_CONTEXT.md`, current `STATE.md`, and Task Master for live priority.
