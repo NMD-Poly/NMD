@@ -19,6 +19,7 @@ interface PaperTrade {
   entry_price: number;
   size: number;
   p_model: number;
+  p_final: number | null;
   p_market: number;
   kelly: number | null;
   bankroll_before: number;
@@ -45,6 +46,10 @@ function price(value: number): string {
   return formatProbabilityPrice(value);
 }
 
+function executionPrice(value: number): string {
+  return `${(value * 100).toFixed(2)}¢`;
+}
+
 function formatCreated(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -61,7 +66,45 @@ function pnlClass(value: number | null): string {
   return value > 0 ? 'text-mint' : 'text-danger';
 }
 
-function resultLabel(trade: PaperTrade): { label: string; className: string } {
+type PaperTradeResultInput = Pick<PaperTrade, 'pnl' | 'resolved_yes'>;
+type ActualBracketInput = Pick<PaperTrade, 'actual_bracket'>;
+type ExecutionTradeInput = Pick<
+  PaperTrade,
+  | 'direction'
+  | 'entry_price'
+  | 'size'
+  | 'p_model'
+  | 'p_final'
+  | 'p_market'
+  | 'kelly'
+  | 'bankroll_before'
+  | 'tweets_so_far'
+>;
+type ExecutionBucketInput = Pick<PaperTrade, 'direction' | 'entry_price' | 'size' | 'status'>;
+
+interface ExecutionDetails {
+  shares: number;
+  maxPayout: number;
+  maxProfit: number;
+  stakePctBankroll: number | null;
+  modelEdge: number;
+  finalEdge: number;
+}
+
+interface ExecutionBucket {
+  key: string;
+  direction: PaperTradeDirection;
+  entryPrice: number;
+  tradeCount: number;
+  openCount: number;
+  resolvedCount: number;
+  totalStake: number;
+  totalShares: number;
+  totalMaxPayout: number;
+  totalMaxProfit: number;
+}
+
+export function resultLabel(trade: PaperTradeResultInput): { label: string; className: string } {
   if (trade.resolved_yes === null) {
     return { label: 'VOID', className: 'text-gray-500' };
   }
@@ -69,6 +112,62 @@ function resultLabel(trade: PaperTrade): { label: string; className: string } {
     return { label: 'WIN', className: 'text-mint' };
   }
   return { label: 'LOSS', className: 'text-danger' };
+}
+
+export function actualBracketDisplay(trade: ActualBracketInput): { label: string; className: string } {
+  if (!trade.actual_bracket) {
+    return { label: '—', className: 'text-gray-500' };
+  }
+  return { label: trade.actual_bracket, className: 'text-gray-300' };
+}
+
+export function executionDetails(trade: ExecutionTradeInput): ExecutionDetails {
+  const shares = trade.size / trade.entry_price;
+  const maxPayout = shares;
+  return {
+    shares,
+    maxPayout,
+    maxProfit: maxPayout - trade.size,
+    stakePctBankroll: trade.bankroll_before > 0 ? trade.size / trade.bankroll_before : null,
+    modelEdge: trade.p_model - trade.p_market,
+    finalEdge: (trade.p_final ?? trade.p_model) - trade.p_market,
+  };
+}
+
+export function executionBuckets(trades: ExecutionBucketInput[]): ExecutionBucket[] {
+  const buckets = new Map<string, ExecutionBucket>();
+
+  for (const trade of trades) {
+    const entryPrice = Number(trade.entry_price.toFixed(4));
+    const key = `${trade.direction}:${entryPrice.toFixed(4)}`;
+    const shares = trade.size / trade.entry_price;
+    const existing = buckets.get(key) ?? {
+      key,
+      direction: trade.direction,
+      entryPrice,
+      tradeCount: 0,
+      openCount: 0,
+      resolvedCount: 0,
+      totalStake: 0,
+      totalShares: 0,
+      totalMaxPayout: 0,
+      totalMaxProfit: 0,
+    };
+
+    existing.tradeCount += 1;
+    existing.openCount += trade.status === 'open' ? 1 : 0;
+    existing.resolvedCount += trade.status === 'resolved' ? 1 : 0;
+    existing.totalStake += trade.size;
+    existing.totalShares += shares;
+    existing.totalMaxPayout += shares;
+    existing.totalMaxProfit += shares - trade.size;
+    buckets.set(key, existing);
+  }
+
+  return Array.from(buckets.values()).sort((a, b) => {
+    if (a.direction !== b.direction) return a.direction === 'YES' ? -1 : 1;
+    return a.entryPrice - b.entryPrice;
+  });
 }
 
 async function getPaperTrades(): Promise<PaperTrade[]> {
@@ -144,6 +243,7 @@ export function PaperTradingPanel() {
   const trades = tradesQuery.data ?? [];
   const openTrades = trades.filter((trade) => trade.status === 'open');
   const resolvedTrades = trades.filter((trade) => trade.status === 'resolved');
+  const executionStats = executionBuckets(trades);
   const summary = summaryQuery.data;
   const loading = tradesQuery.isLoading || summaryQuery.isLoading;
   const error = tradesQuery.error || summaryQuery.error;
@@ -253,6 +353,9 @@ export function PaperTradingPanel() {
                 )}
               </div>
             )}
+            <TradeSection title={`Execution by Price (${executionStats.length})`}>
+              <ExecutionByPriceTable buckets={executionStats} />
+            </TradeSection>
             <TradeSection title={`Open Positions (${openTrades.length})`}>
               <OpenTradesTable
                 trades={openTrades}
@@ -298,6 +401,22 @@ export function PaperTradingPanel() {
   );
 }
 
+function shares(value: number): string {
+  return value.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function signedPct(value: number): string {
+  const sign = value > 0 ? '+' : value < 0 ? '-' : '';
+  return `${sign}${(Math.abs(value) * 100).toFixed(1)}%`;
+}
+
+function pct(value: number): string {
+  return `${(value * 100).toFixed(1)}%`;
+}
+
 function Metric({
   label,
   value,
@@ -326,6 +445,55 @@ function TradeSection({ title, children }: { title: string; children: ReactNode 
   );
 }
 
+function ExecutionByPriceTable({ buckets }: { buckets: ExecutionBucket[] }) {
+  if (buckets.length === 0) {
+    return <EmptyTable message="No paper execution history" />;
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-[12px] border border-slate-light">
+      <table className="w-full min-w-[820px] text-xs font-mono">
+        <thead>
+          <tr className="bg-slate text-gray-600 uppercase tracking-wider">
+            <th className="px-3 py-2 text-left">Direction</th>
+            <th className="px-3 py-2 text-right">Entry</th>
+            <th className="px-3 py-2 text-right">Trades</th>
+            <th className="px-3 py-2 text-right">Shares Bought</th>
+            <th className="px-3 py-2 text-right">Stake</th>
+            <th className="px-3 py-2 text-right">Max Payout</th>
+            <th className="px-3 py-2 text-right">Max Profit</th>
+            <th className="px-3 py-2 text-right">Status Mix</th>
+          </tr>
+        </thead>
+        <tbody>
+          {buckets.map((bucket) => (
+            <tr key={bucket.key} className="border-t border-slate-light text-gray-300">
+              <td className="px-3 py-2">
+                <DirectionBadge direction={bucket.direction} />
+              </td>
+              <td className="px-3 py-2 text-right text-white">
+                {executionPrice(bucket.entryPrice)}
+              </td>
+              <td className="px-3 py-2 text-right">{bucket.tradeCount}</td>
+              <td className="px-3 py-2 text-right text-white">
+                {shares(bucket.totalShares)}
+              </td>
+              <td className="px-3 py-2 text-right">${bucket.totalStake.toFixed(2)}</td>
+              <td className="px-3 py-2 text-right">${bucket.totalMaxPayout.toFixed(2)}</td>
+              <td className="px-3 py-2 text-right text-mint">
+                {money(bucket.totalMaxProfit)}
+              </td>
+              <td className="px-3 py-2 text-right text-gray-500">
+                {bucket.openCount} open / {bucket.resolvedCount} resolved
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function OpenTradesTable({
   trades,
   resolvingId,
@@ -345,14 +513,15 @@ function OpenTradesTable({
 
   return (
     <div className="overflow-x-auto rounded-[12px] border border-slate-light">
-      <table className="w-full min-w-[760px] text-xs font-mono">
+      <table className="w-full min-w-[1060px] text-xs font-mono">
         <thead>
           <tr className="bg-slate text-gray-600 uppercase tracking-wider">
             <th className="px-3 py-2 text-left">Market</th>
             <th className="px-3 py-2 text-left">Bracket</th>
             <th className="px-3 py-2 text-left">Direction</th>
-            <th className="px-3 py-2 text-right">Entry</th>
-            <th className="px-3 py-2 text-right">Size</th>
+            <th className="px-3 py-2 text-right">Execution</th>
+            <th className="px-3 py-2 text-right">Payout</th>
+            <th className="px-3 py-2 text-right">Signal</th>
             <th className="px-3 py-2 text-left">Created</th>
             <th className="px-3 py-2 text-right">Actions</th>
           </tr>
@@ -370,8 +539,15 @@ function OpenTradesTable({
               <td className="px-3 py-2">
                 <DirectionBadge direction={trade.direction} />
               </td>
-              <td className="px-3 py-2 text-right">{price(trade.entry_price)}</td>
-              <td className="px-3 py-2 text-right">${trade.size.toFixed(2)}</td>
+              <td className="px-3 py-2 text-right">
+                <ExecutionCell trade={trade} />
+              </td>
+              <td className="px-3 py-2 text-right">
+                <PayoutCell trade={trade} />
+              </td>
+              <td className="px-3 py-2 text-right">
+                <SignalCell trade={trade} />
+              </td>
               <td className="px-3 py-2 text-gray-500">{formatCreated(trade.created_at)}</td>
               <td className="px-3 py-2 text-right">
                 <div className="flex justify-end gap-2">
@@ -422,15 +598,17 @@ function ResolvedTradesTable({
 
   return (
     <div className="overflow-x-auto rounded-[12px] border border-slate-light">
-      <table className="w-full min-w-[760px] text-xs font-mono">
+      <table className="w-full min-w-[1120px] text-xs font-mono">
         <thead>
           <tr className="bg-slate text-gray-600 uppercase tracking-wider">
             <th className="px-3 py-2 text-left">Market</th>
             <th className="px-3 py-2 text-left">Bracket</th>
             <th className="px-3 py-2 text-left">Direction</th>
-            <th className="px-3 py-2 text-right">Entry</th>
+            <th className="px-3 py-2 text-right">Execution</th>
+            <th className="px-3 py-2 text-right">Payout</th>
+            <th className="px-3 py-2 text-right">Signal</th>
             <th className="px-3 py-2 text-right">P&L</th>
-            <th className="px-3 py-2 text-right">Actual</th>
+            <th className="px-3 py-2 text-right">Actual bracket</th>
             <th className="px-3 py-2 text-right">Result</th>
             <th className="px-3 py-2 text-right">Actions</th>
           </tr>
@@ -448,24 +626,20 @@ function ResolvedTradesTable({
               <td className="px-3 py-2">
                 <DirectionBadge direction={trade.direction} />
               </td>
-              <td className="px-3 py-2 text-right">{price(trade.entry_price)}</td>
+              <td className="px-3 py-2 text-right">
+                <ExecutionCell trade={trade} />
+              </td>
+              <td className="px-3 py-2 text-right">
+                <PayoutCell trade={trade} />
+              </td>
+              <td className="px-3 py-2 text-right">
+                <SignalCell trade={trade} />
+              </td>
               <td className={`px-3 py-2 text-right font-bold ${pnlClass(trade.pnl)}`}>
                 {trade.pnl === null ? '–' : money(trade.pnl)}
               </td>
               <td className="px-3 py-2 text-right font-mono text-xs">
-                {trade.actual_bracket ? (
-                  <span
-                    className={
-                      trade.actual_bracket === trade.bracket
-                        ? 'text-mint font-bold'
-                        : 'text-danger'
-                    }
-                  >
-                    {trade.actual_bracket}
-                  </span>
-                ) : (
-                  '—'
-                )}
+                <ActualBracketText trade={trade} />
               </td>
               <td className="px-3 py-2 text-right text-base leading-none">
                 <span className={`font-mono text-[10px] font-bold uppercase tracking-wider ${resultLabel(trade).className}`}>
@@ -500,6 +674,56 @@ function ResolvedTradesTable({
       </table>
     </div>
   );
+}
+
+function ExecutionCell({ trade }: { trade: ExecutionTradeInput }) {
+  const details = executionDetails(trade);
+  return (
+    <div className="space-y-0.5">
+      <div className="text-white">
+        {shares(details.shares)} sh @ {executionPrice(trade.entry_price)}
+      </div>
+      <div className="text-[10px] text-gray-500">
+        stake ${trade.size.toFixed(2)}
+        {details.stakePctBankroll !== null && ` · ${pct(details.stakePctBankroll)} bankroll`}
+      </div>
+    </div>
+  );
+}
+
+function PayoutCell({ trade }: { trade: ExecutionTradeInput }) {
+  const details = executionDetails(trade);
+  return (
+    <div className="space-y-0.5">
+      <div className="text-white">${details.maxPayout.toFixed(2)} max payout</div>
+      <div className="text-[10px] text-mint">{money(details.maxProfit)} max profit</div>
+    </div>
+  );
+}
+
+function SignalCell({ trade }: { trade: ExecutionTradeInput }) {
+  const details = executionDetails(trade);
+  return (
+    <div className="space-y-0.5 text-[10px]">
+      <div className="text-gray-300">
+        model {price(trade.p_model)} / market {price(trade.p_market)}
+      </div>
+      <div className={details.finalEdge >= 0 ? 'text-mint' : 'text-danger'}>
+        final edge {signedPct(details.finalEdge)}
+      </div>
+      <div className="text-gray-600">
+        kelly {trade.kelly === null ? '–' : signedPct(trade.kelly)}
+        {trade.tweets_so_far !== null && trade.tweets_so_far !== undefined
+          ? ` · ${trade.tweets_so_far} tweets`
+          : ''}
+      </div>
+    </div>
+  );
+}
+
+function ActualBracketText({ trade }: { trade: ActualBracketInput }) {
+  const actual = actualBracketDisplay(trade);
+  return <span className={actual.className}>{actual.label}</span>;
 }
 
 function DirectionBadge({ direction }: { direction: PaperTradeDirection }) {
