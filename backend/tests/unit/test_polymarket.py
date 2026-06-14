@@ -8,6 +8,7 @@ from backend.data import polymarket
 from backend.data.polymarket import (
     _fetch_musk_markets_from_gamma,
     _parse_market,
+    fetch_musk_markets,
     fetch_market_by_id,
 )
 
@@ -342,3 +343,121 @@ def test_gamma_discovery_uses_series_fallback_when_tag_search_is_sparse(
         {"closed": "false", "tag": "Elon Musk", "limit": 200},
     ]
     assert [market.id for market in markets] == ["0xseries"]
+
+
+def test_fetch_musk_markets_adds_open_xtracker_slugs_even_when_series_has_weeklies(
+    monkeypatch,
+) -> None:
+    def market_payload(condition_id: str, question: str, end_date: str) -> dict:
+        return {
+            "conditionId": condition_id,
+            "question": question,
+            "outcomePrices": '["0.42", "0.58"]',
+            "endDate": end_date,
+            "active": True,
+            "closed": False,
+            "acceptingOrders": True,
+        }
+
+    class FakeResponse:
+        def __init__(self, payload: list[dict]) -> None:
+            self.payload = payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> list[dict]:
+            return self.payload
+
+    class FakeAsyncClient:
+        def __init__(self, timeout: float) -> None:
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def get(self, url: str, params: dict | None = None) -> FakeResponse:
+            if "xtracker.polymarket.com" in url:
+                return FakeResponse(
+                    [
+                        {
+                            "marketLink": (
+                                "https://polymarket.com/event/"
+                                "elon-musk-of-tweets-june-13-june-15"
+                            ),
+                            "endDate": "2999-06-15T15:59:59.000Z",
+                        },
+                        {
+                            "marketLink": (
+                                "https://polymarket.com/event/"
+                                "elon-musk-of-tweets-june-11-june-13"
+                            ),
+                            "endDate": "2000-06-13T15:59:59.000Z",
+                        },
+                    ]
+                )
+
+            if params and params.get("series_slug") == "elon-tweets":
+                return FakeResponse(
+                    [
+                        {
+                            "slug": "elon-musk-of-tweets-june-9-june-16",
+                            "startTime": "2999-06-09T16:00:00Z",
+                            "markets": [
+                                market_payload(
+                                    f"0xweekly-{idx}",
+                                    (
+                                        "Will Elon Musk post "
+                                        f"{40 + idx * 20}-{59 + idx * 20} tweets "
+                                        "from June 9 to June 16, 2999?"
+                                    ),
+                                    "2999-06-16T16:00:00Z",
+                                )
+                                for idx in range(3)
+                            ],
+                        }
+                    ]
+                )
+
+            if params and params.get("slug") == "elon-musk-of-tweets-june-13-june-15":
+                return FakeResponse(
+                    [
+                        {
+                            "slug": "elon-musk-of-tweets-june-13-june-15",
+                            "startTime": "2999-06-13T16:00:00Z",
+                            "markets": [
+                                market_payload(
+                                    "0xshort",
+                                    (
+                                        "Will Elon Musk post 90-114 tweets "
+                                        "from June 13 to June 15, 2999?"
+                                    ),
+                                    "2999-06-15T16:00:00Z",
+                                )
+                            ],
+                        }
+                    ]
+                )
+
+            if params and params.get("slug") == "elon-musk-of-tweets-june-11-june-13":
+                raise AssertionError("stale XTracker slug should not be fetched")
+
+            return FakeResponse([])
+
+    monkeypatch.setattr(polymarket.httpx, "AsyncClient", FakeAsyncClient)
+
+    markets = asyncio.run(fetch_musk_markets())
+
+    assert [market.id for market in markets] == [
+        "0xshort",
+        "0xweekly-0",
+        "0xweekly-1",
+        "0xweekly-2",
+    ]
+    assert {market.slug for market in markets} == {
+        "elon-musk-of-tweets-june-13-june-15",
+        "elon-musk-of-tweets-june-9-june-16",
+    }

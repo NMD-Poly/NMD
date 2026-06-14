@@ -426,11 +426,7 @@ async def get_count_signal(
     hours_elapsed = 0.0 if is_pre_start else max((now - period_start).total_seconds() / 3600, 0.1)
     hours_remaining = max((close_dt - now).total_seconds() / 3600, 0.0)
 
-    if not market_is_tradable:
-        raw_count = 0
-        tweets_so_far = 0
-        count_source = "market_status"
-    elif is_pre_start:
+    if is_pre_start:
         raw_count = 0
         tweets_so_far = 0
         count_source = "prior"
@@ -441,7 +437,7 @@ async def get_count_signal(
             raw_count = max(0, int(cached_count))
         else:
             try:
-                raw_count = await fetch_tweet_count(period_start, now)
+                raw_count = await fetch_tweet_count(period_start, min(now, close_dt))
             except Exception as exc:
                 raise HTTPException(status_code=503, detail=f"XTracker unavailable: {exc}")
             _cache_set(cache_key, raw_count)

@@ -233,7 +233,7 @@ export class PolymarketAPI {
   }
 
   async getMarkets(params?: { musk_only?: boolean; q?: string; limit?: number }): Promise<Market[]> {
-    const mergedParams = params?.musk_only ? { limit: 200, ...params } : params;
+    const mergedParams = params?.musk_only ? { limit: 500, ...params } : params;
     const response = await this.client.get('/markets', { params: mergedParams });
     return response.data;
   }

@@ -248,8 +248,21 @@ def _slug_from_market_link(link: str) -> str | None:
         return None
 
 
+def _tracking_is_open(tracking: dict, now: datetime) -> bool:
+    """Return whether an XTracker tracking can still map to an open event."""
+    end_raw = (
+        tracking.get("endDate")
+        or tracking.get("endTime")
+        or tracking.get("periodEnd")
+        or tracking.get("end")
+    )
+    end_dt = _parse_gamma_datetime(str(end_raw) if end_raw else None)
+    return end_dt is None or end_dt > now
+
+
 async def _fetch_musk_slugs_from_xtracker() -> list[str]:
-    """Return active event slugs for @elonmusk from XTracker trackings."""
+    """Return current/future event slugs for @elonmusk from XTracker trackings."""
+    now = datetime.now(timezone.utc)
     url = f"{XTRACKER_API}/users/elonmusk/trackings"
     try:
         async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
@@ -258,12 +271,16 @@ async def _fetch_musk_slugs_from_xtracker() -> list[str]:
             payload = resp.json()
             trackings = payload.get("data", payload) if isinstance(payload, dict) else payload
             slugs: list[str] = []
+            seen: set[str] = set()
             for t in trackings:
+                if not isinstance(t, dict) or not _tracking_is_open(t, now):
+                    continue
                 link = t.get("marketLink") or ""
                 if not link:
                     continue
                 slug = _slug_from_market_link(link)
-                if slug:
+                if slug and slug not in seen:
+                    seen.add(slug)
                     slugs.append(slug)
             return slugs
     except Exception as exc:
@@ -400,7 +417,7 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
 
     Strategy:
     1. Gamma elon-tweets series plus tag fallback (primary — no geo-block)
-    2. XTracker slug list only when Gamma is sparse (best-effort fallback)
+    2. XTracker current/future slug list for short-window and monthly events
     Results are merged, deduplicated, and sorted by close date.
     """
     now = datetime.now(timezone.utc)
@@ -409,11 +426,10 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
     gamma_markets = await _fetch_musk_markets_from_gamma()
 
     # Supplemental: XTracker slugs (best-effort, may be geo-blocked).
-    # Avoid dozens of stale slug fetches when the elon-tweets series already
-    # returns the active weekly set.
-    xtracker_slugs = []
-    if len(gamma_markets) < MIN_TAG_MARKETS_BEFORE_SERIES_FALLBACK:
-        xtracker_slugs = await _fetch_musk_slugs_from_xtracker()
+    # Gamma series currently covers weekly events; XTracker is needed for
+    # overlapping short-window and monthly slug discovery. The helper filters
+    # historical trackings before we fetch event payloads.
+    xtracker_slugs = await _fetch_musk_slugs_from_xtracker()
 
     seen: set[str] = {m.id for m in gamma_markets}
     all_markets: list[PolymarketMarket] = list(gamma_markets)

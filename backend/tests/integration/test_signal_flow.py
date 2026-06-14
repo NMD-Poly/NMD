@@ -261,7 +261,7 @@ class TestCountSignalsQualityGuards:
         assert body["is_actionable"] is False
         assert body["size_final"] == 0.0
 
-    def test_closed_market_status_blocks_without_xtracker(self, client):
+    def test_closed_market_status_blocks_action_but_keeps_xtracker_count(self, client):
         count_signals._COUNT_CACHE.clear()
         now = datetime.now(timezone.utc)
         payload = {
@@ -277,13 +277,46 @@ class TestCountSignalsQualityGuards:
             "is_tradable": False,
         }
 
-        with patch("backend.routes.count_signals.fetch_tweet_count") as fetch_count:
+        with patch("backend.routes.count_signals.fetch_tweet_count", return_value=54) as fetch_count:
             resp = client.post("/api/count-signals", json=payload)
 
         assert resp.status_code == 200
-        fetch_count.assert_not_called()
+        fetch_count.assert_called_once()
         body = resp.json()
-        assert body["count_source"] == "market_status"
+        assert body["count_source"] == "xtracker_posts"
+        assert body["tweets_so_far"] == 54
+        assert body["direction"] == "NONE"
+        assert body["is_actionable"] is False
+        assert "market_closed" in body["blocked_reasons"]
+        assert "orders_closed" in body["blocked_reasons"]
+
+    def test_live_closed_sub_bracket_still_reports_xtracker_count(self, client):
+        count_signals._COUNT_CACHE.clear()
+        now = datetime.now(timezone.utc)
+        payload = {
+            "market_id": "june-9-closed-low-bracket",
+            "question": "Will Elon Musk post 0-19 tweets from June 9 to June 16, 2026?",
+            "close_date": (now + timedelta(hours=48)).isoformat(),
+            "start_date": (now - timedelta(hours=120)).isoformat(),
+            "p_market": 0.0,
+            "bankroll": 1000,
+            "slug": "june-9-live-event",
+            "closed": True,
+            "accepting_orders": False,
+            "is_tradable": False,
+        }
+
+        with patch("backend.routes.count_signals.fetch_tweet_count", return_value=122) as fetch_count:
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        fetch_count.assert_called_once()
+        body = resp.json()
+        assert body["window_status"] == "live"
+        assert body["count_source"] == "xtracker_posts"
+        assert body["tweets_so_far"] == 122
+        assert body["xtracker_raw"] == 122
+        assert body["xtracker_corrected"] == 122
         assert body["direction"] == "NONE"
         assert body["is_actionable"] is False
         assert "market_closed" in body["blocked_reasons"]
