@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Show detailed paper-trading execution statistics: entry price, shares bought at each price, stake, payout, profit, and relevant model/market context.
+**Goal:** Show detailed paper-trading execution statistics directly in each position row: entry price, shares, stake, payout, profit, and relevant model/market context.
 
-**Architecture:** Keep the backend contract unchanged because `paper_trades` already stores `entry_price`, `size`, `p_model`, `p_final`, `p_market`, `tweets_so_far`, and `bankroll_before`. Add pure frontend helpers in `PaperTradingPanel.tsx` for per-trade execution details and price buckets, test them with Vitest, then render the data in the existing Paper Trading tab.
+**Architecture:** Keep the backend contract unchanged because `paper_trades` already stores `entry_price`, `size`, `p_model`, `p_final`, `p_market`, `tweets_so_far`, and `bankroll_before`. Add pure frontend helpers in `PaperTradingPanel.tsx` for per-trade execution details, test them with Vitest, then render the data in the existing Paper Trading tab.
 
 **Tech Stack:** React, TypeScript, TanStack Query, Tailwind, Vitest, existing FastAPI paper-trades API.
 
@@ -12,16 +12,16 @@
 
 ## Acceptance Contract
 
-Done means the Paper Trading tab makes execution details visible without changing trade persistence or resolution behavior.
+Done means the Paper Trading tab makes row-level execution details visible without changing trade persistence or resolution behavior.
 
 Pass/fail criteria:
 - Open and resolved rows show per-trade execution details: entry price, shares, stake, max payout, max profit, and relevant probability context.
-- A summary table groups positions by direction and entry price, showing total shares bought at that price, total stake, total max payout, open count, and resolved count.
+- No separate aggregate execution table is shown; the UI stays focused on actionable open/resolved positions.
 - Calculations are derived from existing API fields and do not require a database migration.
 - Existing resolve, unresolve, delete, and auto-resolve controls remain wired to the same handlers.
 - Targeted frontend tests, frontend typecheck, and paper-trading backend integration tests pass or any failure is reported with scope.
 
-Primary signal: Paper Trading UI has visible execution-level statistics for each trade and price-level buckets.
+Primary signal: Paper Trading UI has visible execution-level statistics for each trade row.
 
 Secondary signals: `PaperTradingExecutionStats.test.ts`, existing `PaperTradingPanel.test.ts`, frontend `typecheck`, and `backend/tests/integration/test_paper_trades.py`.
 
@@ -38,7 +38,7 @@ Secondary signals: `PaperTradingExecutionStats.test.ts`, existing `PaperTradingP
 **Files:**
 - Create: `frontend/src/components/PaperTradingExecutionStats.test.ts`
 
-- [ ] Add tests for `executionDetails` and `executionBuckets`.
+- [ ] Add tests for `executionDetails`.
 - [ ] Run `PATH="/opt/homebrew/bin:$HOME/.bun/bin:$PATH" npm test -- PaperTradingExecutionStats.test.ts --run` from `frontend/`.
 - [ ] Confirm the tests fail because the helpers are not exported yet.
 
@@ -47,17 +47,15 @@ Secondary signals: `PaperTradingExecutionStats.test.ts`, existing `PaperTradingP
 **Files:**
 - Modify: `frontend/src/components/PaperTradingPanel.tsx`
 
-- [ ] Add `ExecutionDetails` and `ExecutionBucket` types.
+- [ ] Add `ExecutionDetails` type.
 - [ ] Add `executionDetails(trade)` with `shares = size / entry_price`, `maxPayout = shares`, `maxProfit = maxPayout - size`, `stakePctBankroll = size / bankroll_before`.
-- [ ] Add `executionBuckets(trades)` grouped by `direction` and rounded entry price.
-- [ ] Re-run `PaperTradingPanel.test.ts` and confirm it passes.
+- [ ] Re-run `PaperTradingExecutionStats.test.ts` and confirm it passes.
 
 ### Task 3: Render Detailed Statistics
 
 **Files:**
 - Modify: `frontend/src/components/PaperTradingPanel.tsx`
 
-- [ ] Add an “Execution by Price” section above position tables.
 - [ ] Add execution detail cells in both open and resolved position tables.
 - [ ] Preserve existing action buttons and table handlers.
 - [ ] Keep styling within the existing compact mono dashboard language.

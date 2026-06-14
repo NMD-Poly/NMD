@@ -80,7 +80,6 @@ type ExecutionTradeInput = Pick<
   | 'bankroll_before'
   | 'tweets_so_far'
 >;
-type ExecutionBucketInput = Pick<PaperTrade, 'direction' | 'entry_price' | 'size' | 'status'>;
 
 interface ExecutionDetails {
   shares: number;
@@ -89,19 +88,6 @@ interface ExecutionDetails {
   stakePctBankroll: number | null;
   modelEdge: number;
   finalEdge: number;
-}
-
-interface ExecutionBucket {
-  key: string;
-  direction: PaperTradeDirection;
-  entryPrice: number;
-  tradeCount: number;
-  openCount: number;
-  resolvedCount: number;
-  totalStake: number;
-  totalShares: number;
-  totalMaxPayout: number;
-  totalMaxProfit: number;
 }
 
 export function resultLabel(trade: PaperTradeResultInput): { label: string; className: string } {
@@ -132,42 +118,6 @@ export function executionDetails(trade: ExecutionTradeInput): ExecutionDetails {
     modelEdge: trade.p_model - trade.p_market,
     finalEdge: (trade.p_final ?? trade.p_model) - trade.p_market,
   };
-}
-
-export function executionBuckets(trades: ExecutionBucketInput[]): ExecutionBucket[] {
-  const buckets = new Map<string, ExecutionBucket>();
-
-  for (const trade of trades) {
-    const entryPrice = Number(trade.entry_price.toFixed(4));
-    const key = `${trade.direction}:${entryPrice.toFixed(4)}`;
-    const shares = trade.size / trade.entry_price;
-    const existing = buckets.get(key) ?? {
-      key,
-      direction: trade.direction,
-      entryPrice,
-      tradeCount: 0,
-      openCount: 0,
-      resolvedCount: 0,
-      totalStake: 0,
-      totalShares: 0,
-      totalMaxPayout: 0,
-      totalMaxProfit: 0,
-    };
-
-    existing.tradeCount += 1;
-    existing.openCount += trade.status === 'open' ? 1 : 0;
-    existing.resolvedCount += trade.status === 'resolved' ? 1 : 0;
-    existing.totalStake += trade.size;
-    existing.totalShares += shares;
-    existing.totalMaxPayout += shares;
-    existing.totalMaxProfit += shares - trade.size;
-    buckets.set(key, existing);
-  }
-
-  return Array.from(buckets.values()).sort((a, b) => {
-    if (a.direction !== b.direction) return a.direction === 'YES' ? -1 : 1;
-    return a.entryPrice - b.entryPrice;
-  });
 }
 
 async function getPaperTrades(): Promise<PaperTrade[]> {
@@ -243,7 +193,6 @@ export function PaperTradingPanel() {
   const trades = tradesQuery.data ?? [];
   const openTrades = trades.filter((trade) => trade.status === 'open');
   const resolvedTrades = trades.filter((trade) => trade.status === 'resolved');
-  const executionStats = executionBuckets(trades);
   const summary = summaryQuery.data;
   const loading = tradesQuery.isLoading || summaryQuery.isLoading;
   const error = tradesQuery.error || summaryQuery.error;
@@ -353,9 +302,6 @@ export function PaperTradingPanel() {
                 )}
               </div>
             )}
-            <TradeSection title={`Execution by Price (${executionStats.length})`}>
-              <ExecutionByPriceTable buckets={executionStats} />
-            </TradeSection>
             <TradeSection title={`Open Positions (${openTrades.length})`}>
               <OpenTradesTable
                 trades={openTrades}
@@ -442,55 +388,6 @@ function TradeSection({ title, children }: { title: string; children: ReactNode 
       </p>
       {children}
     </section>
-  );
-}
-
-function ExecutionByPriceTable({ buckets }: { buckets: ExecutionBucket[] }) {
-  if (buckets.length === 0) {
-    return <EmptyTable message="No paper execution history" />;
-  }
-
-  return (
-    <div className="overflow-x-auto rounded-[12px] border border-slate-light">
-      <table className="w-full min-w-[820px] text-xs font-mono">
-        <thead>
-          <tr className="bg-slate text-gray-600 uppercase tracking-wider">
-            <th className="px-3 py-2 text-left">Direction</th>
-            <th className="px-3 py-2 text-right">Entry</th>
-            <th className="px-3 py-2 text-right">Trades</th>
-            <th className="px-3 py-2 text-right">Shares Bought</th>
-            <th className="px-3 py-2 text-right">Stake</th>
-            <th className="px-3 py-2 text-right">Max Payout</th>
-            <th className="px-3 py-2 text-right">Max Profit</th>
-            <th className="px-3 py-2 text-right">Status Mix</th>
-          </tr>
-        </thead>
-        <tbody>
-          {buckets.map((bucket) => (
-            <tr key={bucket.key} className="border-t border-slate-light text-gray-300">
-              <td className="px-3 py-2">
-                <DirectionBadge direction={bucket.direction} />
-              </td>
-              <td className="px-3 py-2 text-right text-white">
-                {executionPrice(bucket.entryPrice)}
-              </td>
-              <td className="px-3 py-2 text-right">{bucket.tradeCount}</td>
-              <td className="px-3 py-2 text-right text-white">
-                {shares(bucket.totalShares)}
-              </td>
-              <td className="px-3 py-2 text-right">${bucket.totalStake.toFixed(2)}</td>
-              <td className="px-3 py-2 text-right">${bucket.totalMaxPayout.toFixed(2)}</td>
-              <td className="px-3 py-2 text-right text-mint">
-                {money(bucket.totalMaxProfit)}
-              </td>
-              <td className="px-3 py-2 text-right text-gray-500">
-                {bucket.openCount} open / {bucket.resolvedCount} resolved
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
