@@ -62,8 +62,10 @@ Backtest headline results from the current dataset:
 
 - Market-total Brier at 25% / 50% / 75% elapsed: `0.9780 / 1.0938 / 0.9530`
 - Normalized per-bracket Brier at 25% / 50% / 75% elapsed: `0.0348 / 0.0394 / 0.0343`
-- Replay PnL after crossing spread and fees: `-$115.68` across 13 trades
-- Replay win rate: `1/13`
+- Historical execution replay: `INSUFFICIENT_EXECUTION_DATA` because current
+  CLOB fixtures contain midpoint price history only, not explicit bid/ask.
+- Historical PnL/win-rate must come from explicit historical bid/ask snapshots
+  or live-paper fills; midpoint-only prices are not treated as executable quotes.
 
 These results do not prove stable profitability. The live validation target remains at least 50 resolved BUY decisions with positive net PnL after fees, spread, slippage, and manual execution delay.
 

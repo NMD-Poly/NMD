@@ -127,9 +127,16 @@ def _post_ts(post: dict[str, Any]) -> datetime | None:
     return None
 
 
+def _looks_artificial_tweet_id(raw: object) -> bool:
+    return str(raw or "").startswith("cmock")
+
+
 def _normalise_xtracker_tweets(posts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for post in posts:
+        post_id = post.get("id") or post.get("postId") or post.get("tweetId") or ""
+        if _looks_artificial_tweet_id(post_id):
+            continue
         if not _is_countable_post(post):
             continue
         ts = _post_ts(post)
@@ -138,7 +145,7 @@ def _normalise_xtracker_tweets(posts: list[dict[str, Any]]) -> list[dict[str, An
         text = post.get("text") or post.get("content") or ""
         rows.append(
             {
-                "id": str(post.get("id") or post.get("postId") or post.get("tweetId") or ""),
+                "id": str(post_id),
                 "ts": ts.isoformat(),
                 "utc_hour": ts.hour,
                 "text_prefix": str(text)[:60],

@@ -2,7 +2,7 @@
 
 ## Meta
 
-- Last updated: 2026-06-05
+- Last updated: 2026-06-07
 - Owner: Maksym
 - Status: active
 - Current strategy: Gamma-Poisson tweet-count bracket markets
@@ -25,16 +25,19 @@ A code bug can break the app. A calibration bug can lose money. Tests must cover
 | Unit tests | Pure math and parsing correctness | `python3 -m pytest backend/tests/unit -q` |
 | Integration tests | API flow without real network dependency | `python3 -m pytest backend/tests/integration -q` |
 | Backtest | Historical model calibration and Brier score | `PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py` |
+| Policy grid | Train/validation/OOS validation of policy gates plus bootstrap PnL CI | `PYTHONPATH=. python3 backend/scripts/policy_grid_search.py` |
+| Offline candidate math | Prior/pooling candidates without runtime promotion | `PYTHONPATH=. python3 backend/scripts/offline_candidate_math.py` |
+| Go/No-Go | Paper-only promotion gate | `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py` |
 | Frontend typecheck | TypeScript contract safety | `cd frontend && npx tsc --noEmit` |
 | Live calibration | Real BUY/SKIP outcomes and PnL | weekly DuckDB / dashboard review |
 
 Current baseline from local verification:
 
-- `316 passed` across backend unit and integration tests.
-- Backtest fixture runs on 13 market scenarios; model prior calibration uses 58 clean `HISTORICAL_WINDOWS`.
+- Backtest fixture runs on 67 market scenarios; model prior calibration uses 58 clean `HISTORICAL_WINDOWS`.
 - Current fitted live prior sanity check: `alpha=6.4137`, `beta=4.5933`, `E[lambda]=1.3963`.
-- Latest backtest headline: market-total Brier `0.9780 / 1.0938 / 0.9530` and normalized per-bracket Brier `0.0348 / 0.0394 / 0.0343` at 25% / 50% / 75% elapsed.
-- Latest replay PnL after crossing spread and fees: `-$115.68` across 13 trades.
+- Latest BT-06 headline: correction `1.000`, normalized per-bracket Brier remains the primary historical signal. Current CLOB fixture has midpoint history only, so trade count, win rate, and PnL are `INSUFFICIENT_EXECUTION_DATA` until explicit historical bid/ask or live-paper fills exist.
+- Latest ALPHA-02 headline: `p_final` does not beat `p_market`; final verdict `NO-ALPHA`.
+- Latest policy-grid headline: train=40 / validation=13 / OOS=14, but executable policy/PnL validation is `INSUFFICIENT_EXECUTION_DATA` because midpoint-only CLOB rows are not executable bid/ask quotes.
 
 ## 3. Core Regression Requirements
 
@@ -52,6 +55,8 @@ Current baseline from local verification:
 
 - `p_model` and `p_market` are validated or clamped at the correct boundary.
 - `p_final` is the action probability after linear market pooling, and fee/EV/Kelly decisions use `p_final`, not raw `p_model`.
+- Count-signal sizing is explicitly simulation evidence:
+  `execution_mode="paper_only"` and `sizing_mode="simulation"`.
 - Direction is `YES`, `NO`, or `NONE` according to edge and EV rules.
 - Fees are applied before net EV decisions.
 - Kelly fraction never exceeds configured safety caps.
@@ -85,11 +90,13 @@ Current baseline from local verification:
 
 The model is not considered profitable until live outcomes pass these gates:
 
-- honest replay and alpha testing support a tradable subset, preferably before scheduler work is treated as the main path;
+- honest replay and alpha testing support a tradable subset using explicit bid/ask or live-paper fills, preferably before scheduler work is treated as the main path;
 - at least 50 resolved BUY decisions;
 - normalized per-bracket Brier score `≤ 0.20` out of sample;
-- BUY hit rate `≥ 58%`;
+- `p_final` must beat `p_market` on the actionable paper subset;
+- directional hit rate `≥ 55%`;
 - net PnL positive after fees, spread, slippage, and manual execution delay;
+- market-level paper PnL bootstrap CI lower bound `> 0`;
 - no unacceptable drawdown under the current bankroll cap;
 - results remain positive across at least 4 weeks, not one lucky event cluster.
 
@@ -113,6 +120,9 @@ Before increasing capital:
 
 - [ ] `python3 -m pytest backend/tests/unit backend/tests/integration -q`
 - [ ] `PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py`
+- [ ] `PYTHONPATH=. python3 backend/scripts/policy_grid_search.py`
+- [ ] `PYTHONPATH=. python3 backend/scripts/offline_candidate_math.py`
+- [ ] `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py`
 - [ ] `cd frontend && npx tsc --noEmit`
 - [ ] Active markets load in UI.
 - [ ] Count signal works for a live event.

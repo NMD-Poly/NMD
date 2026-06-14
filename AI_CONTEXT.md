@@ -1,6 +1,6 @@
 # AI_CONTEXT.md - Current Agent Context
 
-Last updated: 2026-06-05
+Last updated: 2026-06-14
 Owner: Maksym
 Status: active
 
@@ -33,8 +33,21 @@ tradable edge on real data, then automate live-paper evidence collection.
 - Exchange safety: read-only backend. No automated order placement.
 - Strategy: Gamma-Poisson tweet-count model with activity-profile effective
   hours, market shrinkage, fee/EV/Kelly/gamma sizing, and tradeability gates.
-- Evidence status: model calibration can look good, but profitability is not
-  proven. Current replay PnL is negative.
+- Evidence status: `#78/#70` local validation is now aligned to live count
+  correction and still shows `NO-ALPHA`. `p_final` improves over raw `p_model`
+  but does not beat `p_market` on Brier. Historical PnL replay is now disabled
+  unless explicit bid/ask is present; midpoint-only CLOB history is not treated
+  as executable quote data.
+- Policy-gate status: `backend/scripts/policy_grid_search.py` now runs
+  train/validation/OOS grid + market-level bootstrap CI, but the current
+  fixture has no explicit historical bid/ask, so policy/PnL validation is
+  `INSUFFICIENT_EXECUTION_DATA` rather than a tradable OOS proof.
+- Recovery tooling status: the system now has read-only diagnostics for the
+  evidence-gated recovery path. `alpha_test.py` prints deep segment
+  diagnostics, `policy_grid_search.py` prints selected/default OOS segment
+  diagnostics, `offline_candidate_math.py` evaluates prior/pooling candidates
+  without changing runtime defaults, and `evaluate_gonogo.py` gates paper
+  evidence.
 
 Current live prior from `backend.data.historical_rates.load_model()`:
 
@@ -69,6 +82,37 @@ The older `5.2082 / 3.8610` values are fallback constants in
 Until profitability is proven, prefer this order unless Maksym explicitly
 chooses another priority:
 
+1. `#79 CALIB-04` - Gemini prior/calibration decision after `NO-ALPHA`.
+2. `#71 SCHED-01` - finish operational live-paper scheduler for forward
+   evidence if Maksym chooses data collection over math redesign. Backend API
+   cycle, health/freshness endpoints, systemd templates, and 24/7 runbook are
+   implemented. Live host installation and forward collection are still open.
+3. `#72 GONOGO-01` - explicit real-money criteria before any execution mode
+   expansion.
+
+Completed local evidence to remember:
+
+```text
+BT-06 backtest default: correction=1.000, markets=67,
+normalized Brier≈0.0450. Trades/PnL are not reported from the current
+midpoint-only CLOB fixture; execution replay requires explicit historical
+bid/ask.
+
+Correction comparison: 1.000 -> -$173.45, 0.932 -> -$312.31.
+
+ALPHA-02: samples=4314, Brier_market=0.038889,
+Brier_model=0.052782, Brier_final=0.043999,
+actionable subset Brier_market=0.158009, Brier_final=0.165234,
+realized edge=-0.0018, FINAL VERDICT: NO-ALPHA.
+
+POLICY-GRID: train=40 / validation=13 / OOS=14 markets, but current historical
+fixture has midpoint-only CLOB prices. Result: 0 executable historical trades;
+policy/PnL grid status is INSUFFICIENT_EXECUTION_DATA until bid/ask snapshots
+or live-paper fills exist.
+```
+
+Prior critical path was:
+
 1. `#78 BT-06` - rerun honest walk-forward replay after count fixes.
 2. `#70 ALPHA-02` - stratified alpha test by window phase on real fixtures.
 3. `#79 CALIB-04` - Gemini prior/calibration decision if replay/alpha requires
@@ -94,6 +138,8 @@ Then fee, EV, Kelly, and actionability are evaluated from `p_final`.
 
 Important live gates include:
 
+- market prices must come from valid Gamma `outcomePrices`; invalid/missing
+  prices are skipped instead of defaulting to synthetic `0.5/0.5`;
 - horizon block: no new position under 6 hours remaining;
 - `P_FLOOR = 0.12`;
 - `DELTA_MAX = 0.15`;
@@ -101,6 +147,48 @@ Important live gates include:
 - spread, depth/liquidity, book, slippage, count-quality, and market
   tradability gates;
 - no automated order execution.
+- count-signal responses are explicitly paper-only:
+  `execution_mode="paper_only"` and `sizing_mode="simulation"`.
+- `signal_history` now stores an evidence snapshot for later analysis:
+  direction, edge, fee/EV/Kelly, size, actionability, blocked reasons, book
+  prices/spread/slippage, volume, count/window quality, and timing fields.
+
+## Paper Trading Notes
+
+- 2026-06-13: `ACTUAL-01` implemented for new paper trades. Paper trades now
+  store `event_slug`, and auto-resolve can fill `actual_bracket` from the
+  resolved Gamma event even when every local position in that period lost.
+  Historical gaps were repaired by `REPAIR-01` below.
+- 2026-06-13: `REPAIR-01` repair tooling added. Use
+  `PYTHONPATH=. python3 backend/scripts/repair_actual_brackets.py` for a
+  read-only preview of resolved paper trades missing `actual_bracket`, then
+  rerun with `--apply` only after reviewing the proposed updates. The tool
+  resolves actuals from stored `event_slug` or, for legacy rows, from a
+  `market_id` lookup that yields an event slug.
+  Local DB repair was applied on 2026-06-13: 11 resolved rows updated, 0
+  resolved rows remain with `actual_bracket IS NULL`; May 22-May 29 now shows
+  actual `180-199`.
+- 2026-06-14: `LEDGER-01` first pass implemented. `/paper-trades/summary`
+  reports reconciliation diagnostics:
+  `open_stakes`, `expected_bankroll`, `bankroll_delta`, and
+  `bankroll_reconciled`. Deleting a resolved paper trade now rolls back its
+  realized `pnl` from `paper_bankroll`, so future deletes do not create a
+  bankroll/statistics mismatch. A full immutable `paper_ledger` is still a
+  follow-up candidate before long-running 24/7 collection.
+- 2026-06-14: `UI-01` implemented. `PaperTradingPanel` now displays the actual
+  resolved bracket neutrally and uses a separate `Result` column for WIN/LOSS
+  based on PnL, so profitable NO trades no longer look like actual-bracket
+  mismatches.
+- 2026-06-14: `SCHED-01` backend API cycle implemented. The paper scheduler
+  runs one paper-only cycle through FastAPI, defaults to dry-run, writes only
+  with `--apply`, skips duplicate open `(market_id, direction)` entries, and
+  returns structured signal/write/auto-resolve errors. `POST /api/scheduler-runs`
+  records run status through the backend writer boundary, and
+  `GET /api/scheduler-health` reports `healthy` / `degraded` / `stale` from
+  `signal_history` freshness plus latest scheduler errors. `deploy/systemd/`
+  contains backend/scheduler service and timer templates, and
+  `docs/runbooks/24-7-paper-scheduler.md` covers install, health checks,
+  rollback, and real-money evidence gates. Live host installation is still open.
 
 ## Validation Commands
 
@@ -109,6 +197,8 @@ Use the smallest command that covers the changed surface.
 ```bash
 python3 -m pytest backend/tests/unit backend/tests/integration -q
 PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py
+PYTHONPATH=. python3 backend/scripts/offline_candidate_math.py
+PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py
 cd frontend && npx tsc --noEmit
 PYTHONPATH=. python3 -c 'from backend.data.historical_rates import load_model; m=load_model(); print(m.alpha, m.beta, m.alpha/m.beta)'
 python3 -m json.tool .taskmaster/tasks/tasks.json
@@ -146,6 +236,11 @@ are sufficient.
 - Market discovery: `backend/data/polymarket.py`
 - Backtest: `backend/tests/backtest/backtest_count_signals.py`
 - Alpha test: `backend/scripts/alpha_test.py`
+- Offline candidate math: `backend/scripts/offline_candidate_math.py`
+- Go/No-Go evaluator: `backend/scripts/evaluate_gonogo.py`
+- Paper scheduler primitive: `backend/scripts/paper_scheduler.py`
+- Paper scheduler ops: `deploy/systemd/`,
+  `docs/runbooks/24-7-paper-scheduler.md`
 - Dashboard: `frontend/src/components/`
 
 ## Context Refresh Triggers

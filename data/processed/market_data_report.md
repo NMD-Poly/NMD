@@ -208,11 +208,9 @@
 ## Sanity Check (last p_market vs resolved outcome)
 - Threshold: `|last_p - expected| > 0.1`
 - Checked resolved markets with history: **437**
-- Mismatches: **28 (6.41%)**
+- Mismatches: **26 (5.95%)**
 
 ### Mismatch List
-- token_id=22438912259965124046172748006647624506022133376700976718654041747002179482546 event_id=39278 delta=0.994 last_p=0.006 expected=1.0 points=168 question=Will Elon tweet 195–209 times August 22–August 29?
-- token_id=97661324622602909127547002620543121309920175021756090129163693567294974378192 event_id=39278 delta=0.993 last_p=0.993 expected=0.0 points=168 question=Will Elon tweet 180–194 times August 22–August 29?
 - token_id=36203710015915668988849338994099263270403774480939924614384025635419780716792 event_id=25936 delta=0.855 last_p=0.145 expected=1.0 points=50 question=Will Elon tweet 320–334 times May 30–June 6?
 - token_id=53976293316266309046437078399044406958452722388727579500815086570920803589659 event_id=33227 delta=0.765 last_p=0.235 expected=1.0 points=152 question=Will Elon tweet 195–209 times July 18–25?
 - token_id=64379936611808092340098477409149106126309165374271477933612306926014855398100 event_id=33227 delta=0.730 last_p=0.730 expected=0.0 points=152 question=Will Elon tweet 180–194 times July 18–25?

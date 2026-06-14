@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-06-05 (Gemini Manager workflow + task-based commit policy)
+- Последнее обновление: 2026-06-14 (paper scheduler operational artifacts)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -16,10 +16,22 @@
 - ✅ **CHART-01a/b**: `signal_history` backend + LineChart p_model vs p_market
 - ✅ **BUG-09**: Gamma discovery больше не зависит от `active=true`; fallback на `series_slug=elon-tweets`
 - ✅ **BUG-10**: `elon-tweets` series primary discovery, bracket-level read-only status, CLOB book/depth gates in `/api/count-signals`
-- 🔴 **BT-06 #78**: перепрогнать honest walk-forward replay после count fixes
-- 🔴 **ALPHA-02 #70**: проверить alpha by window phase на реальной фикстуре
-- 🟡 **CALIB-04 #79**: решение Gemini по prior/calibration, если replay/alpha требует математики
-- 🔜 **SCHED-01 #71**: непрерывный live-paper scheduler после evidence path или по явному выбору forward-data
+- ✅ **BT-06 #78 local**: backtest default aligned to live correction=1.000; Brier is still computed from real midpoint history; PnL replay now requires explicit historical bid/ask and is not inferred from midpoint-only CLOB rows
+- ✅ **ALPHA-02 #70 local**: stratified alpha test now reports `p_market`/`p_model`/`p_final` and tradable subset; verdict `NO-ALPHA`
+- ⚠️ **POLICY-GRID local**: policy gates still split train/validation/OOS, but current historical fixture has midpoint-only CLOB prices, so executable PnL validation is `INSUFFICIENT_EXECUTION_DATA`
+- ✅ **DIAG recovery tooling**: `alpha_test.py` now prints deep segment
+  diagnostics; `policy_grid_search.py` now prints selected/default OOS segment
+  diagnostics.
+- ✅ **CALIB offline candidate harness**: `offline_candidate_math.py` compares
+  interval-censored prior and pooling candidates without changing live defaults.
+- ✅ **SAFE/PAPER boundary**: count-signals responses expose
+  `execution_mode=paper_only` and `sizing_mode=simulation`; paper trades can
+  persist `p_final`.
+- ✅ **GONOGO evaluator**: `evaluate_gonogo.py` provides read-only paper evidence
+  gates with `GO` / `NO_GO` / `INSUFFICIENT_DATA`.
+- 🔴 **CALIB-04 #79**: Gemini decision on whether to stop, redesign prior/pooling, or collect forward evidence
+- 🟡 **SCHED-01 #71**: repo-side scheduler готов; осталось установить
+  service/timer на целевой host и начать непрерывный live-paper сбор
 - 🤖 **AI workflow**: Gemini Gem "Polymarket Manager" формирует Codex-тикеты; Codex реализует, валидирует, обновляет контекст и делает task commit после зелёной проверки, если тикет разрешает.
 - Ветка разработки: `feature/accuracy-improvements`
 
@@ -34,19 +46,24 @@
 | Activity profile | ✅ Обновлено | EMA blend η=0.15 из 781 постов; mean=1.0 min=0.067 max=1.798 |
 | Fees, Kelly, EV, Gamma | ✅ Готово | Все модули реализованы и протестированы |
 | POST /api/count-signals | ✅ Готово | Полный пайплайн: count → p_model → signal |
-| GET /api/markets | ✅ Исправлено | Gamma `series_slug=elon-tweets` primary; live check 2026-06-03: 3 events / 78 brackets / 7 read-only |
+| GET /api/markets | ✅ Исправлено | Gamma `series_slug=elon-tweets` primary; invalid/missing `outcomePrices` are skipped, not defaulted to synthetic `0.5/0.5` |
 | POST /api/decisions | ✅ Исправлено | BUY/SKIP → DuckDB; p_market=null блокирует лог; summary возвращает записи |
 | Фронтенд: EventPicker | ✅ Готово | Периоды + фильтр 2d/7d/8d/monthly |
 | Фронтенд: BracketTable | ✅ Готово | p_model, edge, Kelly, direction |
 | Фронтенд: LiveCountBar | ✅ Готово | Прогресс + CI + time bar |
 | Фронтенд: AnalysisPanel | ✅ Готово | Probability bars + Recharts + BUY/SKIP |
-| Paper Trading | ✅ Готово | DuckDB + API + Dashboard + Paper BUY кнопка |
+| Paper Trading | ✅ Готово | DuckDB + API + Dashboard + Paper BUY кнопка; scheduler API cycle + health + systemd templates готовы для paper-only evidence |
 | Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
 | CLOB book gates | ✅ Подключено | `/api/count-signals` blocks book unavailable/thin/high-slippage signals without order execution |
+| Policy gate validation | ⚠️ Insufficient execution data | `policy_grid_search.py`: train=40/validation=13/OOS=14, but current historical fixture has no explicit bid/ask rows, so PnL/trade validation is blocked instead of simulated from midpoint-only prices |
+| Recovery diagnostics | ✅ Ready | Deep alpha segments + policy OOS segment diagnostics are read-only and do not mutate runtime defaults |
+| Offline candidate math | ✅ Ready | `offline_candidate_math.py` evaluates interval prior and pooling candidates as promotion candidates only |
+| Paper-only boundary | ✅ Ready | Count signals explicitly return `paper_only` / `simulation`; UI labels size as simulated |
+| Go/No-Go evaluator | ✅ Ready | `evaluate_gonogo.py` requires ≥50 resolved paper trades before evaluating promotion gates |
 | Brier α-коррекция | ⚠️ Структурно готово | Ждёт ≥ 50 разрешённых BUY |
-| Backtesting | ⚠️ Верифицировано честным replay | 13 markets; normalized Brier 0.0343–0.0394; replay PnL -$115.68; старые ROI +400% claims сняты |
+| Backtesting | ⚠️ Brier verified; execution replay blocked | BT-06 default: 67 markets, correction=1.000, normalized Brier ≈0.0450. Historical PnL/trades are not reported from midpoint-only CLOB prices; execution replay requires explicit bid/ask snapshots |
 | historical_rates.py helper | ✅ Готово | 58 clean prior windows + 10 excluded metadata; add_resolved_market() + validation tests |
-| Signal history chart | ✅ Готово | `GET /api/signal-history` + LineChart p_model vs p_market |
+| Signal history chart | ✅ Готово | `GET /api/signal-history` + LineChart p_model vs p_market; DB log now stores evidence snapshot fields for later selection/cost analysis |
 | BUG-02: MARKET=0¢ / ложные YES | ✅ Исправлено | p_market=null → "—" в UI; 239 тестов ✅; TS чистый |
 
 ---
@@ -114,10 +131,20 @@
 | ~~BUG-08~~ | ~~DuckDB WAL corruption — singleton + Lock + CHECKPOINT~~ | ✅ Готово | threading.Lock + close_db() в lifespan; WAL исчезает после shutdown ✅ |
 | ~~FEAT-01~~ | ~~PRICE HISTORY area chart в AnalysisPanel~~ | ✅ Готово | AreaChart p_market + p_model, 50% ReferenceLine, placeholder < 2 точек ✅ |
 | ~~PT-09~~ | ~~Auto-resolve void: трейды старше 7 дней без рынка → pnl=0, bankroll возврат~~ | ✅ Готово | voided_count в ответе; resolved_yes=NULL; 5 тестов ✅ |
-| BT-06 | Honest walk-forward replay после count fixes | 🔴 Высокий | Проверить, убрал ли count fix отрицательный PnL |
-| ALPHA-02 | Стратифицированный alpha-test по фазе окна на реальной фикстуре | 🔴 Высокий | Go/no-go для торговой идеи |
-| CALIB-04 | Gemini prior/calibration decision | 🟡 Средний | Нельзя менять математику без вердикта |
-| SCHED-01 | Непрерывный live-paper scheduler | 🔴 Высокий | Накопление forward evidence; после BT/ALPHA или по явному выбору |
+| BT-06 | Honest walk-forward replay после count fixes | ✅ Локально выполнено | Count/Brier path aligned; historical PnL replay is now blocked until bid/ask data exists instead of using synthetic spread |
+| ALPHA-02 | Стратифицированный alpha-test по фазе окна на реальной фикстуре | ✅ Локально выполнено | `p_final` лучше raw `p_model`, но хуже рынка; `FINAL VERDICT: NO-ALPHA` |
+| CALIB-04 | Gemini prior/calibration decision | 🔴 Следующий | Нельзя менять математику без вердикта; текущие данные не дают Go |
+| DIAG-01 | Deep alpha stratification | ✅ Готово | Price/direction/horizon/bracket/spread/slippage segment report |
+| DIAG-02 | Policy OOS segment diagnostics | ✅ Готово | Selected/default OOS breakdown by price/direction/phase/spread |
+| CALIB-04A/B/C | Offline candidate math report | ✅ Готово | Prior/pooling candidates are evaluated without live runtime mutation |
+| SAFE-01 | Paper-only API/UI boundary | ✅ Готово | `execution_mode=paper_only`; `LOG BUY`; simulated size labels |
+| UI-01 | Paper table clarity | ✅ Готово | `Actual bracket` нейтрален; WIN/LOSS отдельно по PnL, корректно для NO-сделок |
+| SCHED-01 | Непрерывный live-paper scheduler | 🟡 Частично | Repo-side готов; нужен live-host install + forward collection |
+| SCHED-01a | Scheduler cycle primitive | ✅ Готово | Injectable dry-run cycle for future cron wrapper; no exchange execution path |
+| SCHED-01b | Backend API scheduler cycle | ✅ Готово | FastAPI writer boundary; dry-run default; `--apply` writes paper trades; duplicate-open guard; structured scheduler errors |
+| SCHED-01c | Scheduler health surface | ✅ Готово | `POST /api/scheduler-runs` + `GET /api/scheduler-health`; freshness and latest error visibility |
+| SCHED-01d | 24/7 operational templates | ✅ Готово | systemd backend/scheduler/timer templates + runbook with preflight, health, rollback, Go/No-Go gates |
+| GONOGO-01 | Paper evidence evaluator | ✅ Готово | Read-only evaluator with GO/NO_GO/INSUFFICIENT_DATA |
 | LOG-01 | Накопить ≥50 разрешённых BUY/SKIP решений через AnalysisPanel | 🔴 Высокий | База для Brier α-коррекции |
 | UX-01 | Error detail in EventPicker — показывать текст ошибки (уже добавлен) | ✅ Готово | |
 | ~~UX-02~~ | ~~Автоматический выбор первого события при загрузке~~ | ✅ Готово | EventPicker.tsx:135 useEffect уже реализован |
@@ -197,9 +224,11 @@ LOG_LEVEL=INFO
 |---------|------|---------|
 | Окон в historical_rates.py | ≥ 20 | 58 clean + 10 excluded metadata ✅ |
 | Разрешённых BUY-решений | ≥ 50 (для Brier α) | 0 (начало) |
-| Brier score (backtest, held-out) | ≤ 0.20 normalized/bracket | **0.0343–0.0394 ✅** на 25/50/75% |
-| Replay PnL (backtest) | > 0 после fee/spread/delay | **-$115.68 ⚠️** |
-| Процент побед на replay BUY | ≥ 58% | **1/13 ⚠️** |
+| Brier score (BT-06, held-out) | ≤ 0.20 normalized/bracket | **0.0409 / 0.0442 / 0.0500 ✅** на 25/50/75%; overall 0.0450 |
+| Replay PnL (BT-06 default) | > 0 после fee/spread/delay | **INSUFFICIENT_EXECUTION_DATA ⚠️**: current fixture has CLOB midpoint history only, no explicit historical bid/ask |
+| Процент побед на replay trades | ≥ 55% | **INSUFFICIENT_EXECUTION_DATA ⚠️**: 0 executable historical trades without bid/ask |
+| Alpha test | `p_final` beats `p_market` on tradable subset | **NO-ALPHA ⚠️**: Brier_market=0.038889, Brier_final=0.043999; actionable realized edge=-0.0018 |
+| Policy grid OOS proof | PnL CI lower > 0 and `p_final` beats `p_market` | **INSUFFICIENT_EXECUTION_DATA ⚠️**: no historical bid/ask-backed executable trades |
 | % active событий с signal NONE | < 40% | TBD (бага в XTracker) |
 | XTracker / Post Counter parity | 1.0 (точность) | **1.00 ✅** (14/14 resolved окон в DATA-09) |
 
