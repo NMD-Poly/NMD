@@ -5,7 +5,7 @@
 > с `STRATEGY.md` / `GEM_PROMPT.md` / `STATE.md`, расхождение помечено явно (раздел 9). Эмпирические
 > результаты (что получается / что не получается) вынесены в раздел 8 без приукрашивания.
 >
-> Дата сборки описания: **2026-06-05**. Источник истины — код в `backend/`, перепроверенный запуском.
+> Дата сборки описания: **2026-06-21**. Источник истины — код в `backend/`, перепроверенный запуском.
 > Числа prior подтверждены прогоном `load_model()` (см. раздел 4.1).
 
 ---
@@ -16,12 +16,14 @@
   оценивает истинную вероятность брекета байесовской **Gamma-Poisson** моделью на основе живого счётчика
   твитов (XTracker), сравнивает с ценой рынка и выдаёт сигнал BUY/SKIP. Исполнение **ручное** (Режим B),
   ордера автоматически **не** размещаются.
-- **Что технически работает:** весь конвейер реализован и покрыт тестами (316 unit+integration passed);
-  агрегатная калибровка модели хорошая (normalized per-bracket Brier ≈ 0.033–0.039, ECE ≈ 0.019);
-  паритет счётчика с официальным Post Counter подтверждён.
-- **Что не работает:** **прибыльность**. Честный walk-forward backtest = **−$115.68** (1 победа из 13);
-  paper trading = **0 побед из 9, −$279**. Улучшения prior (recency τ) и shrinkage к рынку довели backtest
-  до **−$50.07**, но он остаётся отрицательным.
+- **Что технически работает:** count-signal pipeline, live correction=1.0, p_final pooling, fee/EV/Kelly
+  gates, CLOB book gates, backtest, alpha-test и expanded evidence logging реализованы; focused backend
+  validation passed.
+- **Что не работает:** **прибыльность/alpha**. BT-06 backtest с live correction=1.000:
+  **64 trades, 29/64 wins, net PnL −$173.45**. Legacy diagnostic correction=0.932 даёт **−$312.31**.
+  ALPHA-02: `p_final` лучше raw `p_model`, но хуже `p_market`; итог **FINAL VERDICT: NO-ALPHA**.
+  Policy-grid validation also fails OOS proof: current defaults and the train-screened validation-selected
+  policy both have bootstrap PnL confidence intervals crossing zero.
 - **Главная гипотеза проблемы (требует подтверждения/опровержения от аудитора):** *adverse selection* —
   правило отбора торгует ровно те брекеты, где модель сильнее всего завышает вероятность относительно
   (более информированного) рынка; плюс **переоценка темпа** (prior из высокоактивных 2024–2025 периодов).
@@ -75,26 +77,30 @@ Polymarket Gamma API ──/events──────────────┤ 
                                        Polymarket UI
 ```
 
-Стек: **бэкенд** Python 3.12 / FastAPI / Uvicorn / httpx (async), хранилище **DuckDB** (локально);
+Стек: **бэкенд** FastAPI / Uvicorn / httpx (async), хранилище **DuckDB** (локально);
 **фронтенд** React 18 + TypeScript / Vite / TanStack Query / Recharts / Tailwind. Legacy LLM endpoints —
 optional/низкий приоритет, **в основном count-signal пайплайне не используются**.
+Целевой runbook использует Python 3.12; локально на 2026-06-21 наблюдалось два runtime: project
+`.venv` = Python 3.12.10 / DuckDB 1.2.2, global `python3` = Python 3.14.4 / DuckDB 1.5.2.
 
 Важная архитектурная деталь: данные рынка (`question`, `close_date`, `p_market`, `feeSchedule`,
 `best_bid/ask`, `volume_24h`, `token_id`) фронтенд берёт из `/api/markets` и **передаёт телом** в
 `POST /api/count-signals`. Это сделано, чтобы избежать повторного обращения к Gamma и ошибок
-conditionId-lookup. То есть бэкенд при расчёте сигнала **не** ходит в Gamma повторно — он ходит только
-в XTracker за счётчиком.
+conditionId-lookup. При расчёте сигнала бэкенд ходит в XTracker за счётчиком и, когда передан
+`token_id`, в CLOB `/book` за order-book snapshot для OBI/VAMP/spread/slippage gates. В Gamma повторно
+он не ходит.
 
 ---
 
 ## 3. Источники данных
 
 ### 3.1 Обнаружение рынков (Gamma)
-`backend/data/polymarket.py`. Primary: `GET /events?tag=Elon+Musk&closed=false&limit=200`, плюс
+`backend/data/polymarket.py`. Primary: `GET /events?series_slug=elon-tweets&closed=false&limit=200`, плюс
 бэкенд-фильтры `close_date > now` и `resolved=false`. **Fallback** (если usable tweet-count рынков < 3):
-`GET /events?series_slug=elon-tweets&closed=false&limit=200`. На 2026-05-30 tag-поиск возвращал 0
-пригодных событий, а `series_slug=elon-tweets` — 3 открытых события. Поэтому fallback де-факто стал
-основным путём обнаружения.
+`GET /events?tag=Elon+Musk&closed=false&limit=200`. На 2026-05-30 tag-поиск возвращал 0
+пригодных событий, а `series_slug=elon-tweets` — 3 открытых события. Поэтому series стал
+основным путём обнаружения, tag — fallback. Market rows с malformed/missing `outcomePrices` отбрасываются; парсер больше
+не подставляет synthetic `0.5/0.5`, чтобы `p_market` не возникал из fallback-допущения.
 
 ### 3.2 Живой счётчик твитов (XTracker)
 `backend/data/xtracker_count.py`. `GET https://xtracker.polymarket.com/api/users/elonmusk/posts?startDate=…&endDate=…`.
@@ -136,20 +142,21 @@ v_w = Σ w_i (r_i − m_w)² / Σ w_i                 # взвешенная д�
 `reference_date` по умолчанию = **сегодня** (`date.today()`), то есть live-prior пересчитывается при
 старте процесса.
 
-**Подтверждённые прогоном значения live-prior** (`load_model()`, n=58, τ=45):
+**Подтверждённые прогоном значения live-prior** (`load_model()`, n=58, τ=45, `reference_date=2026-06-21`):
 
 | Параметр | Значение |
 |---|---|
-| α₀ | **6.4137** |
-| β₀ | **4.5933** |
-| E[λ] = α₀/β₀ | **1.396** твит/эфф-час |
+| α₀ | **6.3464** |
+| β₀ | **4.5443** |
+| E[λ] = α₀/β₀ | **1.3966** твит/эфф-час |
 | σ[λ] = √α₀/β₀ | 0.551 твит/эфф-час |
 | implied среднее за 48ч (flat) | ≈ **67.0** твитов |
 | implied среднее за 168ч (нед.) | ≈ **234** твита |
 
 > ⚠️ **Важно:** в `rate_model.py` константы
 > `DEFAULT_ALPHA=5.2082, DEFAULT_BETA=3.8610` (E[λ]=1.349) — это **только fallback** при недостатке данных;
-> реально загружаемая модель — **6.4137 / 4.5933 (E[λ]=1.396)**.
+> реально загружаемая модель на 2026-06-21 — **6.3464 / 4.5443 (E[λ]=1.3966)**.
+> Значения **6.4137 / 4.5933** относятся к историческому snapshot на 2026-06-05.
 
 ### 4.2 Posterior (сопряжённое обновление)
 После наблюдения `k = tweets_so_far` за `h_eff` эффективных часов:
@@ -268,11 +275,15 @@ CDF считается **без scipy**: log-sum-exp по pmf для малых 
    Сигнал эмитится, только если `size_final > 0`.
 
 8. Если `direction == NONE` → `kelly_fraction = recommended_size = size_final = 0`.
-9. В фоне логируется `signal_history` (`p_model`, `p_final`, `p_market`, `tweets_so_far`) — дедуп по
-   5 мин / Δ>0.005, retention 14 дней.
+9. В фоне логируется `signal_history`: `p_model`, `p_final`, `p_market`, `tweets_so_far` плюс evidence
+   snapshot (`direction`, `edge`, fee/EV/Kelly/size, `is_actionable`, `blocked_reasons`, best bid/ask,
+   spread, slippage, volume, count/window quality, timing fields). Дедуп по 5 мин / Δ>0.005,
+   retention 14 дней. Старый `GET /api/signal-history` остаётся chart-compatible. Raw L2 order-book levels
+   **не сохраняются** в `signal_history`; сохраняются top-of-book и derived metrics.
 
-`adams_gap` (детектор аномального объёма) и `microstructure` (OBI/VAMP) реализованы, но в пайплайн
-**не подключены** — нет live volume feed; `adams_gap` всегда возвращает неактивное состояние.
+`microstructure` (OBI/VAMP/spread/slippage) подключён к `/api/count-signals`, когда есть `token_id` и CLOB
+`/book` доступен. `adams_gap` (детектор аномального объёма) реализован, но фактически **не подключён**:
+нет live volume-history feed; `adams_gap` всегда возвращает неактивное состояние.
 
 ---
 
@@ -310,33 +321,62 @@ Vite-proxy `/api → :8000` (без CORS).
 
 ### 8.1 Что работает (подтверждено)
 - **Инженерия конвейера**: обнаружение рынков (после фикса series-fallback), счёт, модель, гейты,
-  paper trading, график истории — реализованы и проходят 292 теста.
+  paper trading, график истории и evidence snapshot logging — реализованы.
 - **Паритет счётчика**: `len(/posts) == Post Counter` на 14/14 resolved-окнах (DATA-09); correction=1.0.
-- **Агрегатная калибровка модели хорошая**: normalized per-bracket Brier на 25/50/75% прошедшего
-  времени = **0.0348 / 0.0394 / 0.0343**; ECE ≈ **0.019** в свипе. По *всем* брекетам p_model близок к
-  факту.
+- **BT-06 validation drift исправлен**: default backtest больше не использует stale `0.932`; live default
+  берётся из `backend.data.xtracker_count.TWEET_COUNT_CORRECTION = 1.0`.
+- **Focused validation passed**: `py_compile` для изменённых Python-файлов; `pytest`
+  `backend/tests/backtest/backtest_count_signals.py -q` → 8 passed; `pytest`
+  `test_db_schema.py`, `test_xtracker_count.py`, `test_signal_flow.py` → 34 passed.
 
 ### 8.2 Что не работает (главное)
 **Прибыльность не доказана; на имеющихся данных — стабильный минус.**
 
-Честный walk-forward backtest (13 рынков, leave-one-out, реальные цены/комиссии/спред):
+BT-06 default walk-forward backtest (67 markets, real XTracker timestamps, correction=1.000, CLOB hourly
+price snapshots, 15-minute execution delay):
 
 | Метрика | Значение |
 |---|---|
-| Replay PnL | **−$115.68** |
-| Win rate | **1 / 13** |
-| Market-total Brier (25/50/75%) | 0.9780 / 1.0938 / 0.9530 |
-| Normalized per-bracket Brier | 0.0348 / 0.0394 / 0.0343 |
+| Replay PnL | **−$173.45** |
+| Trades / win rate | **64 trades, 29/64 wins = 45.3%** |
+| Fees / spread | **$16.36 fees, $56.40 spread** |
+| Market-total Brier | **1.0070** across 201 market-checkpoints |
+| Normalized per-bracket Brier | **0.0450** |
+| Checkpoint normalized Brier | **0.0409 / 0.0442 / 0.0500** at 25/50/75% |
 
-Paper trading (9 закрытых сделок): **0 побед из 9**, Net PnL **−$279**, Brier **0.29**, ECE **0.49**.
-Модель ставила YES на высокие брекеты (200–319 твитов), рынок прайсил их в 12–21¢, и **реальность
-приходила НИЖЕ всех брекетов** (во всех случаях resolved NO). Средний p_model ≈ 0.49 против
-p_market ≈ 0.30.
+Correction comparison on the same fixture:
 
-Применённые фиксы и их эффект:
-- MODEL-01 (recency-weighted prior, τ=45) + MODEL-02 (linear pooling `p_final`): backtest
-  **−115.68 → −50.07**. Улучшение дал **shrinkage (MODEL-02)**, не prior.
-- Свип τ (7/14/21/30/45): **ни один τ не даёт PnL>0**, зависимость немонотонна → **τ не рычаг**.
+| Correction | Net PnL | Normalized Brier | Hit rate | Trades |
+|---|---:|---:|---:|---:|
+| 1.000 live | **−$173.45** | 0.0450 | 0.453 | 64 |
+| 0.932 legacy diagnostic | **−$312.31** | 0.0447 | 0.262 | 65 |
+
+ALPHA-02 stratified alpha test (`tau_days=45`, 4314 comparable bracket samples):
+
+| Metric | Value |
+|---|---:|
+| Brier_market | **0.038889** |
+| Brier_model | **0.052782** |
+| Brier_final | **0.043999** |
+| Actionable bracket-points | **179** (YES=96, NO=83) |
+| Actionable Brier_market | **0.158009** |
+| Actionable Brier_final | **0.165234** |
+| Actionable realized edge | **−0.0018** |
+| Final verdict | **NO-ALPHA** |
+
+Policy-grid validation (`policy_grid_search.py`, 3000 configs, train=40 / validation=13 / OOS=14):
+
+| Policy | OOS net PnL | OOS bootstrap CI | OOS Brier_market | OOS Brier_final | Verdict |
+|---|---:|---:|---:|---:|---|
+| Current defaults (`floor=0.12, delta=0.15, obs=0.15, spread=0.05, slip/edge=0.50`) | **−$53.79** | **[−$161.39, +$70.62]** | 0.1601 | 0.1653 | **DEFAULT_POLICY_UNVALIDATED** |
+| Train-screened validation-selected (`floor=0.12, delta=0.08, obs=0.00, spread=0.03, slip/edge=0.50`) | **−$1.54** | **[−$72.02, +$93.21]** | 0.1889 | 0.1831 | **NO_VALIDATED_POLICY** |
+
+Therefore the policy gates are no longer only undocumented manual numbers, but they are **not validated** as
+profitable or alpha-producing. Runtime thresholds should not be changed from this grid until a future OOS run
+has a positive PnL CI lower bound and `p_final` beats `p_market` on the tradable subset.
+
+Paper trading historical note remains negative: prior closed sample had **0 wins / 9**, Net PnL **−$279**,
+Brier **0.29**, ECE **0.49**.
 
 ### 8.3 Рабочая гипотеза проблемы (требует вердикта аудитора)
 1. **Переоценка темпа / нестационарность prior.** E[λ]=1.396 твит/эфф-час откалиброван по 58 окнам,
@@ -358,9 +398,9 @@ p_market ≈ 0.30.
 |---|---|---|---|---|
 | 1 | **p_final pooling** | Теперь зафиксировано в `STRATEGY.md` и `GEM_PROMPT.md` | `count_signals.py`: `p_final = w·p_model + (1−w)·p_market`, edge/fee/EV/Kelly считаются от **p_final** | Высокое: меняет и edge, и размер; рано в окне edge≈0 |
 | 2 | **Гейты отбора** | Теперь зафиксированы в `STRATEGY.md` и `GEM_PROMPT.md` | В коде есть `P_FLOOR=0.12`, `DELTA_MAX=0.15`, `MIN_OBSERVED=0.15`, spread≤0.05, vol≥$1000, count_quality | Высокое: резко сужает множество сделок |
-| 3 | **Параметры prior** | `rate_model.py` fallback: α₀=5.208, β₀=3.861, E[λ]=1.349 | `load_model()` реально даёт α₀=**6.4137**, β₀=**4.5933**, E[λ]=**1.396** | Среднее: fallback и live fit нельзя смешивать |
+| 3 | **Параметры prior** | `rate_model.py` fallback: α₀=5.208, β₀=3.861, E[λ]=1.349 | `load_model()` на 2026-06-21 реально даёт α₀=**6.3464**, β₀=**4.5443**, E[λ]=**1.3966** | Среднее: fallback, старый 2026-06-05 fit и live fit нельзя смешивать |
 | 4 | **Метки горизонта** | `STRATEGY.md`: пороги на 6/48/168ч | `ev.horizon_label()` использует другие границы для текстовой метки (24/72/336ч) | Низкое: косметика, на логику не влияет (пороги берутся из `ev_threshold_for_horizon`) |
-| 5 | **Adams Gap / microstructure** | Перечислены как часть риск-слоя | Реализованы, но **не подключены** (нет volume feed); `adams_gap` всегда неактивен | Низкое сейчас, но «риск-защита» де-факто отсутствует |
+| 5 | **Adams Gap / microstructure** | Перечислены как часть риск-слоя | CLOB microstructure подключён через `/book`; Adams Gap **не подключён** (нет volume feed) | Среднее: book/slippage gates уже действуют, но anomaly-volume защита отсутствует |
 | 6 | **rate_per_hour** | подаётся как «темп» | Возвращается апостериорное среднее α_post/β_post; свойство названо `prior_mean_rate`, вызвано на posterior | Низкое: смысловая путаница в именах |
 
 `docs/audits/2026-05-30-system-audit.md` уже зафиксировал часть рассинхрона (fee 0.018→0.05/exp,

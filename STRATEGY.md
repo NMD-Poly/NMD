@@ -68,10 +68,10 @@ v_w = Σ w_i (r_i - m_w)^2 / Σ w_i
 β₀ = m_w / v_w
 ```
 
-При `reference_date = 2026-06-05`:
+При `reference_date = 2026-06-21`:
 ```
-α₀ = 6.4137,  β₀ = 4.5933
-→ E[λ] = 1.3963 твит/эфф-час
+α₀ = 6.3464,  β₀ = 4.5443
+→ E[λ] = 1.3966 твит/эфф-час
 → σ[λ] = 0.551 твит/эфф-час
 → implied 48h mean = 67.0 твитов
 → параметры логируются при загрузке модели
@@ -263,6 +263,21 @@ edge = p_final − p_market
 
 В начале окна `w` близок к 0, поэтому модель почти не спорит с рынком. По мере накопления effective-time `p_final` приближается к `p_model`.
 
+После BT-06 / ALPHA-02 / policy-grid статус системы — `NO-ALPHA /
+NO_VALIDATED_POLICY`. Поэтому `p_final` и `size_final` трактуются как
+paper/simulation evidence, а не как live order instruction. `/api/count-signals`
+явно возвращает:
+
+```
+execution_mode = "paper_only"
+sizing_mode = "simulation"
+```
+
+Interval-censored MLE, logit pooling, posterior-precision pooling и
+Beta-Transformed Linear Pool рассматриваются только через offline promotion
+report (`backend/scripts/offline_candidate_math.py`). Они не являются live
+runtime defaults до прохождения OOS evidence gates.
+
 Сигнал разрешён только если одновременно выполняются:
 
 - `raw_direction != NONE`;
@@ -315,6 +330,26 @@ brier = mean((p_model − outcome)²)
 
 **Статус:** механика реализована в `engine/kelly.py`; активируется при накоплении истории.
 
+### 3.4 Go/No-Go gates для возврата к capital risk
+
+Real-money sizing не считается допустимым, пока read-only evaluator
+`backend/scripts/evaluate_gonogo.py` не вернёт `GO`.
+
+Минимальные критерии:
+
+- `N >= 50` resolved paper trades;
+- actionable-subset `p_final` beats `p_market` on Brier;
+- normalized Brier `<= 0.20`;
+- net simulated PnL positive after fee and slippage penalties;
+- market-level bootstrap PnL CI lower bound `> 0`;
+- directional hit rate `>= 55%`;
+- evidence remains stable for at least 4 weeks.
+
+Если выборка меньше 50, evaluator обязан вернуть `INSUFFICIENT_DATA`. Если
+выборка достаточная, но gates не пройдены, статус `NO_GO`; следующий шаг —
+документированный stop/pivot decision, а не автоматическое продолжение сбора
+данных без нового тезиса.
+
 ---
 
 ## 4. Режимы торговли
@@ -324,7 +359,7 @@ brier = mean((p_model − outcome)²)
 - Фронтенд получает `CountSignalResponse` для каждого брекета.
 - Пользователь изучает `BracketTable` + `AnalysisPanel`.
 - Нажимает **«Open in Polymarket ↗»** → deeplink на официальный UI.
-- Размещает сделку вручную, возвращается, нажимает **BUY** или **SKIP**.
+- Размещает сделку вручную, возвращается, нажимает **LOG BUY** или **SKIP**.
 - `POST /api/decisions` фиксирует решение в DuckDB.
 - После разрешения рынка: `PATCH /api/decisions/{id}/resolve` фиксирует исход.
 - Для dry-run validation пользователь может открыть **Paper BUY**: сделка пишется в `paper_trades`, bankroll уменьшается на размер позиции, затем возвращается при resolve/delete/void.
@@ -340,8 +375,11 @@ brier = mean((p_model − outcome)²)
 
 **Критерии активации:**
 - ≥ 50 разрешённых BUY в Режиме B
-- Out-of-sample Brier score ≤ 0.18
-- Процент побед ≥ 58% на закрытых BUY
+- Out-of-sample Brier score ≤ 0.20
+- `p_final` beats `p_market` on actionable paper subset
+- Net simulated PnL positive after realistic costs
+- Market-level PnL CI lower bound > 0
+- Процент побед ≥ 55% на закрытых BUY
 - Все риск-модули работают ≥ 4 недель без override
 
 ---
@@ -395,7 +433,7 @@ backend/
 │   ├── ev.py                   ← EV пороги по горизонту ✓
 │   ├── kelly.py                ← Дробный Kelly ✓
 │   ├── anomaly.py              ← Adams Gap (реализован, не подключён)
-│   └── microstructure.py       ← OBI/VAMP (реализован, не подключён)
+│   └── microstructure.py       ← OBI/VAMP/slippage (подключён через CLOB /book при token_id)
 ├── routes/
 │   ├── count_signals.py        ← POST /api/count-signals  ← ГЛАВНЫЙ
 │   ├── markets.py              ← GET /api/markets
@@ -415,7 +453,7 @@ frontend/src/
 │   ├── EventDetail.tsx      ← Центр: LiveCountBar + BracketTable
 │   ├── BracketTable.tsx     ← Все брекеты: p_model, edge, Kelly, direction
 │   ├── LiveCountBar.tsx     ← Прогресс-бар твитов + CI + гамма
-│   ├── AnalysisPanel.tsx    ← Выбранный брекет: probability bars + p_model/p_market chart + BUY/SKIP
+│   ├── AnalysisPanel.tsx    ← Выбранный брекет: probability bars + p_model/p_market chart + LOG BUY/SKIP
 │   └── PaperTradingPanel.tsx← Paper portfolio + resolve/delete/auto-resolve
 ├── hooks/
 │   └── useCountSignal.ts    ← useQueries → POST /api/count-signals
@@ -440,8 +478,8 @@ frontend/src/
    h. Return `CountSignalResponse` с полным payload (включая `p_model`, `p_final`, `count_source`, `count_quality`, `degrade_reason`, `tradeability`).
 4. **BracketTable** отображает все брекеты параллельно (useQueries).
 5. **LiveCountBar** показывает текущий счёт, проекцию и CI.
-6. **AnalysisPanel** — выбранный брекет: probability bars, p_model vs p_market history chart, метрики, BUY/SKIP.
-7. **Решение** — пользователь нажимает BUY/SKIP → `POST /api/decisions`.
+6. **AnalysisPanel** — выбранный брекет: probability bars, p_model vs p_market history chart, метрики, LOG BUY/SKIP.
+7. **Решение** — пользователь нажимает LOG BUY/SKIP → `POST /api/decisions`.
 8. **Разрешение** — `PATCH /api/decisions/{id}/resolve` после закрытия рынка.
 9. **Paper validation** — `POST /api/paper-trades`, manual/auto resolve, delete open/resolved trades.
 
@@ -477,19 +515,18 @@ frontend/src/
 
 ### Топ приоритеты до следующей версии
 
-1. **BT-06** — перепрогнать honest walk-forward replay после count fixes.
-2. **ALPHA-02** — проверить, есть ли alpha by window phase на реальной фикстуре.
-3. **CALIB-04** — если replay/alpha требует математики, получить Gemini decision по prior/calibration.
-4. **SCHED-01** — включать continuous live-paper scheduler после evidence path или по явному выбору forward-data.
-5. **Brier α-коррекция** — собрать ≥ 50 разрешённых BUY для активации.
-6. **Execution realism** — учитывать manual delay/slippage в live gating и weekly recalibration порогов.
+1. **CALIB-04 decision** — решить, есть ли смысл продвигать offline prior/pooling candidates.
+2. **SCHED-01** — включать continuous live-paper scheduler только как paper-only forward evidence.
+3. **GONOGO-01** — оценивать resolved paper trades через `evaluate_gonogo.py`.
+4. **STOP/PIVOT** — если gates не пройдены на достаточной выборке, зафиксировать stop/pivot decision.
+5. **Execution realism** — учитывать manual delay/slippage в live gating и weekly recalibration порогов.
 
 ---
 
 ## 8. Роадмап
 
 ### Шаг 1 — Backtesting / Alpha Test ⚠️ (profitability не доказана)
-`backend/tests/backtest/backtest_count_signals.py` — leave-one-out оценка Gamma-Poisson на разрешённых рынках. `backend/scripts/alpha_test.py` — stratified alpha check by window phase на реальной фикстуре. Выход: Brier_model vs Brier_market, replay PnL после execution delay/fees/spread, BUY win rate. Текущий replay отрицательный (`-$115.68`, `1/13`), поэтому backtest нельзя использовать как доказательство прибыльности.
+`backend/tests/backtest/backtest_count_signals.py` — leave-one-out оценка Gamma-Poisson на разрешённых рынках. `backend/scripts/alpha_test.py` — stratified alpha check by window phase на реальной фикстуре. `backend/scripts/policy_grid_search.py` — train/validation/OOS policy proof with bootstrap CI. Текущий статус: `NO-ALPHA / NO_VALIDATED_POLICY`, поэтому backtest нельзя использовать как доказательство прибыльности.
 
 ### Шаг 2 — Расширение исторических данных
 Ежегодно при разрешении рынков добавлять в `historical_rates.py` запись `(count, hours)`. Цель: 20+ записей для стабильной калибровки prior.

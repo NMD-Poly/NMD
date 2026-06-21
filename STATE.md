@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-06-14 (paper scheduler operational artifacts)
+- Последнее обновление: 2026-06-21 (read-only runtime/docs alignment)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -12,7 +12,7 @@
 Система работает в Режиме B. Последний блок работ закрыл paper trading cleanup, historical import, расширение prior data, chart history, bracket-level tradability и CLOB book gates. Текущий фокус:
 - ✅ **ACC-01/02/03**: Activity profile + α₀/β₀ лог + h_eff в live предсказаниях
 - ✅ **HT-01**: Kaggle CSV importer + 2024 Q4 / 2025 Q1 окна в `HISTORICAL_WINDOWS`
-- ✅ **CALIB-03**: `historical_rates.py` очищен до 58 независимых окон (+10 excluded metadata); live `load_model()` на 2026-06-05 даёт α₀=6.4137 β₀=4.5933 E[λ]=1.3963
+- ✅ **CALIB-03**: `historical_rates.py` очищен до 58 независимых окон (+10 excluded metadata); live `load_model()` на 2026-06-21 даёт α₀=6.3464 β₀=4.5443 E[λ]=1.3966
 - ✅ **CHART-01a/b**: `signal_history` backend + LineChart p_model vs p_market
 - ✅ **BUG-09**: Gamma discovery больше не зависит от `active=true`; fallback на `series_slug=elon-tweets`
 - ✅ **BUG-10**: `elon-tweets` series primary discovery, bracket-level read-only status, CLOB book/depth gates in `/api/count-signals`
@@ -30,8 +30,10 @@
 - ✅ **GONOGO evaluator**: `evaluate_gonogo.py` provides read-only paper evidence
   gates with `GO` / `NO_GO` / `INSUFFICIENT_DATA`.
 - 🔴 **CALIB-04 #79**: Gemini decision on whether to stop, redesign prior/pooling, or collect forward evidence
-- 🟡 **SCHED-01 #71**: repo-side scheduler готов; осталось установить
-  service/timer на целевой host и начать непрерывный live-paper сбор
+- 🟠 **SCHED-01**: repo-side scheduler готов, но текущий локальный runtime не
+  собирает непрерывно: `/api/scheduler-health` = `stale`, последний scheduler
+  run `2026-06-16T01:09:25.544361+00:00`. Для "работать целый день" нужно
+  заново запустить и доказать fresh scheduler loop.
 - 🤖 **AI workflow**: Gemini Gem "Polymarket Manager" формирует Codex-тикеты; Codex реализует, валидирует, обновляет контекст и делает task commit после зелёной проверки, если тикет разрешает.
 - Ветка разработки: `feature/accuracy-improvements`
 
@@ -41,7 +43,7 @@
 
 | Слой | Статус | Примечания |
 |------|--------|-----------|
-| Gamma-Poisson модель | ✅ Обновлено | 58 независимых окон; live fit α₀=6.4137 β₀=4.5933 E[λ]=1.3963 твит/эфф-час — параметры логируются при старте |
+| Gamma-Poisson модель | ✅ Обновлено | 58 независимых окон; live fit на 2026-06-21: α₀=6.3464 β₀=4.5443 E[λ]=1.3966 твит/эфф-час — параметры логируются при старте |
 | XTracker tweet count | ✅ Исправлено | DATA-09 подтвердил `len(/posts) == Post Counter` на resolved окнах; default correction=1.0 |
 | Activity profile | ✅ Обновлено | EMA blend η=0.15 из 781 постов; mean=1.0 min=0.067 max=1.798 |
 | Fees, Kelly, EV, Gamma | ✅ Готово | Все модули реализованы и протестированы |
@@ -52,9 +54,9 @@
 | Фронтенд: BracketTable | ✅ Готово | p_model, edge, Kelly, direction |
 | Фронтенд: LiveCountBar | ✅ Готово | Прогресс + CI + time bar |
 | Фронтенд: AnalysisPanel | ✅ Готово | Probability bars + Recharts + BUY/SKIP |
-| Paper Trading | ✅ Готово | DuckDB + API + Dashboard + Paper BUY кнопка; scheduler API cycle + health + systemd templates готовы для paper-only evidence |
+| Paper Trading | ⚠️ Runtime drift | DuckDB + API + Dashboard + Paper BUY кнопка готовы; scheduler API cycle + health + systemd templates готовы для paper-only evidence, но текущий локальный scheduler stale и paper accounting unreconciled (`bankroll_delta=-27.70`) |
 | Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
-| CLOB book gates | ✅ Подключено | `/api/count-signals` blocks book unavailable/thin/high-slippage signals without order execution |
+| CLOB book gates | ✅ Подключено | `/api/count-signals` fetches CLOB `/book` when `token_id` exists and uses OBI/VAMP/spread/depth/slippage gates without order execution; `signal_history` stores top-of-book/derived fields, not raw L2 levels |
 | Policy gate validation | ⚠️ Insufficient execution data | `policy_grid_search.py`: train=40/validation=13/OOS=14, but current historical fixture has no explicit bid/ask rows, so PnL/trade validation is blocked instead of simulated from midpoint-only prices |
 | Recovery diagnostics | ✅ Ready | Deep alpha segments + policy OOS segment diagnostics are read-only and do not mutate runtime defaults |
 | Offline candidate math | ✅ Ready | `offline_candidate_math.py` evaluates interval prior and pooling candidates as promotion candidates only |
@@ -63,7 +65,7 @@
 | Brier α-коррекция | ⚠️ Структурно готово | Ждёт ≥ 50 разрешённых BUY |
 | Backtesting | ⚠️ Brier verified; execution replay blocked | BT-06 default: 67 markets, correction=1.000, normalized Brier ≈0.0450. Historical PnL/trades are not reported from midpoint-only CLOB prices; execution replay requires explicit bid/ask snapshots |
 | historical_rates.py helper | ✅ Готово | 58 clean prior windows + 10 excluded metadata; add_resolved_market() + validation tests |
-| Signal history chart | ✅ Готово | `GET /api/signal-history` + LineChart p_model vs p_market; DB log now stores evidence snapshot fields for later selection/cost analysis |
+| Signal history chart | ⚠️ Timestamp caveat | `GET /api/signal-history` + LineChart p_model vs p_market; DB log stores evidence snapshot fields. Known risk: naive local `recorded_at` can be interpreted as UTC by scheduler health and clamp age to `0.0`. |
 | BUG-02: MARKET=0¢ / ложные YES | ✅ Исправлено | p_market=null → "—" в UI; 239 тестов ✅; TS чистый |
 
 ---
@@ -139,7 +141,7 @@
 | CALIB-04A/B/C | Offline candidate math report | ✅ Готово | Prior/pooling candidates are evaluated without live runtime mutation |
 | SAFE-01 | Paper-only API/UI boundary | ✅ Готово | `execution_mode=paper_only`; `LOG BUY`; simulated size labels |
 | UI-01 | Paper table clarity | ✅ Готово | `Actual bracket` нейтрален; WIN/LOSS отдельно по PnL, корректно для NO-сделок |
-| SCHED-01 | Непрерывный live-paper scheduler | 🟡 Частично | Repo-side готов; нужен live-host install + forward collection |
+| SCHED-01 | Непрерывный live-paper scheduler | 🟠 Stale locally | Repo-side готов; текущий локальный `/api/scheduler-health` stale. Нужен supervised restart/install + fresh scheduler evidence before claiming all-day collection |
 | SCHED-01a | Scheduler cycle primitive | ✅ Готово | Injectable dry-run cycle for future cron wrapper; no exchange execution path |
 | SCHED-01b | Backend API scheduler cycle | ✅ Готово | FastAPI writer boundary; dry-run default; `--apply` writes paper trades; duplicate-open guard; structured scheduler errors |
 | SCHED-01c | Scheduler health surface | ✅ Готово | `POST /api/scheduler-runs` + `GET /api/scheduler-health`; freshness and latest error visibility |

@@ -1,6 +1,6 @@
 # AI_CONTEXT.md - Current Agent Context
 
-Last updated: 2026-06-14
+Last updated: 2026-06-21
 Owner: Maksym
 Status: active
 
@@ -24,8 +24,9 @@ tests, runtime output, and API responses as the final source of truth.
 Build a working local decision-support system for Elon Musk tweet-count
 Polymarket bracket markets.
 
-The immediate product goal is not more UI polish. It is to prove or disprove a
-tradable edge on real data, then automate live-paper evidence collection.
+The immediate product goal is not more UI polish. It is to resolve the
+`NO-ALPHA` / executable-data gap and collect forward paper evidence only through
+a scheduler loop that is proven fresh through runtime health checks.
 
 ## Current Trading State
 
@@ -52,14 +53,37 @@ tradable edge on real data, then automate live-paper evidence collection.
 Current live prior from `backend.data.historical_rates.load_model()`:
 
 ```text
-alpha=6.4137
-beta=4.5933
-E[lambda]=1.3963 tweets/effective-hour
+alpha=6.3464
+beta=4.5443
+E[lambda]=1.3966 tweets/effective-hour
 windows=58 included, 10 excluded metadata
+reference_date=2026-06-21
 ```
 
 The older `5.2082 / 3.8610` values are fallback constants in
 `backend/engine/rate_model.py`, not the live fitted model.
+The `6.4137 / 4.5933` values are the historical 2026-06-05 fit.
+
+## Runtime Snapshot - 2026-06-21
+
+Read-only audit status:
+
+- `/health`: `ok`.
+- `/api/scheduler-health`: `stale`.
+- Latest `scheduler_runs.recorded_at`: `2026-06-16T01:09:25.544361+00:00`.
+- No fresh continuous `paper_scheduler` loop is proven running in the local
+  worktree state. Do not claim all-day collection until `scheduler.fresh=true`.
+- `signal_history`: 9744 rows, 194 markets, 156 actionable rows. Fresh
+  `signal_history` means count-signal requests are logging; it does not prove
+  scheduler continuity by itself.
+- Paper trades: 45 total, 43 resolved, 2 open, total PnL `$215.89`.
+- Paper accounting is unreconciled:
+  `paper_bankroll=1187.09`, `expected_bankroll=1214.79`,
+  `bankroll_delta=-27.70`.
+- Known timestamp risk: `signal_history.recorded_at` is written with naive
+  local `datetime.now()`, while scheduler health treats naive timestamps as UTC.
+  This can clamp `signal_history.age_seconds` to `0.0` when local time is ahead
+  of UTC. Fix owner layer is backend timestamp persistence/health reporting.
 
 ## Source Of Truth Matrix
 
@@ -67,7 +91,7 @@ The older `5.2082 / 3.8610` values are fallback constants in
 |---|---|---|
 | Runtime behavior | Code, tests, command output | Trust this over stale docs. |
 | Current AI context | `AI_CONTEXT.md` | First file to read. |
-| Current backlog/status | `STATE.md` plus Task Master | Task Master `next` can pick a useful but non-critical task. |
+| Current backlog/status | `STATE.md` plus Linear | Linear is the live planning and status system. Historical Task Master IDs in docs are labels only. |
 | Trading policy/math intent | `STRATEGY.md` | If code differs, flag drift before changing math. |
 | Code architecture/API map | `CONTEXT.md` | Use for routes, modules, contracts. |
 | Validation rules | `TDD.md` | Use for test selection and acceptance. |
@@ -83,11 +107,12 @@ Until profitability is proven, prefer this order unless Maksym explicitly
 chooses another priority:
 
 1. `#79 CALIB-04` - Gemini prior/calibration decision after `NO-ALPHA`.
-2. `#71 SCHED-01` - finish operational live-paper scheduler for forward
-   evidence if Maksym chooses data collection over math redesign. Backend API
-   cycle, health/freshness endpoints, systemd templates, and 24/7 runbook are
-   implemented. Live host installation and forward collection are still open.
-3. `#72 GONOGO-01` - explicit real-money criteria before any execution mode
+2. `SCHED-01` - finish operational live-paper scheduler for forward evidence if
+   Maksym chooses data collection over math redesign. Backend API cycle,
+   health/freshness endpoints, systemd templates, and 24/7 runbook are
+   implemented. Current local runtime is stale; live host installation and
+   forward collection are still open.
+3. `GONOGO-01` - explicit real-money criteria before any execution mode
    expansion.
 
 Completed local evidence to remember:
@@ -120,8 +145,8 @@ Prior critical path was:
 4. `#71 SCHED-01` - continuous live-paper scheduler once the evidence path is
    clear, or earlier only if the explicit goal is forward data collection.
 
-Task Master currently recommends `#71`, but that is not automatically the best
-profitability-first next step.
+Use Linear for live priority/status. Old Task Master recommendations in docs are
+historical context and do not choose the next profitability-first task.
 
 ## Count-Signal Behavior To Remember
 
@@ -152,6 +177,7 @@ Important live gates include:
 - `signal_history` now stores an evidence snapshot for later analysis:
   direction, edge, fee/EV/Kelly, size, actionability, blocked reasons, book
   prices/spread/slippage, volume, count/window quality, and timing fields.
+  It stores top-of-book and derived fields, not raw L2 order-book levels.
 
 ## Paper Trading Notes
 
@@ -189,6 +215,11 @@ Important live gates include:
   contains backend/scheduler service and timer templates, and
   `docs/runbooks/24-7-paper-scheduler.md` covers install, health checks,
   rollback, and real-money evidence gates. Live host installation is still open.
+- 2026-06-21: read-only runtime/docs audit found backend alive but scheduler
+  stale. Treat `/api/scheduler-health.scheduler.fresh` as the primary proof of
+  continuous paper collection. Raw CLOB L2 was captured only as an ad-hoc
+  `.scratch/clob-book-snapshot-20260621T113946Z.json` artifact; durable
+  persistence still stores top-of-book/derived fields only.
 
 ## Validation Commands
 
@@ -201,8 +232,6 @@ PYTHONPATH=. python3 backend/scripts/offline_candidate_math.py
 PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py
 cd frontend && npx tsc --noEmit
 PYTHONPATH=. python3 -c 'from backend.data.historical_rates import load_model; m=load_model(); print(m.alpha, m.beta, m.alpha/m.beta)'
-python3 -m json.tool .taskmaster/tasks/tasks.json
-PATH="/opt/homebrew/bin:$HOME/.bun/bin:$PATH" npx -y -p node@22 -p task-master-ai task-master list
 ```
 
 For documentation-only changes, syntax/JSON checks plus targeted `rg` audits
@@ -246,7 +275,7 @@ are sufficient.
 ## Context Refresh Triggers
 
 Refresh this file after changes to runtime behavior, APIs/schemas, tests,
-trading math, collectors, backtest/alpha/calibration outputs, Task Master
-priority/status, or Gemini/NotebookLM research decisions that affect strategy.
+trading math, collectors, backtest/alpha/calibration outputs, Linear
+issue/status, or Gemini/NotebookLM research decisions that affect strategy.
 During active work, refresh it if it is older than the latest meaningful commit
 or older than one week.

@@ -1,67 +1,67 @@
 # WORKFLOW.md - AI Team Workflow
 
-Last updated: 2026-06-05
+Last updated: 2026-06-20
 
 ## Active Roles
 
 | Agent | Role | Where |
 |---|---|---|
 | **Gemini Gem** "Polymarket Manager" | Project manager, math/research reviewer, Codex ticket author | Google Gemini -> Gems |
-| **Codex** | Implementation agent: code, tests, docs, validation, task commit | Codex desktop/CLI |
+| **Codex** | Implementation agent: code, tests, docs, validation, focused task commit | Codex desktop/CLI |
 | **NotebookLM** | Research memory and long-form source synthesis | NotebookLM |
-| **Task Master** | Structured backlog and status tracker | `tm ...` or full `npx` invocation |
+| **Linear** | Live backlog, planning, and status tracker | Linear |
 
 Claude/Cowork is no longer part of the active workflow and should not generate
-Codex tickets, manage Task Master, or act as an architecture gate.
+Codex tickets, manage planning status, or act as an architecture gate.
+
+Task Master has been removed from the active workflow. Historical Task Master
+IDs in old docs are retained only as labels for past ticket context.
 
 ---
 
 ## Daily Start
 
-```bash
-tm next
-tm show <id>
-tm list
-```
+Start from Linear, then current repository context:
 
-Then open Gemini Gem and ask it to choose the next task using:
+1. Review the relevant Linear project, issue status, labels, and priority.
+2. Read `AI_CONTEXT.md` and `STATE.md`.
+3. Check the latest Codex result or commit, if any.
+4. Include latest NotebookLM/research findings when they affect the decision.
+5. Ask Gemini Gem to choose the next task or produce a Codex ticket.
 
-- `AI_CONTEXT.md`
-- `STATE.md`
-- Task Master output
-- latest Codex result or commit, if any
-- latest NotebookLM/research findings, if any
+Until profitability is proven, the default order remains:
 
-`task-master next` is a signal, not an absolute override. Until profitability is
-proven, the default order remains:
+`CALIB-04 decision -> SCHED-01 if forward evidence is chosen -> GONOGO-01`
 
-`#78 BT-06 -> #70 ALPHA-02 -> #79 CALIB-04 decision -> #71 SCHED-01`
+Linear priority is the live planning signal. It still does not override current
+runtime evidence, safety rules, or profitability-first context by itself.
 
 ---
 
 ## One-Task Loop
 
 ```text
-Maksym
+Maksym / Linear
   |
   v
 Gemini Gem
-  - reads current context and Task Master
+  - reads current context and relevant Linear issue/status
   - runs/requests math or research review when needed
   - writes one Codex ticket with acceptance, validation, context-update, commit
   |
   v
 Codex
-  - reads AGENTS.md + AI_CONTEXT.md + ticket files
+  - reads global ~/.codex/AGENTS.md, local AGENTS.md if present, AI_CONTEXT.md,
+    and ticket files
   - implements the smallest coherent surface
   - validates
   - updates context docs required by the ticket
   - creates a focused task commit when validation passes and the ticket allows it
   |
   v
-Maksym / Task Master
+Maksym / Linear
   - review result
-  - set task status done/in-progress/blocked
+  - update Linear status when appropriate
   - feed result back to Gemini and NotebookLM if useful
 ```
 
@@ -77,7 +77,7 @@ Gemini should generate Codex tickets in this format:
 
 ```text
 ЗАДАЧА: [one precise outcome]
-TASK MASTER: [existing id/status, or "none - do not edit tasks.json manually"]
+LINEAR: [issue/key/status, or "none - do not mutate Linear in this task"]
 ФАЙЛЫ: [smallest coherent surface; include tests/docs when required]
 КОНТЕКСТ ДЛЯ CODEX:
 - [runtime facts, schemas, function signatures, current metrics]
@@ -116,7 +116,7 @@ Update context when any of these change:
 
 1. A Codex task changes runtime behavior, tests, APIs, schemas, trading math,
    backtest scripts, alpha scripts, collectors, or UI workflow.
-2. A Codex task closes or materially changes a Task Master priority.
+2. A Codex task closes or materially changes a Linear priority/status.
 3. New resolved markets, paper trades, calibration samples, replay results,
    Brier metrics, PnL, or win-rate evidence are collected.
 4. Gemini makes a math/policy decision that affects prior, pooling, gates,
@@ -134,8 +134,7 @@ Update order:
 3. `SYSTEM_DESCRIPTION_FOR_GEMINI.md` - only when actual code behavior changes.
 4. `STRATEGY.md` - only when intended trading policy changes.
 5. `TDD.md` - when validation strategy or acceptance tests change.
-6. `.taskmaster/docs/prd.txt` - when Task Master generation context changes.
-7. `README.md` - only for durable onboarding or high-level status changes.
+6. `README.md` - only for durable onboarding or high-level status changes.
 
 Do not duplicate long research into every doc. Store long research as a dated
 note under `docs/` and link it from `AI_CONTEXT.md` or `STATE.md`.
@@ -151,7 +150,7 @@ Give:
 - `AI_CONTEXT.md`, `STATE.md`, `SYSTEM_DESCRIPTION_FOR_GEMINI.md`
 - `STRATEGY.md`, `CONTEXT.md`, `TDD.md` when the task touches math, contracts,
   validation, or architecture
-- Task Master `next/list/show` output
+- Relevant Linear issue/status context
 - relevant Codex diff/result
 - NotebookLM/research summaries when they are decision-relevant
 
@@ -168,12 +167,16 @@ Ask Gemini for:
 Give:
 
 - the Gemini-generated ticket
-- `AGENTS.md` and `AI_CONTEXT.md`
+- global `~/.codex/AGENTS.md`, local `AGENTS.md` if present, and `AI_CONTEXT.md`
 - relevant source files and docs named in `ФАЙЛЫ`
 
 Codex can read additional repository files when needed to find the owning layer.
 Do not give Codex `.env`, `node_modules`, generated build artifacts, or
 unrelated files.
+
+For branching, commits, pull requests, or graph/diagram work, include
+`docs/guides/agent-git-and-graph-workflow.md` and the relevant local skill under
+`.agents/skills/`.
 
 ### NotebookLM
 
@@ -188,26 +191,15 @@ unbounded context for Codex.
 
 ---
 
-## Task Master Commands
+## Linear Status Rules
 
-```bash
-# Optional alias:
-echo 'alias tm="PATH=\"/opt/homebrew/bin:$HOME/.bun/bin:$PATH\" npx -y -p node@22 -p task-master-ai task-master"' >> ~/.zshrc
-
-tm list
-tm next
-tm show <id>
-tm set-status --id=<id> --status=in-progress
-tm set-status --id=<id> --status=done
-```
-
-Important:
-
-- Do not use `tm add` in tickets; this command is not available.
-- `tm add-task --prompt="..."` requires a working AI provider and may fail.
-- Do not hand-edit `.taskmaster/tasks/tasks.json`.
-- If a new task cannot be created, reuse an existing matching ID or finish the
-  work and report that Task Master was not updated.
+- Use Linear as the live backlog/status source.
+- Do not silently mutate Linear when the current task is only local code/docs
+  work.
+- If Linear is unavailable, finish the local work and report that status was not
+  updated.
+- If Linear conflicts with `AI_CONTEXT.md` or runtime evidence, explain the
+  conflict and recommend the safer priority.
 
 ---
 
@@ -230,14 +222,10 @@ Important:
 ```text
 Prediction system for Polymarket/
 ├── GEM_PROMPT.md      <- Gemini Manager Gem instructions
-├── AGENTS.md          <- Codex operating rules
+├── AGENTS.md          <- optional local Codex operating rules if restored
 ├── AI_CONTEXT.md      <- compact current context router
 ├── WORKFLOW.md        <- active AI workflow
-├── CLAUDE.md          <- deprecated stub; not active workflow
 ├── STATE.md           <- current status and backlog
 ├── CONTEXT.md         <- architecture and API contracts
-├── STRATEGY.md        <- intended trading policy
-└── .taskmaster/
-    ├── tasks/tasks.json
-    └── docs/prd.txt
+└── STRATEGY.md        <- intended trading policy
 ```

@@ -5,7 +5,7 @@ Local research and trading-support dashboard for Polymarket tweet-count bracket 
 The project estimates the true probability of Elon Musk post-count brackets using a Gamma-Poisson model, compares that probability with Polymarket prices, and helps Maksym make disciplined manual BUY/SKIP decisions. The system is read-only for exchange APIs and does not place orders.
 
 **Status:** active trading support, Mode B manual execution
-**Current focus:** prove or disprove a tradable edge on real data, then automate live-paper evidence collection.
+**Current focus:** resolve `NO-ALPHA` / execution-data gaps and restart paper-only forward evidence collection only when the scheduler loop is explicitly supervised.
 
 ## What This Project Does
 
@@ -29,14 +29,14 @@ Use these documents as the source of truth:
 5. `REQ.md` - product requirements and acceptance criteria
 6. `TDD.md` - validation, regression, and calibration strategy
 7. `DESIGN.md` - dashboard UI guidance, only for UI work
-8. `AGENTS.md` - AI coding-agent operating rules
-9. `GEM_PROMPT.md` and `WORKFLOW.md` - Gemini Manager workflow and Codex ticket format
+8. `GEM_PROMPT.md` and `WORKFLOW.md` - Gemini Manager workflow, Linear planning, and Codex ticket format
+9. Global `~/.codex/AGENTS.md`, plus a local `AGENTS.md` only if this worktree restores one - AI coding-agent operating rules
 
 ## AI Workflow
 
 Active workflow:
 
-1. Gemini Gem "Polymarket Manager" reads current context, Task Master, and
+1. Gemini Gem "Polymarket Manager" reads current context, Linear, and
    research, then writes Codex tickets.
 2. Codex implements, validates, updates required context docs, and creates one
    focused task commit when validation passes and the ticket allows it.
@@ -48,7 +48,7 @@ Codex tickets.
 
 ## Current Validation Snapshot
 
-Last local verification:
+Last documented code verification (not rerun in this docs-only pass):
 
 ```bash
 python3 -m pytest backend/tests/unit backend/tests/integration -q
@@ -69,20 +69,32 @@ Backtest headline results from the current dataset:
 
 These results do not prove stable profitability. The live validation target remains at least 50 resolved BUY decisions with positive net PnL after fees, spread, slippage, and manual execution delay.
 
+Read-only runtime audit on 2026-06-21:
+
+- Backend `/health` is `ok`, but `/api/scheduler-health` is `stale`.
+- The continuous `paper_scheduler` loop is not proven running; `signal_history`
+  freshness alone is not enough to claim all-day collection.
+- Latest recorded scheduler run: `2026-06-16T01:09:25.544361+00:00`.
+- `signal_history`: 9744 rows, 194 markets, 156 actionable rows.
+- Paper trades: 45 total, 43 resolved, 2 open, PnL `$215.89`; paper accounting
+  is not reconciled (`bankroll_delta=-27.70`).
+
 Current fitted live prior from `backend.data.historical_rates.load_model()`:
 
-- `alpha=6.4137`
-- `beta=4.5933`
-- `E[lambda]=1.3963` tweets/effective-hour
+- `alpha=6.3464`
+- `beta=4.5443`
+- `E[lambda]=1.3966` tweets/effective-hour
+- `reference_date=2026-06-21`
 
 The older `5.2082 / 3.8610` values in `backend/engine/rate_model.py` are fallback constants, not the active fitted model.
+The `6.4137 / 4.5933` values are a historical 2026-06-05 fit, not the current 2026-06-21 live-prior snapshot.
 
 Current profitability-first critical path:
 
 1. `#78 BT-06` - honest walk-forward replay after count fixes.
 2. `#70 ALPHA-02` - stratified alpha test by window phase on real fixtures.
 3. `#79 CALIB-04` - Gemini calibration decision if math changes are needed.
-4. `#71 SCHED-01` - continuous live-paper scheduler after the evidence path is clear, or earlier only when forward data collection is explicitly prioritized.
+4. `SCHED-01` - continuous live-paper scheduler after the evidence path is clear, or earlier only when forward data collection is explicitly prioritized and `/api/scheduler-health` proves a fresh scheduler run.
 
 Count semantics note (critical for tweet-count markets):
 
