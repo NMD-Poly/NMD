@@ -30,7 +30,10 @@ Use these documents as the source of truth:
 6. `TDD.md` - validation, regression, and calibration strategy
 7. `DESIGN.md` - dashboard UI guidance, only for UI work
 8. `GEM_PROMPT.md` and `WORKFLOW.md` - Gemini Manager workflow, Linear planning, and Codex ticket format
-9. Global `~/.codex/AGENTS.md`, plus a local `AGENTS.md` only if this worktree restores one - AI coding-agent operating rules
+9. Global `~/.codex/AGENTS.md` plus local `AGENTS.md` - AI coding-agent
+   operating rules and loop-coding defaults
+10. `docs/guides/loop-coding-protocol.md` - autonomous multi-agent workflow
+    for non-trivial Codex tasks
 
 ## AI Workflow
 

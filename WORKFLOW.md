@@ -178,6 +178,12 @@ For branching, commits, pull requests, or graph/diagram work, include
 `docs/guides/agent-git-and-graph-workflow.md` and the relevant local skill under
 `.agents/skills/`.
 
+For non-trivial Codex tasks, include `AGENTS.md` and
+`docs/guides/loop-coding-protocol.md`. Codex should use loop coding by default:
+maintain a compact context snapshot, delegate independent work to focused
+subagents, update Linear at stage boundaries or blockers, and complete review
+plus verification gates before reporting ready.
+
 ### NotebookLM
 
 Use for:

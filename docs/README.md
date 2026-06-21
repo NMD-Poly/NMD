@@ -9,6 +9,15 @@ snapshots; they are not automatically live instructions.
 
 ## Current / Active
 
+- `docs/guides/loop-coding-protocol.md` - active default operating protocol
+  for non-trivial Codex loop-coding work with subagents, Linear, validation,
+  failure handling, and context hygiene.
+- `docs/guides/agent-git-and-graph-workflow.md` - active Git, task branch,
+  commit/PR permission, handoff, and graph workflow for agents.
+- `docs/guides/agent-handoff-and-pr-template.md` - active template for final
+  Codex reports, draft PR descriptions, blocker reports, and handoff notes.
+- `docs/tickets/LINEAR-loop-coding-template.md` - active Linear issue template
+  for tasks that should be safe for autonomous loop-coding execution.
 - `docs/audits/2026-06-06-variable-provenance-audit.md` - current math and
   variable provenance audit. Still requires CALIB-04 / Gemini decision before
   changing prior or pooling math.
