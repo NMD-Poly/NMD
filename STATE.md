@@ -85,6 +85,11 @@
   events for readonly review. Latest local API smoke: active-only `limit=500`
   returned `88` rows / `4` slugs; recent-closed mode returned `252` rows /
   `14` slugs, including June 22-24, June 16-23, and June 20-22 closed events.
+- ✅ **TEE-30 EventPicker grouping**: EventPicker now groups markets by
+  `market.slug` first and derives labels/window days from `start_date` /
+  `close_date` when available, with question parsing kept as fallback. Older
+  closed-style rows like `Will Elon tweet less than 40 times?` now stay in one
+  event row when they share an event slug.
 - 🤖 **AI workflow**: Gemini Gem "Polymarket Manager" формирует Codex-тикеты; Codex реализует, валидирует, обновляет контекст и делает task commit после зелёной проверки, если тикет разрешает.
 - Ветка разработки: `feature/accuracy-improvements`
 

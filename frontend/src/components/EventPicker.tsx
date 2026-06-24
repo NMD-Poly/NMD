@@ -28,6 +28,54 @@ function parsePeriodLabel(question: string): string {
   return 'Unknown period';
 }
 
+function eventKey(market: Market): string {
+  return market.slug || parsePeriodKey(market.question);
+}
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+function parseMarketDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const normalized = value.includes('T') ? value : `${value}T16:00:00Z`;
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function monthDay(date: Date): string {
+  return `${MONTH_NAMES[date.getUTCMonth()]} ${date.getUTCDate()}`;
+}
+
+function dateRangeLabel(start: Date, close: Date): string {
+  const startYear = start.getUTCFullYear();
+  const closeYear = close.getUTCFullYear();
+  if (startYear !== closeYear) {
+    return `${monthDay(start)}, ${startYear} – ${monthDay(close)}, ${closeYear}`;
+  }
+  return `${monthDay(start)} – ${monthDay(close)}, ${closeYear}`;
+}
+
+function periodLabel(market: Market): string {
+  const start = parseMarketDate(market.start_date);
+  const close = parseMarketDate(market.close_date);
+  if (start && close) {
+    return dateRangeLabel(start, close);
+  }
+  return parsePeriodLabel(market.question);
+}
+
 function bracketSortKey(question: string): number {
   const m = question.match(/post\s+(\d+)/i);
   return m ? parseInt(m[1]) : 0;
@@ -38,9 +86,12 @@ function detectWindowDays(markets: Market[]): number {
   if (!m) return 0;
 
   if (m.start_date && m.close_date) {
-    const close = m.close_date.includes('T') ? m.close_date : `${m.close_date}T16:00:00Z`;
-    const diffMs = new Date(close).getTime() - new Date(m.start_date).getTime();
-    return Math.round(diffMs / (1000 * 3600 * 24));
+    const start = parseMarketDate(m.start_date);
+    const close = parseMarketDate(m.close_date);
+    if (start && close) {
+      const diffMs = close.getTime() - start.getTime();
+      return Math.round(diffMs / (1000 * 3600 * 24));
+    }
   }
 
   // Fallback: rough count from question "from May 7 to May 9" → ~2 days
@@ -57,11 +108,11 @@ function detectWindowDays(markets: Market[]): number {
 export function groupByEvent(markets: Market[]): TweetCountEvent[] {
   const map = new Map<string, TweetCountEvent>();
   for (const m of markets) {
-    const key = parsePeriodKey(m.question);
+    const key = eventKey(m);
     if (!map.has(key)) {
       map.set(key, {
         periodKey: key,
-        periodLabel: parsePeriodLabel(m.question),
+        periodLabel: periodLabel(m),
         closeDate: m.close_date,
         windowDays: 0,
         markets: [],
