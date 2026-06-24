@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Market } from '../api/client';
-import { groupByEvent } from './EventPicker';
+import {
+  eventToSelect,
+  filterEventsForTab,
+  groupByEvent,
+  resolveActiveTab,
+  visibleTabsForEvents,
+} from './EventPicker';
 
 function market(overrides: Partial<Market>): Market {
   return {
@@ -101,5 +107,40 @@ describe('groupByEvent', () => {
       '0xclosed-less',
       '0xclosed-between',
     ]);
+  });
+
+  it('falls back to a visible tab when the active tab disappears after refetch', () => {
+    const weeklyEvents = groupByEvent([
+      market({
+        id: '0xweekly',
+        question: 'Will Elon Musk post 0-19 tweets from June 19 to June 26, 2026?',
+        close_date: '2026-06-26T16:00:00Z',
+        start_date: '2026-06-19T16:00:00Z',
+        slug: 'elon-musk-of-tweets-june-19-june-26',
+      }),
+    ]);
+
+    const visibleTabs = visibleTabsForEvents(weeklyEvents);
+    const effectiveTab = resolveActiveTab('2d', visibleTabs);
+
+    expect(visibleTabs.map((tab) => tab.id)).toEqual(['all', '7d']);
+    expect(effectiveTab).toBe('all');
+    expect(filterEventsForTab(weeklyEvents, effectiveTab)).toHaveLength(1);
+  });
+
+  it('selects the first filtered event when the current selection disappeared', () => {
+    const weeklyEvents = groupByEvent([
+      market({
+        id: '0xweekly',
+        close_date: '2026-06-26T16:00:00Z',
+        start_date: '2026-06-19T16:00:00Z',
+        slug: 'elon-musk-of-tweets-june-19-june-26',
+      }),
+    ]);
+
+    expect(eventToSelect('missing-event', weeklyEvents)?.periodKey).toBe(
+      'elon-musk-of-tweets-june-19-june-26',
+    );
+    expect(eventToSelect('elon-musk-of-tweets-june-19-june-26', weeklyEvents)).toBeNull();
   });
 });

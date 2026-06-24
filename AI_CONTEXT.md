@@ -127,13 +127,14 @@ TEE-24 local collector recovery status:
   `quote_snapshot=57`, `fill_metadata=57`, `idealized_pnl=207.88`, and
   `execution_net_pnl=null`. Treat this as a promotion blocker, not as proof of
   executable edge.
-- TEE-27/TEE-28/TEE-30 changed the Musk market discovery and EventPicker
+- TEE-27/TEE-28/TEE-29/TEE-30 changed the Musk market discovery and EventPicker
   contract for the dashboard: `/api/markets?musk_only=true` applies `limit`
   without splitting event-slug bracket groups, EventPicker requests
   `include_recent_closed=true&recent_closed_days=14` for readonly recent
   closed periods, and EventPicker groups by `market.slug` before falling back to
-  question parsing. Direct backend/scheduler callers remain opt-in for recent
-  closed events.
+  question parsing. EventPicker also resolves stale filter tabs/selected events
+  after refetch instead of showing a false empty state. Direct backend/scheduler
+  callers remain opt-in for recent closed events.
 - `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py --use-backend-backup
   --backend-base-url http://127.0.0.1:8000` now runs against a backend-created
   snapshot while the backend owns the live DuckDB file. Latest live result:

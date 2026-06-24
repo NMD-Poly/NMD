@@ -90,6 +90,10 @@
   `close_date` when available, with question parsing kept as fallback. Older
   closed-style rows like `Will Elon tweet less than 40 times?` now stay in one
   event row when they share an event slug.
+- ✅ **TEE-29 EventPicker tab reset**: EventPicker now derives an effective
+  visible tab when the previous tab disappears after refetch, so stale filters
+  like `2d` no longer show `No active markets` while `All` or `7d` has events.
+  If the selected event vanished, the first filtered event is selected.
 - 🤖 **AI workflow**: Gemini Gem "Polymarket Manager" формирует Codex-тикеты; Codex реализует, валидирует, обновляет контекст и делает task commit после зелёной проверки, если тикет разрешает.
 - Ветка разработки: `feature/accuracy-improvements`
 

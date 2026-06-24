@@ -132,15 +132,56 @@ function hoursUntil(closeDate: string): number {
   return (new Date(normalized).getTime() - Date.now()) / 3_600_000;
 }
 
-type FilterTab = 'all' | '2d' | '7d' | '8d' | 'monthly';
+export type FilterTab = 'all' | '2d' | '7d' | '8d' | 'monthly';
 
-const TABS: { id: FilterTab; label: string; matches: (days: number) => boolean }[] = [
+type EventFilterTab = { id: FilterTab; label: string; matches: (days: number) => boolean };
+
+const TABS: EventFilterTab[] = [
   { id: 'all', label: 'All', matches: () => true },
   { id: '2d', label: '2-Day', matches: (days) => days === 2 },
   { id: '7d', label: '7-Day', matches: (days) => days === 7 },
   { id: '8d', label: '8-Day', matches: (days) => days === 8 },
   { id: 'monthly', label: 'Monthly', matches: (days) => days >= 20 },
 ];
+
+function matchesTab(e: TweetCountEvent, tab: EventFilterTab): boolean {
+  return tab.matches(e.windowDays);
+}
+
+export function visibleTabsForEvents(allEvents: TweetCountEvent[]): EventFilterTab[] {
+  return TABS.filter((t) => t.id === 'all' || allEvents.some((e) => matchesTab(e, t)));
+}
+
+export function resolveActiveTab(
+  activeTab: FilterTab,
+  visibleTabs: EventFilterTab[],
+): FilterTab {
+  return visibleTabs.some((tab) => tab.id === activeTab) ? activeTab : 'all';
+}
+
+export function filterEventsForTab(
+  allEvents: TweetCountEvent[],
+  activeTab: FilterTab,
+): TweetCountEvent[] {
+  if (activeTab === 'all') {
+    return allEvents;
+  }
+  const tab = TABS.find((t) => t.id === activeTab);
+  return tab ? allEvents.filter((e) => matchesTab(e, tab)) : [];
+}
+
+export function eventToSelect(
+  selectedKey: string | null,
+  filteredEvents: TweetCountEvent[],
+): TweetCountEvent | null {
+  if (filteredEvents.length === 0) {
+    return null;
+  }
+  if (selectedKey !== null && filteredEvents.some((event) => event.periodKey === selectedKey)) {
+    return null;
+  }
+  return filteredEvents[0];
+}
 
 interface Props {
   selectedKey: string | null;
@@ -163,24 +204,22 @@ export function EventPicker({ selectedKey, onSelect }: Props) {
 
   const allEvents = groupByEvent(markets);
 
-  function matchesTab(e: TweetCountEvent, tab: (typeof TABS)[number]): boolean {
-    return tab.matches(e.windowDays);
-  }
-
   // Only show tabs that have matching events
-  const visibleTabs = TABS.filter((t) => t.id === 'all' || allEvents.some((e) => matchesTab(e, t)));
+  const visibleTabs = visibleTabsForEvents(allEvents);
+  const effectiveActiveTab = resolveActiveTab(activeTab, visibleTabs);
 
-  const filtered =
-    activeTab === 'all'
-      ? allEvents
-      : allEvents.filter((e) => {
-          const tab = TABS.find((t) => t.id === activeTab);
-          return tab ? matchesTab(e, tab) : false;
-        });
+  const filtered = filterEventsForTab(allEvents, effectiveActiveTab);
 
   useEffect(() => {
-    if (selectedKey === null && filtered.length > 0) {
-      onSelect(filtered[0]);
+    if (activeTab !== effectiveActiveTab) {
+      setActiveTab(effectiveActiveTab);
+    }
+  }, [activeTab, effectiveActiveTab]);
+
+  useEffect(() => {
+    const nextEvent = eventToSelect(selectedKey, filtered);
+    if (nextEvent) {
+      onSelect(nextEvent);
     }
   }, [filtered, onSelect, selectedKey]);
 
@@ -194,7 +233,7 @@ export function EventPicker({ selectedKey, onSelect }: Props) {
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`rounded-pill px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors ${
-                activeTab === tab.id
+                effectiveActiveTab === tab.id
                   ? 'bg-white text-canvas font-semibold'
                   : 'text-gray-500 hover:bg-white/[0.04] hover:text-gray-300'
               }`}
