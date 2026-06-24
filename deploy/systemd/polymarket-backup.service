@@ -1,0 +1,23 @@
+[Unit]
+Description=Polymarket Musk DuckDB backup through backend API
+Requires=polymarket-backend.service
+After=network-online.target polymarket-backend.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=polymarket
+Group=polymarket
+WorkingDirectory=/opt/polymarket
+EnvironmentFile=/etc/polymarket/polymarket.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/polymarket/.venv/bin/python -m backend.scripts.trigger_backup --base-url http://127.0.0.1:8000
+
+# The service calls the backend writer boundary. It must not open DuckDB.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

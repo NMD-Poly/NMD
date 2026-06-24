@@ -1,0 +1,26 @@
+[Unit]
+Description=Polymarket Musk paper trading backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=polymarket
+Group=polymarket
+WorkingDirectory=/opt/polymarket
+EnvironmentFile=/etc/polymarket/polymarket.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/polymarket/.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Backend is the only DuckDB writer. Keep the scheduler as an API client.
+ReadWritePaths=/var/lib/polymarket /var/log/polymarket
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

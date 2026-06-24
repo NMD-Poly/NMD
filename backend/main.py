@@ -13,13 +13,16 @@ from dotenv import load_dotenv
 
 from backend.db import close_db
 from backend.routes import (
+    admin,
     count_signals,
     decisions,
     estimates,
     markets,
     paper_trades,
+    scheduler_health,
     signals,
     tweets,
+    trading_readiness,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -28,7 +31,34 @@ logger = logging.getLogger(__name__)
 load_dotenv()
 
 _security = HTTPBearer(auto_error=False)
-_API_KEY = os.environ.get("API_KEY", "")
+
+
+def _is_production() -> bool:
+    return os.environ.get("ENVIRONMENT", "development").strip().lower() in {
+        "prod",
+        "production",
+    }
+
+
+def _load_api_key() -> str:
+    api_key = os.environ.get("API_KEY", "").strip()
+    if _is_production() and not api_key:
+        raise RuntimeError("API_KEY must be set when ENVIRONMENT=production")
+    return api_key
+
+
+def _load_cors_origins() -> list[str]:
+    raw_origins = os.environ.get("CORS_ALLOW_ORIGINS", "")
+    origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
+    if origins:
+        return origins
+    if _is_production():
+        return []
+    return ["http://localhost:5173", "http://localhost:3000"]
+
+
+_API_KEY = _load_api_key()
+_CORS_ALLOW_ORIGINS = _load_cors_origins()
 
 
 def verify_api_key(
@@ -58,7 +88,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=_CORS_ALLOW_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -66,6 +96,12 @@ app.add_middleware(
 
 api_auth = [Depends(verify_api_key)]
 
+app.include_router(
+    admin.router,
+    prefix="/api",
+    tags=["Admin"],
+    dependencies=api_auth,
+)
 app.include_router(
     markets.router,
     prefix="/api",
@@ -106,6 +142,18 @@ app.include_router(
     paper_trades.router,
     prefix="/api",
     tags=["Paper Trades"],
+    dependencies=api_auth,
+)
+app.include_router(
+    scheduler_health.router,
+    prefix="/api",
+    tags=["Scheduler Health"],
+    dependencies=api_auth,
+)
+app.include_router(
+    trading_readiness.router,
+    prefix="/api",
+    tags=["Trading Readiness"],
     dependencies=api_auth,
 )
 

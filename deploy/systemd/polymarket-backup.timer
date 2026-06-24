@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Polymarket Musk DuckDB backup daily
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=10min
+Persistent=true
+Unit=polymarket-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -16,6 +16,7 @@ upstream rewrites.
 Public surface kept intentionally tiny:
     submit_order(signal: SignalPayload) -> OrderReceipt
     is_auto_enabled() -> bool
+    is_live_execution_available() -> bool
 
 Importing this module has zero side effects. Nothing else in the codebase
 calls `submit_order()` today; if a caller appears it will fail loudly with
@@ -62,6 +63,16 @@ def is_auto_enabled() -> bool:
     by accident. The check is environment-based; no static config.
     """
     return os.getenv("EXECUTION_MODE", "MANUAL").upper() == "AUTO"
+
+
+def is_live_execution_available() -> bool:
+    """True only after real CLOB signing/submission is implemented.
+
+    This is deliberately hard-coded false while `submit_order()` is a stub.
+    Future live execution work must change this in the same patch that wires
+    signing and order submission.
+    """
+    return False
 
 
 def submit_order(signal: SignalPayload) -> OrderReceipt:

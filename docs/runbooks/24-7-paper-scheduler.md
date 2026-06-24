@@ -337,6 +337,26 @@ If paper accounting is unreconciled, compare `paper_bankroll`,
 forward PnL statistics. Treat `stale` as a collection outage or a
 market-discovery gap until proven otherwise.
 
+For the current accounting attribution, prefer a backend-created backup:
+
+```bash
+PYTHONPATH=. python3 backend/scripts/paper_accounting_report.py \
+  --use-backend-backup \
+  --backend-base-url http://127.0.0.1:8000 \
+  --json
+```
+
+If the report returns `unreconciled_legacy_delta`, current `paper_trades` rows
+do not explain the stored `paper_bankroll`. Do not repair the bankroll from
+that status alone; the current schema has no immutable paper ledger or
+deleted-row history, so any repair is an explicit operator decision.
+
+For local development, if `DUCKDB_BACKUP_DIR` is unset and `ENVIRONMENT` is not
+production, the backend backup route writes snapshots under `.scratch/backups`.
+Production must set `DUCKDB_BACKUP_DIR` explicitly. If the configured target is
+invalid or unwritable, `/api/admin/duckdb-backup` returns a structured 500 with
+the invalid path and an operator-readable message.
+
 For expired or duplicate open paper trades, start with the read-only preview:
 
 ```bash
@@ -483,11 +503,16 @@ have a verified backup and explicitly intend to discard local paper evidence.
 Before any real-money discussion:
 
 ```bash
-PYTHONPATH=. /opt/polymarket/.venv/bin/python backend/scripts/evaluate_gonogo.py
+PYTHONPATH=. /opt/polymarket/.venv/bin/python backend/scripts/evaluate_gonogo.py \
+  --use-backend-backup \
+  --backend-base-url http://127.0.0.1:8000
 PYTHONPATH=. /opt/polymarket/.venv/bin/python backend/tests/backtest/backtest_count_signals.py
 PYTHONPATH=. /opt/polymarket/.venv/bin/python backend/scripts/alpha_test.py
 PYTHONPATH=. /opt/polymarket/.venv/bin/python backend/scripts/policy_grid_search.py
 ```
+
+Use the direct `evaluate_gonogo.py` DB read only when the backend is stopped or
+the target database is an existing backup passed with `--snapshot-db`.
 
 Stop and request a decision if these diagnostics still show `NO-ALPHA`,
 `NO_VALIDATED_POLICY`, insufficient resolved BUYs, or non-positive net PnL after

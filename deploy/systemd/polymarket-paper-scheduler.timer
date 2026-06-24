@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Polymarket Musk paper-only scheduler every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+Persistent=true
+Unit=polymarket-paper-scheduler.service
+
+[Install]
+WantedBy=timers.target

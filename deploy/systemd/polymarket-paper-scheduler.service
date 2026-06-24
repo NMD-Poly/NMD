@@ -1,0 +1,24 @@
+[Unit]
+Description=Polymarket Musk paper-only scheduler cycle
+Requires=polymarket-backend.service
+After=network-online.target polymarket-backend.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=polymarket
+Group=polymarket
+WorkingDirectory=/opt/polymarket
+EnvironmentFile=/etc/polymarket/polymarket.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/polymarket/.venv/bin/python -m backend.scripts.paper_scheduler --backend-url ${PAPER_SCHEDULER_BACKEND_URL} --apply
+
+# This unit must never open DuckDB directly or place exchange orders. It only
+# calls authenticated backend paper endpoints.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
