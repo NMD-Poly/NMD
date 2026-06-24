@@ -118,6 +118,9 @@ data/**/*.json.bak
 *.log
 *.tmp
 .tmp/
+.scratch/
+.playwright-cli/
+output/
 temp/
 tmp/
 commit_all.sh
