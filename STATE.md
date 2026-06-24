@@ -78,6 +78,13 @@
   exceed the numeric limit to finish the group that crosses the cutoff. Latest
   local smoke check: default response `62` rows / `3` slugs, `limit=500`
   response `88` rows / `4` slugs, `0` partial default groups vs `limit=500`.
+- ✅ **TEE-27 recent closed events**: EventPicker's Musk market request now asks
+  for `include_recent_closed=true&recent_closed_days=14`. Backend discovery
+  keeps scheduler/direct callers opt-in, filters XTracker closed trackings to
+  the bounded window, sorts active/future events first, then recent closed
+  events for readonly review. Latest local API smoke: active-only `limit=500`
+  returned `88` rows / `4` slugs; recent-closed mode returned `252` rows /
+  `14` slugs, including June 22-24, June 16-23, and June 20-22 closed events.
 - 🤖 **AI workflow**: Gemini Gem "Polymarket Manager" формирует Codex-тикеты; Codex реализует, валидирует, обновляет контекст и делает task commit после зелёной проверки, если тикет разрешает.
 - Ветка разработки: `feature/accuracy-improvements`
 

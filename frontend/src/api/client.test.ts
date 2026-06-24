@@ -38,7 +38,12 @@ describe('PolymarketAPI market requests', () => {
     await api.getMarkets({ musk_only: true });
 
     expect(axiosMocks.get).toHaveBeenCalledWith('/markets', {
-      params: { limit: 500, musk_only: true },
+      params: {
+        include_recent_closed: true,
+        limit: 500,
+        musk_only: true,
+        recent_closed_days: 14,
+      },
     });
   });
 });

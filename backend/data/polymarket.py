@@ -16,7 +16,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -29,6 +29,7 @@ ELON_TWEETS_SERIES_SLUG = "elon-tweets"
 REQUEST_TIMEOUT = 10.0
 MAX_RETRIES = 3
 MIN_TAG_MARKETS_BEFORE_SERIES_FALLBACK = 3
+DEFAULT_RECENT_CLOSED_EVENT_DAYS = 14
 
 MUSK_KEYWORDS = [
     "elon", "musk", "tesla", "spacex", "doge", "dogecoin",
@@ -304,19 +305,37 @@ def _normalize_bracket_label(question: str) -> str | None:
     return None
 
 
-def _tracking_is_open(tracking: dict, now: datetime) -> bool:
-    """Return whether an XTracker tracking can still map to an open event."""
+def _tracking_end_datetime(tracking: dict) -> datetime | None:
     end_raw = (
         tracking.get("endDate")
         or tracking.get("endTime")
         or tracking.get("periodEnd")
         or tracking.get("end")
     )
-    end_dt = _parse_gamma_datetime(str(end_raw) if end_raw else None)
-    return end_dt is None or end_dt > now
+    return _parse_gamma_datetime(str(end_raw) if end_raw else None)
 
 
-async def _fetch_musk_slugs_from_xtracker_with_diagnostics() -> _SlugDiscoveryResult:
+def _tracking_is_open_or_recently_closed(
+    tracking: dict,
+    now: datetime,
+    *,
+    include_recent_closed: bool,
+    recent_closed_days: int,
+) -> bool:
+    end_dt = _tracking_end_datetime(tracking)
+    if end_dt is None or end_dt > now:
+        return True
+    if not include_recent_closed or recent_closed_days <= 0:
+        return False
+    earliest_close = now - timedelta(days=recent_closed_days)
+    return earliest_close <= end_dt <= now
+
+
+async def _fetch_musk_slugs_from_xtracker_with_diagnostics(
+    *,
+    include_recent_closed: bool = False,
+    recent_closed_days: int = 0,
+) -> _SlugDiscoveryResult:
     """Return current/future event slugs for @elonmusk from XTracker trackings."""
     now = datetime.now(timezone.utc)
     url = f"{XTRACKER_API}/users/elonmusk/trackings"
@@ -329,7 +348,14 @@ async def _fetch_musk_slugs_from_xtracker_with_diagnostics() -> _SlugDiscoveryRe
             slugs: list[str] = []
             seen: set[str] = set()
             for t in trackings:
-                if not isinstance(t, dict) or not _tracking_is_open(t, now):
+                if not isinstance(t, dict):
+                    continue
+                if not _tracking_is_open_or_recently_closed(
+                    t,
+                    now,
+                    include_recent_closed=include_recent_closed,
+                    recent_closed_days=recent_closed_days,
+                ):
                     continue
                 link = t.get("marketLink") or ""
                 if not link:
@@ -418,11 +444,31 @@ def _market_closes_after_now(market: PolymarketMarket, now: datetime) -> bool:
     return close_dt is not None and close_dt > now
 
 
+def _market_closes_after_now_or_recently(
+    market: PolymarketMarket,
+    now: datetime,
+    *,
+    include_recent_closed: bool,
+    recent_closed_days: int,
+) -> bool:
+    close_dt = _parse_gamma_datetime(market.close_date)
+    if close_dt is None:
+        return False
+    if close_dt > now:
+        return True
+    if not include_recent_closed or recent_closed_days <= 0:
+        return False
+    earliest_close = now - timedelta(days=recent_closed_days)
+    return earliest_close <= close_dt <= now
+
+
 def _markets_from_events(
     events: list[dict],
     *,
     now: datetime,
     seen: set[str] | None = None,
+    include_recent_closed: bool = False,
+    recent_closed_days: int = 0,
 ) -> list[PolymarketMarket]:
     out: list[PolymarketMarket] = []
     seen = seen if seen is not None else set()
@@ -436,7 +482,12 @@ def _markets_from_events(
             m = _parse_market(raw, event_slug=slug)
             if m is None or m.id in seen:
                 continue
-            if not _market_closes_after_now(m, now):
+            if not _market_closes_after_now_or_recently(
+                m,
+                now,
+                include_recent_closed=include_recent_closed,
+                recent_closed_days=recent_closed_days,
+            ):
                 continue
             if not _is_tweet_count_market(m.question):
                 continue
@@ -504,8 +555,12 @@ async def _fetch_musk_markets_from_gamma() -> list[PolymarketMarket]:
     return result.markets
 
 
-async def fetch_musk_markets() -> list[PolymarketMarket]:
-    """Fetch all open @elonmusk tweet-count markets.
+async def fetch_musk_markets(
+    *,
+    include_recent_closed: bool = False,
+    recent_closed_days: int = 0,
+) -> list[PolymarketMarket]:
+    """Fetch all open @elonmusk tweet-count markets, optionally recent closed ones.
 
     Strategy:
     1. Gamma elon-tweets series plus tag fallback (primary — no geo-block)
@@ -522,7 +577,10 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
     # Gamma series currently covers weekly events; XTracker is needed for
     # overlapping short-window and monthly slug discovery. The helper filters
     # historical trackings before we fetch event payloads.
-    xtracker_result = await _fetch_musk_slugs_from_xtracker_with_diagnostics()
+    xtracker_result = await _fetch_musk_slugs_from_xtracker_with_diagnostics(
+        include_recent_closed=include_recent_closed,
+        recent_closed_days=recent_closed_days,
+    )
     xtracker_slugs = xtracker_result.slugs
 
     seen: set[str] = {m.id for m in gamma_markets}
@@ -540,7 +598,12 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
             for m in result:
                 if m.id in seen:
                     continue
-                if not _market_closes_after_now(m, now):
+                if not _market_closes_after_now_or_recently(
+                    m,
+                    now,
+                    include_recent_closed=include_recent_closed,
+                    recent_closed_days=recent_closed_days,
+                ):
                     continue
                 if not _is_tweet_count_market(m.question):
                     continue
@@ -559,16 +622,31 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
             )
         logger.warning("No open Musk tweet-count markets found via Gamma or XTracker")
 
-    # Sort: soonest closing first (highest urgency for trading)
-    all_markets.sort(key=lambda m: m.close_date or "9999")
-    logger.info("Fetched %d total open Musk tweet-count markets", len(all_markets))
+    # Sort open/future events first for trading workflow, then recent closed
+    # events newest-first for readonly review.
+    all_markets.sort(key=lambda m: _musk_market_sort_key(m, now))
+    logger.info("Fetched %d total Musk tweet-count markets", len(all_markets))
     return all_markets
+
+
+def _musk_market_sort_key(
+    market: PolymarketMarket,
+    now: datetime,
+) -> tuple[int, float, str, str]:
+    close_dt = _parse_gamma_datetime(market.close_date)
+    if close_dt is None:
+        return (0, float("inf"), market.slug or "", market.id)
+    if close_dt > now:
+        return (0, close_dt.timestamp(), market.slug or "", market.id)
+    return (1, -close_dt.timestamp(), market.slug or "", market.id)
 
 
 async def fetch_markets(
     limit: int = 50,
     musk_only: bool = False,
     keyword: str | None = None,
+    include_recent_closed: bool = False,
+    recent_closed_days: int = 0,
 ) -> list[PolymarketMarket]:
     """Fetch active Polymarket markets.
 
@@ -576,7 +654,10 @@ async def fetch_markets(
     instead of keyword-searching the general volume-sorted list.
     """
     if musk_only:
-        markets = await fetch_musk_markets()
+        markets = await fetch_musk_markets(
+            include_recent_closed=include_recent_closed,
+            recent_closed_days=recent_closed_days,
+        )
         if keyword:
             markets = [m for m in markets if keyword.lower() in m.question.lower()]
         return _limit_complete_event_groups(markets, limit=limit)

@@ -1,6 +1,7 @@
 """Tests for Polymarket Gamma market parsing."""
 
 import asyncio
+from datetime import datetime, timezone
 
 import pytest
 
@@ -595,7 +596,11 @@ def test_fetch_markets_musk_only_keeps_complete_event_groups_when_limited(
             slug=slug,
         )
 
-    async def fake_fetch_musk_markets() -> list[polymarket.PolymarketMarket]:
+    async def fake_fetch_musk_markets(
+        *,
+        include_recent_closed: bool = False,
+        recent_closed_days: int = 0,
+    ) -> list[polymarket.PolymarketMarket]:
         return [
             market(
                 "0xevent-a-0",
@@ -640,3 +645,161 @@ def test_fetch_markets_musk_only_keeps_complete_event_groups_when_limited(
         "0xevent-b-1",
         "0xevent-b-2",
     ]
+
+
+def test_fetch_markets_musk_only_can_include_recent_closed_xtracker_events(
+    monkeypatch,
+) -> None:
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2999, 6, 24, 16, 0, tzinfo=timezone.utc)
+
+    def market_payload(
+        condition_id: str,
+        question: str,
+        end_date: str,
+        *,
+        active: bool,
+        closed: bool,
+        accepting_orders: bool,
+    ) -> dict:
+        return {
+            "conditionId": condition_id,
+            "question": question,
+            "outcomePrices": '["0.42", "0.58"]',
+            "endDate": end_date,
+            "active": active,
+            "closed": closed,
+            "acceptingOrders": accepting_orders,
+        }
+
+    fetched_slugs: list[str] = []
+
+    class FakeResponse:
+        def __init__(self, payload: object) -> None:
+            self.payload = payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> object:
+            return self.payload
+
+    class FakeAsyncClient:
+        def __init__(self, timeout: float) -> None:
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def get(self, url: str, params: dict | None = None) -> FakeResponse:
+            if "xtracker.polymarket.com" in url:
+                return FakeResponse(
+                    [
+                        {
+                            "marketLink": (
+                                "https://polymarket.com/event/"
+                                "elon-musk-of-tweets-june-22-june-24"
+                            ),
+                            "endDate": "2999-06-23T16:00:00Z",
+                        },
+                        {
+                            "marketLink": (
+                                "https://polymarket.com/event/"
+                                "elon-musk-of-tweets-may-31-june-7"
+                            ),
+                            "endDate": "2999-06-07T16:00:00Z",
+                        },
+                    ]
+                )
+
+            if params and params.get("series_slug") == "elon-tweets":
+                return FakeResponse(
+                    [
+                        {
+                            "slug": "elon-musk-of-tweets-june-24-july-1",
+                            "startTime": "2999-06-24T16:00:00Z",
+                            "markets": [
+                                market_payload(
+                                    "0xactive",
+                                    (
+                                        "Will Elon Musk post 0-19 tweets "
+                                        "from June 24 to July 1, 2999?"
+                                    ),
+                                    "2999-07-01T16:00:00Z",
+                                    active=True,
+                                    closed=False,
+                                    accepting_orders=True,
+                                )
+                            ],
+                        }
+                    ]
+                )
+
+            if params and params.get("tag") == "Elon Musk":
+                return FakeResponse([])
+
+            if params and params.get("slug") == "elon-musk-of-tweets-june-22-june-24":
+                fetched_slugs.append(params["slug"])
+                return FakeResponse(
+                    [
+                        {
+                            "slug": "elon-musk-of-tweets-june-22-june-24",
+                            "startTime": "2999-06-22T16:00:00Z",
+                            "markets": [
+                                market_payload(
+                                    "0xclosed-0",
+                                    (
+                                        "Will Elon Musk post 0-19 tweets "
+                                        "from June 22 to June 24, 2999?"
+                                    ),
+                                    "2999-06-23T16:00:00Z",
+                                    active=False,
+                                    closed=True,
+                                    accepting_orders=False,
+                                ),
+                                market_payload(
+                                    "0xclosed-1",
+                                    (
+                                        "Will Elon Musk post 20-39 tweets "
+                                        "from June 22 to June 24, 2999?"
+                                    ),
+                                    "2999-06-23T16:00:00Z",
+                                    active=False,
+                                    closed=True,
+                                    accepting_orders=False,
+                                ),
+                            ],
+                        }
+                    ]
+                )
+
+            if params and params.get("slug") == "elon-musk-of-tweets-may-31-june-7":
+                raise AssertionError("stale closed XTracker slug should not be fetched")
+
+            return FakeResponse([])
+
+    monkeypatch.setattr(polymarket, "datetime", FixedDateTime)
+    monkeypatch.setattr(polymarket.httpx, "AsyncClient", FakeAsyncClient)
+
+    markets = asyncio.run(
+        polymarket.fetch_markets(
+            limit=500,
+            musk_only=True,
+            include_recent_closed=True,
+            recent_closed_days=7,
+        )
+    )
+
+    assert [market.id for market in markets] == [
+        "0xactive",
+        "0xclosed-0",
+        "0xclosed-1",
+    ]
+    assert fetched_slugs == ["elon-musk-of-tweets-june-22-june-24"]
+    assert markets[1].closed is True
+    assert markets[1].is_tradable is False

@@ -264,8 +264,21 @@ export class PolymarketAPI {
     this.rootClient.interceptors.response.use((r) => r, errorHandler);
   }
 
-  async getMarkets(params?: { musk_only?: boolean; q?: string; limit?: number }): Promise<Market[]> {
-    const mergedParams = params?.musk_only ? { limit: 500, ...params } : params;
+  async getMarkets(params?: {
+    musk_only?: boolean;
+    q?: string;
+    limit?: number;
+    include_recent_closed?: boolean;
+    recent_closed_days?: number;
+  }): Promise<Market[]> {
+    const mergedParams = params?.musk_only
+      ? {
+          include_recent_closed: true,
+          limit: 500,
+          recent_closed_days: 14,
+          ...params,
+        }
+      : params;
     const response = await this.client.get('/markets', { params: mergedParams });
     return response.data;
   }

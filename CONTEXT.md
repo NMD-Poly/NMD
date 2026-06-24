@@ -155,7 +155,7 @@
 
 | Метод | Путь | Запрос | Ответ |
 |---|---|---|---|
-| GET | `/api/markets` | `?musk_only=true&limit=200` | `[Market]` — tweet-count рынки Маска; для `musk_only=true` лимит не режет последний event-slug group пополам |
+| GET | `/api/markets` | `?musk_only=true&limit=200&include_recent_closed=true&recent_closed_days=14` | `[Market]` — tweet-count рынки Маска; для `musk_only=true` лимит не режет последний event-slug group пополам, а `include_recent_closed` добавляет bounded readonly history |
 | POST | `/api/count-signals` | `CountSignalRequest` | `CountSignalResponse` ← **ГЛАВНЫЙ** |
 | GET | `/api/signal-history` | `?market_id=X&bracket=Y` | последние 200 `{recorded_at, p_model, p_market, tweets_so_far}` |
 | POST | `/api/decisions` | `{market_id, direction, p_model, p_market, decision}` | `Decision` |

@@ -2,7 +2,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 
-from backend.data.polymarket import fetch_markets, fetch_market_by_id
+from backend.data.polymarket import (
+    DEFAULT_RECENT_CLOSED_EVENT_DAYS,
+    fetch_markets,
+    fetch_market_by_id,
+)
 from backend.models.schemas import MarketResponse
 
 router = APIRouter()
@@ -48,6 +52,16 @@ async def list_markets(
         ),
     ),
     musk_only: bool = Query(False),
+    include_recent_closed: bool = Query(
+        False,
+        description="Include recent closed tweet-count events for musk_only=true.",
+    ),
+    recent_closed_days: int = Query(
+        DEFAULT_RECENT_CLOSED_EVENT_DAYS,
+        ge=0,
+        le=30,
+        description="Lookback window for include_recent_closed when musk_only=true.",
+    ),
     q: str | None = Query(None, description="Keyword filter on market question"),
 ):
     """Return active Polymarket markets ordered by volume.
@@ -56,7 +70,13 @@ async def list_markets(
     Use ?q=tesla to filter by keyword.
     """
     try:
-        markets = await fetch_markets(limit=limit, musk_only=musk_only, keyword=q)
+        markets = await fetch_markets(
+            limit=limit,
+            musk_only=musk_only,
+            keyword=q,
+            include_recent_closed=include_recent_closed,
+            recent_closed_days=recent_closed_days,
+        )
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"Polymarket API unavailable: {e}")
 
