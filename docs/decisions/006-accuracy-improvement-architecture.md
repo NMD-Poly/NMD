@@ -1,9 +1,15 @@
 # ADR-006: Accuracy Improvement Architecture
 
-**Status:** Partially implemented
+**Status:** Superseded historical reference
 **Date:** 2026-05-13
 **Deciders:** Максым (владелец)
 **Ветка:** `feature/accuracy-improvements`
+
+> Superseded by later BT-06 / ALPHA-02 / policy-grid evidence. The current
+> evidence status is `NO-ALPHA`, the live fitted prior is
+> `alpha=6.4137 beta=4.5933`, and policy defaults are tested but not
+> OOS-validated. Keep this ADR for design history; do not use its old positive
+> backtest framing as current justification.
 
 ---
 

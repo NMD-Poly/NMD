@@ -1,5 +1,10 @@
 # Gemini follow-up: τ не помог, проблема в отборе сделок (adverse selection)
 
+> Historical Gemini follow-up snapshot. It preserves the 2026-05-30 adverse
+> selection diagnosis for audit history only. Current code uses `p_final`, live
+> XTracker correction `1.0`, and the latest local alpha evidence remains
+> `NO-ALPHA`.
+
 > Продолжение запроса `2026-05-30-regime-prior-question.md`. Вставить в Gem Polymarket Architect.
 
 ## Что сделали по твоим рекомендациям

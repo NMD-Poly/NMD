@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-06-24 (TEE-25 paper state diagnostics)
+- Последнее обновление: 2026-06-24 (TEE-8 execution realism report)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -33,9 +33,9 @@
 - 🟡 **SCHED-01 / TEE-24 local**: repo-side scheduler готов; локальный dry-run
   scheduler loop восстановлен под `screen` без остановки backend listener.
   `/api/scheduler-health.scheduler.fresh=true`, последний scheduler run
-  `2026-06-24T12:55:29.160256+00:00`, и run advanced across repeated 300s
-  intervals. Общий статус всё ещё `degraded`, потому что backup отсутствует и
-  paper accounting unreconciled (`bankroll_delta=-27.70`).
+  `2026-06-24T17:42:27.890049+00:00`, и run advanced across repeated 300s
+  intervals. Общий статус всё ещё `degraded`, потому что paper accounting
+  unreconciled (`bankroll_delta=-27.70`).
 - 🟡 **TEE-25 paper state**: summary diagnostics expose
   `expired_open_count=0` after reviewed auto-resolve apply. Current live
   summary: `open_count=4`, `resolved_count=53`,
@@ -43,6 +43,36 @@
   `bankroll_delta=-27.70`. New duplicate open `(market_id, direction)` rows are
   rejected at the API boundary; remaining duplicate opens are future-period
   June 19-June 26 rows.
+- ✅ **TEE-26 backup snapshot**: local `POST /api/admin/duckdb-backup` now writes
+  backend-owned DuckDB snapshots to `.scratch/backups` when
+  `DUCKDB_BACKUP_DIR` is unset outside production. `/api/scheduler-health` now
+  reports `backup.fresh=true` after a backup. `evaluate_gonogo.py
+  --use-backend-backup` runs while the backend owns the live DB and currently
+  returns `NO_GO` on 53 samples. Overall health remains `degraded` because
+  paper accounting is unreconciled.
+- 🟡 **TEE-20 accounting drift**: `paper_accounting_report.py
+  --use-backend-backup` attributes the remaining `bankroll_delta=-27.70` to an
+  unreconciled legacy/manual/deleted-row gap. Current rows imply
+  `expected_bankroll=1201.67` from `initial_bankroll + realized_pnl -
+  open_stakes`, while `paper_config` stores `1173.97`; without an immutable
+  paper ledger or deleted-row history the exact missing row/event cannot be
+  proven. No repair was applied.
+- ✅ **TEE-5 manual fill evidence**: paper trades now carry optional manual
+  execution metadata (`manual_opened_at`, `manual_submitted_at`,
+  `manual_filled_at`, intended/filled size, actual fill price, fill status, and
+  no-fill reason). `PATCH /api/paper-trades/{id}/fill` updates this metadata
+  after manual execution; `filled` and `no_fill` states fail closed when
+  required evidence is missing. No wallet/order path was added.
+- ✅ **TEE-6 signal-trade links**: new count-signal responses expose
+  `signal_recorded_at` and `quote_snapshot_id`; frontend Paper BUY and the
+  paper scheduler pass them into new paper trades. `paper_trades` stores both
+  as nullable legacy-safe link fields, enabling joins to `signal_history` and
+  `signal_quote_snapshots` while leaving old rows explicitly unlinked.
+- ✅ **TEE-8 execution realism report**: `execution_realism_report.py` is
+  read-only and marks current paper evidence incomplete:
+  `total_trades=57`, `resolved_trades=53`, `complete_execution_count=0`,
+  `execution_completeness=0.0`, missing source/quote/fill metadata on all 57
+  rows, `idealized_pnl=207.88`, `execution_net_pnl=null`.
 - 🤖 **AI workflow**: Gemini Gem "Polymarket Manager" формирует Codex-тикеты; Codex реализует, валидирует, обновляет контекст и делает task commit после зелёной проверки, если тикет разрешает.
 - Ветка разработки: `feature/accuracy-improvements`
 
@@ -63,18 +93,19 @@
 | Фронтенд: BracketTable | ✅ Готово | p_model, edge, Kelly, direction |
 | Фронтенд: LiveCountBar | ✅ Готово | Прогресс + CI + time bar |
 | Фронтенд: AnalysisPanel | ✅ Готово | Probability bars + Recharts + BUY/SKIP |
-| Paper Trading | ⚠️ Degraded evidence mode | DuckDB + API + Dashboard + Paper BUY кнопка готовы; scheduler API cycle + health + systemd templates готовы. Локальный dry-run scheduler loop fresh под `screen`, но общий health остаётся `degraded`: backup отсутствует, paper accounting unreconciled (`bankroll_delta=-27.70`), summary reports 0 expired open rows and 1 future duplicate open group, paper trades не пишутся без `--apply`. |
+| Paper Trading | ⚠️ Degraded evidence mode | DuckDB + API + Dashboard + Paper BUY кнопка готовы; scheduler API cycle + health + systemd templates готовы. Локальный dry-run scheduler loop fresh под `screen`; backend backup is fresh after TEE-26. TEE-5 records paper-only manual fill metadata and TEE-6 links new paper trades to signal/quote evidence. Общий health остаётся `degraded`: TEE-20 attributes paper accounting drift to an unreconciled legacy gap (`bankroll_delta=-27.70`), summary reports 0 expired open rows and 1 future duplicate open group, paper trades не пишутся без `--apply`. |
 | Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
-| CLOB book gates | ✅ Подключено | `/api/count-signals` fetches CLOB `/book` when `token_id` exists and uses OBI/VAMP/spread/depth/slippage gates without order execution; `signal_history` stores top-of-book/derived fields, not raw L2 levels |
+| CLOB book gates | ✅ Подключено | `/api/count-signals` fetches CLOB `/book` when `token_id` exists and uses OBI/VAMP/spread/depth/slippage gates without order execution; new calls persist bounded bid/ask quote evidence or explicit missing-book reason in `signal_quote_snapshots` |
 | Policy gate validation | ⚠️ Insufficient execution data | `policy_grid_search.py`: train=40/validation=13/OOS=14, but current historical fixture has no explicit bid/ask rows, so PnL/trade validation is blocked instead of simulated from midpoint-only prices |
 | Recovery diagnostics | ✅ Ready | Deep alpha segments + policy OOS segment diagnostics are read-only and do not mutate runtime defaults |
 | Offline candidate math | ✅ Ready | `offline_candidate_math.py` evaluates interval prior and pooling candidates as promotion candidates only |
 | Paper-only boundary | ✅ Ready | Count signals explicitly return `paper_only` / `simulation`; UI labels size as simulated |
-| Go/No-Go evaluator | ✅ Ready | `evaluate_gonogo.py` requires ≥50 resolved paper trades before evaluating promotion gates |
+| Execution realism report | ✅ Ready; evidence incomplete | `execution_realism_report.py --use-backend-backup` reports missing source links, quote snapshots, fill metadata, latency, execution PnL, and slices; current evidence is `INCOMPLETE_EXECUTION_EVIDENCE`. |
+| Go/No-Go evaluator | ✅ Ready | `evaluate_gonogo.py` requires ≥50 resolved paper trades before evaluating promotion gates; TEE-9 must now wire execution-completeness failure into promotion criteria. |
 | Brier α-коррекция | ⚠️ Структурно готово | Ждёт ≥ 50 разрешённых BUY |
 | Backtesting | ⚠️ Brier verified; execution replay blocked | BT-06 default: 67 markets, correction=1.000, normalized Brier ≈0.0450. Historical PnL/trades are not reported from midpoint-only CLOB prices; execution replay requires explicit bid/ask snapshots |
 | historical_rates.py helper | ✅ Готово | 58 clean prior windows + 10 excluded metadata; add_resolved_market() + validation tests |
-| Signal history chart | ⚠️ Timestamp caveat | `GET /api/signal-history` + LineChart p_model vs p_market; DB log stores evidence snapshot fields. Known risk: naive local `recorded_at` can be interpreted as UTC by scheduler health and clamp age to `0.0`. |
+| Signal history chart | ✅ Timestamp fixed | `GET /api/signal-history` + LineChart p_model vs p_market; `signal_history` keeps chart/signal diagnostics, while `signal_quote_snapshots` owns bounded execution quote evidence. New history/health timestamps are `TIMESTAMPTZ`; scheduler health handles legacy naive rows as local process time before UTC age calculations. |
 | BUG-02: MARKET=0¢ / ложные YES | ✅ Исправлено | p_market=null → "—" в UI; 239 тестов ✅; TS чистый |
 
 ---

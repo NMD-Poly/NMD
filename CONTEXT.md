@@ -83,6 +83,8 @@
 │   │   ├── signals.py          ← POST /api/signals (legacy)
 │   │   ├── estimates.py        ← POST /api/estimates (legacy LLM)
 │   │   └── tweets.py           ← GET /api/tweets/latest
+│   ├── scripts/
+│   │   └── policy_grid_search.py ← train/validation/OOS policy-gate validation + bootstrap PnL CI
 │   └── tests/
 │       ├── unit/               ← test_edge.py, test_kelly.py, test_fees.py, …
 │       ├── integration/        ← API flow tests
@@ -139,7 +141,8 @@
 ### Инварианты (никогда не нарушать)
 - `0 ≤ P_model ≤ 1` всегда — валидировать на входе
 - `0 ≤ P_final ≤ 1` всегда — action probability после market pooling
-- `0 ≤ P_market ≤ 1` всегда — из цен Gamma API
+- `0 ≤ P_market ≤ 1` всегда — из валидных цен Gamma API; malformed/missing
+  `outcomePrices` не превращаются в synthetic `0.5/0.5`, а отбрасывают market row
 - `kelly_fraction ≤ 0.25 × full_kelly` всегда (ограничение дробного Kelly)
 - `direction = NONE` в count-signal pipeline если net EV ROI ниже horizon threshold или до закрытия < 6ч; legacy `edge.py` сохраняет порог `0.05` для старого `/api/signals`
 - Автоматическое размещение ордеров — **никогда**
@@ -165,7 +168,7 @@
 | POST | `/api/paper-trades/{id}/unresolve` | — | `PaperTradeRecord` |
 | DELETE | `/api/paper-trades/{id}` | — | `{deleted: true, trade_id}` |
 | POST | `/api/paper-trades/auto-resolve` | `?dry_run=true` for preview; omit/false only for reviewed apply | `{dry_run, resolved_count, skipped_count, voided_count, results, debug}` |
-| GET | `/api/paper-trades/summary` | — | `PaperTradeSummary` with expired-open count and duplicate-open groups |
+| GET | `/api/paper-trades/summary` | — | `PaperTradeSummary` with bankroll reconciliation, expired-open count, and duplicate-open groups |
 | POST | `/api/signals` | `{p_model, p_market, bankroll}` | `SignalResponse` (legacy) |
 | GET | `/health` | — | `{status, version}` |
 
@@ -296,14 +299,49 @@ CREATE TABLE estimates (
   resolved_yes BOOLEAN  -- заполняется после закрытия рынка
 );
 
--- signal_history: p_model/p_market time series for charting
+-- signal_history: p_model/p_market time series plus evidence snapshot for analysis
 CREATE TABLE signal_history (
   market_id TEXT,
   bracket TEXT,
-  recorded_at TIMESTAMP,
+  recorded_at TIMESTAMPTZ,
   p_model FLOAT,
+  p_final FLOAT,
   p_market FLOAT,
-  tweets_so_far INTEGER
+  tweets_so_far INTEGER,
+  direction TEXT,
+  edge FLOAT,
+  fee FLOAT,
+  ev_roi_net FLOAT,
+  kelly_fraction FLOAT,
+  size_final FLOAT,
+  is_actionable BOOLEAN,
+  blocked_reasons TEXT,
+  best_bid FLOAT,
+  best_ask FLOAT,
+  spread FLOAT,
+  slippage FLOAT,
+  count_quality TEXT,
+  window_status TEXT
+);
+
+-- signal_quote_snapshots: bounded CLOB quote/book evidence for count signals
+CREATE TABLE signal_quote_snapshots (
+  id TEXT PRIMARY KEY,
+  market_id TEXT,
+  bracket TEXT,
+  token_id TEXT,
+  side TEXT,
+  signal_recorded_at TIMESTAMPTZ,
+  book_timestamp TIMESTAMPTZ,
+  quote_age_ms BIGINT,
+  best_bid FLOAT,
+  best_ask FLOAT,
+  spread FLOAT,
+  slippage FLOAT,
+  bid_levels_json TEXT,
+  ask_levels_json TEXT,
+  status TEXT,
+  missing_reason TEXT
 );
 
 -- paper_trades: virtual positions for paper validation

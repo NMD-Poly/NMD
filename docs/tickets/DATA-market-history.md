@@ -1,5 +1,9 @@
 # Тикеты: подтянуть историю рынков Полимаркета (DATA-06/07/08 + reuse #69)
 
+> Historical ticket snapshot. Use `AI_CONTEXT.md`, current `STATE.md`, and Task
+> Master for live priority. Do not hand-edit `.taskmaster/tasks/tasks.json`;
+> current workflow uses the Task Master CLI when task state must change.
+
 **Цель блока:** собрать историю tweet-count рынков Маска (метаданные брэкетов + что рынок думал о вероятности во времени + исход), сложить в файлы и таблицу `markets`, чтобы видеть устройство рынков и динамику p_market. Read-only, движок не трогаем.
 
 **Task Master:** заведены таски **73 (DATA-06)**, **74 (DATA-07)**, **75 (DATA-08)** прямым append в `tasks.json` (CLI `task-master-ai` не установлен и без сети не ставится). Ценовой коллектор НЕ дублируем — переиспользуем существующий таск **69 (DATA-05): «Сборщик реальных CLOB price-history снапшотов»**.

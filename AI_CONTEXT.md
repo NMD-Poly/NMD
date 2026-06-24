@@ -75,26 +75,63 @@ TEE-24 local collector recovery status:
   `polymarket-paper-scheduler`.
 - `/api/scheduler-health`: `degraded`, but the scheduler freshness signal is
   recovered: `scheduler.fresh=true`.
-- Latest `scheduler.latest_run_at`: `2026-06-24T12:55:29.160256+00:00`.
-  This advanced from `2026-06-24T12:45:11.599972+00:00` after one local
-  300-second scheduler interval and continued advancing on the next interval.
+- Latest `scheduler.latest_run_at`: `2026-06-24T17:42:27.890049+00:00`.
+  This advanced across repeated local 300-second scheduler intervals.
 - Latest `signal_history.latest_recorded_at`:
-  `2026-06-24T12:55:26.887908+00:00`, row count `10257`,
+  `2026-06-24T17:42:25.661045+00:00`, row count `12371`,
   `signal_history.fresh=true`.
 - The local scheduler loop is dry-run with `--record-status`, so it records
   scheduler and count-signal evidence through the backend but does not write
   paper trades (`paper_trades_written=0`) and does not place exchange orders.
-- Status is still `degraded` because `backup.latest_recorded_at=null` and paper
-  accounting remains unreconciled (`bankroll_delta=-27.70`). Treat those as
-  follow-up evidence-quality/accounting issues, not as scheduler freshness
-  failures.
-- TEE-25 paper-state diagnostics are surfaced by
+- TEE-26 restored the local backend-owned DuckDB backup path. With
+  `DUCKDB_BACKUP_DIR` unset outside production, `POST /api/admin/duckdb-backup`
+  writes to `.scratch/backups`; `/api/scheduler-health.backup.fresh=true` after
+  a successful backup. Status is still `degraded` because paper accounting
+  remains unreconciled (`bankroll_delta=-27.70`), not because backup or
+  scheduler freshness is missing.
+- TEE-25 paper-state diagnostics are now surfaced by
   `/api/paper-trades/summary`. After the reviewed TEE-25 apply,
   `expired_open_count=0`, `open_count=4`, `resolved_count=53`,
   `duplicate_open_group_count=1`, `duplicate_open_trade_count=2`, and
   `bankroll_reconciled=false`. The remaining duplicate open group is a
   future-period June 19-June 26 market-direction pair; paper accounting remains
   unreconciled with `bankroll_delta=-27.70`.
+- TEE-20 attribution is now reproducible with
+  `PYTHONPATH=. python3 backend/scripts/paper_accounting_report.py
+  --use-backend-backup --backend-base-url http://127.0.0.1:8000 --json`.
+  Latest backend-created snapshot reports `paper_bankroll=1173.97`,
+  `expected_bankroll=1201.67`, `open_stakes=6.21`, `total_pnl=207.88`,
+  `bankroll_delta=-27.70`, `status=unreconciled_legacy_delta`. Current
+  `paper_trades` rows do not explain the residual because the schema has no
+  immutable paper ledger or deleted-row history. No repair was applied.
+- TEE-5 adds paper-only manual fill evidence to `paper_trades`: optional
+  `manual_opened_at`, `manual_submitted_at`, `manual_filled_at`,
+  `intended_size`, `filled_size`, `actual_fill_price`, `fill_status`, and
+  `fill_failure_reason`. `PATCH /api/paper-trades/{id}/fill` updates metadata
+  after manual execution; `filled` requires fill timestamp/size/price and
+  `no_fill` requires an explicit reason. This changes evidence capture only;
+  it does not place orders or change PnL math.
+- TEE-6 links new paper trades back to source evidence. `POST
+  /api/count-signals` returns `signal_recorded_at` and `quote_snapshot_id` when
+  it writes signal/quote evidence. Frontend Paper BUY and the paper scheduler
+  pass those fields into `POST /api/paper-trades`; `paper_trades` stores them
+  as nullable legacy-safe columns, so read-only reports can join each new trade
+  to `signal_history` and `signal_quote_snapshots` without fabricating links for
+  old rows.
+- TEE-8 adds `backend/scripts/execution_realism_report.py`, a read-only report
+  over paper trades, source signal links, quote snapshots, and manual fill
+  metadata. Current backend-created snapshot result:
+  `status=INCOMPLETE_EXECUTION_EVIDENCE`, `total_trades=57`,
+  `resolved_trades=53`, `complete_execution_count=0`,
+  `execution_completeness=0.0`, missing `source_link=57`,
+  `quote_snapshot=57`, `fill_metadata=57`, `idealized_pnl=207.88`, and
+  `execution_net_pnl=null`. Treat this as a promotion blocker, not as proof of
+  executable edge.
+- `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py --use-backend-backup
+  --backend-base-url http://127.0.0.1:8000` now runs against a backend-created
+  snapshot while the backend owns the live DuckDB file. Latest live result:
+  `Status: NO_GO`, `Samples: 53`, `Brier_delta=+0.083686`,
+  `Net simulated PnL=$+189.82`, bootstrap CI `[-448.92, +1269.83]`.
 - Timestamp persistence note: new `signal_history`, `scheduler_runs`, and
   `backup_runs` timestamps use DuckDB `TIMESTAMPTZ`; count-signal history writes
   aware UTC instants and scheduler health converts legacy naive rows as local
@@ -192,10 +229,15 @@ Important live gates include:
 - no automated order execution.
 - count-signal responses are explicitly paper-only:
   `execution_mode="paper_only"` and `sizing_mode="simulation"`.
-- `signal_history` now stores an evidence snapshot for later analysis:
-  direction, edge, fee/EV/Kelly, size, actionability, blocked reasons, book
-  prices/spread/slippage, volume, count/window quality, and timing fields.
-  It stores top-of-book and derived fields, not raw L2 order-book levels.
+- `signal_history` stores model/market probability history plus signal
+  diagnostics: direction, edge, fee/EV/Kelly, size, actionability, blocked
+  reasons, top-of-book prices/spread/slippage, volume, count/window quality,
+  and timezone-aware timing fields.
+- `signal_quote_snapshots` is the durable execution-evidence table for new
+  count-signal calls. It stores bounded CLOB bid/ask levels, best bid/ask,
+  spread, slippage, quote timestamp/age, token/side join fields, and explicit
+  missing-book status/reason. This is still read-only Mode B evidence; no order
+  placement path is introduced.
 
 ## Paper Trading Notes
 
@@ -236,8 +278,10 @@ Important live gates include:
 - 2026-06-21: read-only runtime/docs audit found backend alive but scheduler
   stale. Treat `/api/scheduler-health.scheduler.fresh` as the primary proof of
   continuous paper collection. Raw CLOB L2 was captured only as an ad-hoc
-  `.scratch/clob-book-snapshot-20260621T113946Z.json` artifact; durable
-  persistence still stores top-of-book/derived fields only.
+  `.scratch/clob-book-snapshot-20260621T113946Z.json` artifact.
+- 2026-06-22: TEE-18 added durable bounded quote/book evidence for new
+  count-signal calls via `signal_quote_snapshots`. Forward collection still
+  needs a fresh scheduler loop before claiming continuous all-day evidence.
 - 2026-06-24: TEE-24 restored local supervised dry-run scheduler collection.
   `backend.scripts.local_collector_status` verifies listener, stale/live PID
   files, screen sessions, `/health`, and `/api/scheduler-health`. Local
@@ -254,7 +298,7 @@ Use the smallest command that covers the changed surface.
 python3 -m pytest backend/tests/unit backend/tests/integration -q
 PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py
 PYTHONPATH=. python3 backend/scripts/offline_candidate_math.py
-PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py
+PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py --use-backend-backup  # if backend is live
 cd frontend && npx tsc --noEmit
 PYTHONPATH=. python3 -c 'from backend.data.historical_rates import load_model; m=load_model(); print(m.alpha, m.beta, m.alpha/m.beta)'
 ```

@@ -1,5 +1,10 @@
 # Группа 1 — Корректность: тикеты (#80, #61, #79)
 
+> Historical ticket snapshot. Use `AI_CONTEXT.md`, current `STATE.md`, and Task
+> Master for live priority. Current verified facts: live XTracker correction is
+> `1.0`, the fitted prior is `alpha=6.4137 beta=4.5933`, BT-06/ALPHA-02 local
+> evidence is `NO-ALPHA`, and CALIB-04 remains a Gemini/math decision.
+
 Порядок: **#80 → #61 (быстрая проверка) → #79 (Gemini)**. Делать до Группы 2 — иначе alpha-тест/backtest считаются на неверных данных.
 
 ---

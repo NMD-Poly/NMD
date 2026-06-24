@@ -1,5 +1,10 @@
 # Gemini-запрос: регим-зависимый prior + shrinkage к рынку (2026-05-30)
 
+> Historical Gemini prompt snapshot. It preserves the 2026-05-30 diagnosis and
+> old prior values for audit history only. Current code facts are
+> `alpha=6.4137 beta=4.5933 E[lambda]=1.3963`, live correction `1.0`,
+> `p_final` market pooling, and `NO-ALPHA` after BT-06/ALPHA-02.
+
 > Вставить весь текст ниже в Gem **Polymarket Architect**. Файлы для загрузки — в конце.
 
 ---

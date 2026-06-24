@@ -1,9 +1,13 @@
 # Hawkes Process System Design (HAWK-01)
 
-**Status:** Design approved; implementation not started
+**Status:** Deferred design reference; implementation not started
 **Date:** 2026-05-13
 **Branch:** `feature/accuracy-improvements`
 **Prerequisite:** HT-01 and ACC-01/02 are complete; next blocker is deciding whether Hawkes improves held-out Brier enough to justify production complexity.
+
+> Current docs/code sync note (2026-06-07): do not implement Hawkes from this
+> design alone. Current local evidence is `NO-ALPHA`, and CALIB-04/Gemini should
+> decide whether to change prior/pooling or test Hawkes as a challenger.
 
 ---
 

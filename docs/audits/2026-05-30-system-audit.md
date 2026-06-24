@@ -26,7 +26,9 @@ behavior depends on current Polymarket data.
 
 - Task Master data is inconsistent: current file has duplicate IDs `47` and `48`; status also conflicts with `STATE.md` for some completed calibration tasks. Do not hand-edit the file; use CLI cleanup when provider/network is available.
 - `COUNT_SIGNAL` now uses market fee schedule when frontend passes it, but legacy `/api/signals` still uses the default fallback because it has no market metadata.
-- XTracker correction `0.932` is evidence-backed by the existing script/sample, but it remains temporally unstable and should be recalibrated as more resolved markets accumulate.
+- Superseded by DATA-09/DATA-10: the live XTracker correction is now `1.0`.
+  Historical `0.932` references are retained only as legacy diagnostic
+  comparisons.
 - Backtest normalized Brier looks good, but replay PnL is negative. Treat model probability calibration and profitability as separate gates.
 - Adams Gap remains structurally implemented but unconnected because there is no live volume feed in the count-signal path.
 

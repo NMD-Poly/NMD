@@ -27,7 +27,8 @@ A code bug can break the app. A calibration bug can lose money. Tests must cover
 | Backtest | Historical model calibration and Brier score | `PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py` |
 | Policy grid | Train/validation/OOS validation of policy gates plus bootstrap PnL CI | `PYTHONPATH=. python3 backend/scripts/policy_grid_search.py` |
 | Offline candidate math | Prior/pooling candidates without runtime promotion | `PYTHONPATH=. python3 backend/scripts/offline_candidate_math.py` |
-| Go/No-Go | Paper-only promotion gate | `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py` |
+| Go/No-Go | Paper-only promotion gate | Offline: `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py`; while backend is live: `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py --use-backend-backup` |
+| Real-money readiness gate | Blocks real-money mode unless Process, System, Evidence, Gemini review, and Maksym approval statuses are all present | `PYTHONPATH=. python3 -m pytest backend/tests/unit/test_readiness_policy.py backend/tests/integration/test_readiness_gate.py -q`; `cd frontend && npm run test -- ReadinessGatePanel.test.tsx` |
 | Frontend typecheck | TypeScript contract safety | `cd frontend && npx tsc --noEmit` |
 | Live calibration | Real BUY/SKIP outcomes and PnL | weekly DuckDB / dashboard review |
 
@@ -68,6 +69,9 @@ Current baseline from local verification:
 
 - `GET /api/markets` returns active Musk tweet-count markets with usable IDs, prices, dates, and URLs.
 - `POST /api/count-signals` accepts frontend market data and returns all dashboard fields, including `count_source`, `count_quality`, `degrade_reason`, and `tradeability` gates.
+- New live `POST /api/count-signals` calls persist bounded quote/book evidence
+  in `signal_quote_snapshots`, or an explicit missing-book status/reason when
+  CLOB evidence is unavailable.
 - `POST /api/decisions` logs BUY/SKIP decisions.
 - Decision resolution updates outcome and PnL summary.
 - `GET /api/signal-history` returns the latest p_model/p_market samples for a bracket.
@@ -122,7 +126,7 @@ Before increasing capital:
 - [ ] `PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py`
 - [ ] `PYTHONPATH=. python3 backend/scripts/policy_grid_search.py`
 - [ ] `PYTHONPATH=. python3 backend/scripts/offline_candidate_math.py`
-- [ ] `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py`
+- [ ] `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py --use-backend-backup` when the backend is live, or direct `evaluate_gonogo.py` only when no process owns the DuckDB writer lock
 - [ ] `cd frontend && npx tsc --noEmit`
 - [ ] Active markets load in UI.
 - [ ] Count signal works for a live event.
@@ -140,6 +144,7 @@ Pause live trading or reduce to paper mode if:
 - `count_quality="degraded"` appears systematically for live events (window-bound/source integrity issue);
 - Polymarket market structure or fees change and the code has not been revalidated;
 - manual execution delay repeatedly removes the modeled edge;
+- real-money readiness gate loses Process, System, Evidence, Gemini review, or Maksym approval status;
 - a bug is found in bracket parsing, date parsing, or Kelly sizing.
 
 ## 8. Documentation Updates
