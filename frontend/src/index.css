@@ -9,3 +9,55 @@ body,
 #root {
   height: 100%;
 }
+
+html {
+  background: #0f100e;
+  color-scheme: dark;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  background:
+    linear-gradient(180deg, rgba(255, 250, 238, 0.035), rgba(255, 250, 238, 0) 34%), #0f100e;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid #b6f7c9;
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(182, 247, 201, 0.28);
+}
+
+* {
+  scrollbar-color: #3c443b #11130f;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #11130f;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #3c443b;
+  border: 2px solid #11130f;
+  border-radius: 999px;
+}

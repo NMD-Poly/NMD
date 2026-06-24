@@ -122,7 +122,7 @@ export function SignalCard({ result, market, tweet, bankroll, onClose }: Props) 
           <span>{signal.gamma_factor.toFixed(3)}</span>
         </div>
         <div className="flex justify-between text-gray-300 col-span-2 pt-1 border-t border-slate-light">
-          <span>Final size (γ-reduced)</span>
+          <span>Sim size (γ-reduced)</span>
           <span className="text-mint">${signal.size_final.toFixed(2)}</span>
         </div>
       </div>

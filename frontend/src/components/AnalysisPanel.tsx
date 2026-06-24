@@ -119,7 +119,9 @@ function ProbBar({
   return (
     <div>
       <div className="flex items-baseline justify-between mb-1.5">
-        <span className="font-mono text-[10px] text-gray-500 uppercase tracking-widest">{label}</span>
+        <span className="font-mono text-[10px] text-gray-500 uppercase tracking-widest">
+          {label}
+        </span>
         <div className="text-right">
           <span className="font-mono text-xl font-bold text-white">{pct.toFixed(1)}</span>
           <span className="font-mono text-sm text-gray-400">%</span>
@@ -146,8 +148,8 @@ function MetricTile({
   valueColor?: string;
 }) {
   return (
-    <div className="bg-slate rounded-[12px] px-3 py-2.5">
-      <p className="font-mono text-[9px] text-gray-500 uppercase tracking-widest mb-1">{label}</p>
+    <div className="rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2.5">
+      <p className="mb-1 font-mono text-[9px] uppercase tracking-[0.16em] text-gray-500">{label}</p>
       <p className={`font-mono font-bold text-sm ${valueColor}`}>{value}</p>
     </div>
   );
@@ -169,10 +171,7 @@ function DecisionButtons({
   const [error, setError] = useState<string | null>(null);
   const hasMarketPrice = signal.p_market !== null && signal.p_market > 0;
   const paperSize = signal.size_final ?? signal.recommended_size;
-  const canPaperBuy =
-    signal.is_actionable &&
-    paperSize !== null &&
-    paperSize > 0;
+  const canPaperBuy = signal.is_actionable && paperSize !== null && paperSize > 0;
   const canSkip = signal.window_status === 'live' && hasMarketPrice;
 
   async function handleDecision(d: 'BUY' | 'SKIP') {
@@ -214,6 +213,7 @@ function DecisionButtons({
     try {
       await api.post('/paper-trades', {
         market_id: signal.market_id,
+        event_slug: selectedMarket?.slug ?? signal.slug ?? null,
         bracket: bracketLabel(signal),
         question: signal.question,
         period_label: periodLabel,
@@ -223,8 +223,11 @@ function DecisionButtons({
         entry_price: entryPrice,
         size: paperSize,
         p_model: signal.p_model,
+        p_final: signal.p_final,
         p_market: pMarket,
         kelly: signal.kelly_fraction,
+        signal_recorded_at: signal.signal_recorded_at,
+        quote_snapshot_id: signal.quote_snapshot_id,
       });
       setPaperToast('Paper trade opened ✓');
     } catch (err) {
@@ -242,7 +245,7 @@ function DecisionButtons({
           href={signal.polymarket_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center justify-center gap-1.5 w-full py-2 rounded-pill border border-slate-light text-gray-300 font-mono text-xs uppercase tracking-wider hover:border-gray-500 hover:text-white transition-colors"
+          className="flex w-full items-center justify-center gap-1.5 rounded-pill border border-white/[0.1] py-2 font-mono text-xs uppercase tracking-[0.14em] text-gray-300 transition-colors hover:border-white/[0.2] hover:bg-white/[0.04] hover:text-white"
         >
           Open in Polymarket ↗
         </a>
@@ -251,14 +254,14 @@ function DecisionButtons({
         <button
           onClick={() => handleDecision('BUY')}
           disabled={logging || !signal.is_actionable}
-          className="flex-1 py-2.5 rounded-pill bg-mint text-canvas font-bold font-mono uppercase tracking-wider text-xs disabled:opacity-30 hover:opacity-90 transition-opacity"
+          className="flex-1 rounded-pill bg-mint py-2.5 font-mono text-xs font-bold uppercase tracking-[0.14em] text-canvas transition-opacity hover:opacity-90 disabled:opacity-30"
         >
-          BUY
+          LOG BUY
         </button>
         <button
           onClick={() => handleDecision('SKIP')}
           disabled={logging || !canSkip}
-          className="flex-1 py-2.5 rounded-pill border border-slate-light text-gray-300 font-bold font-mono uppercase tracking-wider text-xs hover:border-gray-400 transition-colors"
+          className="flex-1 rounded-pill border border-white/[0.1] py-2.5 font-mono text-xs font-bold uppercase tracking-[0.14em] text-gray-300 transition-colors hover:border-white/[0.22] hover:bg-white/[0.04] disabled:opacity-30"
         >
           SKIP
         </button>
@@ -266,12 +269,12 @@ function DecisionButtons({
       <button
         onClick={handlePaperBuy}
         disabled={paperLogging || !canPaperBuy}
-        className="w-full py-2.5 rounded-pill bg-ultraviolet text-white font-bold font-mono uppercase tracking-wider text-xs disabled:opacity-30 hover:opacity-90 transition-opacity"
+        className="w-full rounded-pill border border-ultraviolet/30 bg-ultraviolet/20 py-2.5 font-mono text-xs font-bold uppercase tracking-[0.14em] text-white transition-colors hover:bg-ultraviolet/30 disabled:opacity-30"
       >
         {paperLogging ? 'Opening…' : 'Paper BUY'}
       </button>
       {logged && (
-        <div className="text-center font-mono text-[10px] text-gray-500 uppercase tracking-widest py-1.5 border border-slate-light rounded-pill">
+        <div className="rounded-pill border border-white/[0.08] py-1.5 text-center font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500">
           Logged:{' '}
           <span className={logged === 'BUY' ? 'text-mint font-bold' : 'text-gray-400 font-bold'}>
             {logged}
@@ -292,7 +295,13 @@ function DecisionButtons({
   );
 }
 
-export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoading, periodLabel }: Props) {
+export function AnalysisPanel({
+  selectedSignal,
+  selectedMarket,
+  allRows,
+  isLoading,
+  periodLabel,
+}: Props) {
   const historyQuery = useQuery({
     queryKey: [
       'signal-history',
@@ -315,15 +324,15 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
 
   if (!selectedSignal && !isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-4 text-center px-6">
-        <div className="w-12 h-12 rounded-full border border-slate-light flex items-center justify-center">
+      <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03]">
           <span className="text-gray-600 text-lg">←</span>
         </div>
         <div>
-          <p className="text-gray-500 font-mono text-xs uppercase tracking-widest mb-1">
+          <p className="mb-1 font-mono text-xs uppercase tracking-[0.18em] text-gray-500">
             Select a bracket
           </p>
-          <p className="text-gray-700 font-mono text-[11px] leading-relaxed">
+          <p className="text-[12px] leading-5 text-gray-700">
             Click any row in the table to see the trading analysis and signal.
           </p>
         </div>
@@ -376,15 +385,17 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Panel header */}
-      <div className="px-4 pt-4 pb-3 border-b border-slate-light shrink-0">
-        <p className="font-mono text-[10px] text-gray-600 uppercase tracking-widest mb-1">
+      <div className="shrink-0 border-b border-white/[0.08] px-4 pb-3 pt-4">
+        <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.18em] text-gray-600">
           Analysis & Action
         </p>
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-mono font-bold text-white text-sm leading-tight">
+          <h3 className="text-sm font-semibold leading-tight text-white">
             {bracketLabel(s)} TWEETS
           </h3>
-          <span className={`font-mono font-bold text-xs px-2.5 py-1 rounded-pill shrink-0 ${directionBg}`}>
+          <span
+            className={`shrink-0 rounded-pill px-2.5 py-1 font-mono text-xs font-bold ${directionBg}`}
+          >
             {s.direction}
           </span>
         </div>
@@ -393,9 +404,14 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
         {/* Probability comparison */}
         <div className="space-y-3">
-          <ProbBar value={s.p_model} label="Model Probability" color="#3cffd0" />
+          <ProbBar value={s.p_model} label="Model Probability" color="#b6f7c9" />
           {hasMarketPrice ? (
-            <ProbBar value={s.p_market!} label="Market Price" color="#5200ff" subLabel={formatProbabilityPrice(s.p_market)} />
+            <ProbBar
+              value={s.p_market!}
+              label="Market Price"
+              color="#a99df5"
+              subLabel={formatProbabilityPrice(s.p_market)}
+            />
           ) : (
             <MetricTile label="Market Price" value="–" valueColor="text-gray-500" />
           )}
@@ -408,15 +424,15 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
         </div>
 
         {s.blocked_reasons.length > 0 && (
-          <div className="rounded-[12px] border border-slate-light px-3 py-2">
-            <p className="font-mono text-[9px] text-gray-500 uppercase tracking-widest mb-1">
+          <div className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2">
+            <p className="mb-1 font-mono text-[9px] uppercase tracking-[0.16em] text-gray-500">
               Blocked
             </p>
             <div className="flex flex-wrap gap-1">
               {s.blocked_reasons.map((reason) => (
                 <span
                   key={reason}
-                  className="rounded-pill bg-slate px-2 py-0.5 font-mono text-[10px] text-gray-400"
+                  className="rounded-pill border border-white/[0.06] bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-gray-400"
                 >
                   {blockedReasonLabel(reason)}
                 </span>
@@ -450,8 +466,8 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
                   />
                   <Tooltip
                     contentStyle={{
-                      background: '#2d2d2d',
-                      border: '1px solid #3d3d3d',
+                      background: '#181a17',
+                      border: '1px solid #2b302a',
                       borderRadius: 8,
                       fontFamily: 'monospace',
                       fontSize: 11,
@@ -466,7 +482,7 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
                   <Line
                     type="monotone"
                     dataKey="p_model"
-                    stroke="#00ff9d"
+                    stroke="#b6f7c9"
                     strokeWidth={2}
                     dot={false}
                     isAnimationActive={false}
@@ -524,8 +540,9 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
                       ]}
                       labelFormatter={(label: string) => new Date(label).toLocaleString()}
                       contentStyle={{
-                        background: '#0a1628',
-                        border: '1px solid #1e3a5f',
+                        background: '#181a17',
+                        border: '1px solid #2b302a',
+                        borderRadius: 8,
                         fontSize: 11,
                       }}
                     />
@@ -543,8 +560,8 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
                     <Area
                       type="monotone"
                       dataKey="p_market"
-                      fill="rgba(99,102,241,0.25)"
-                      stroke="#6366f1"
+                      fill="rgba(169,157,245,0.2)"
+                      stroke="#a99df5"
                       strokeWidth={1.5}
                       connectNulls
                       isAnimationActive={false}
@@ -553,7 +570,7 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
                       type="monotone"
                       dataKey="p_model"
                       fillOpacity={0}
-                      stroke="#00ff9d"
+                      stroke="#b6f7c9"
                       strokeWidth={2}
                       isAnimationActive={false}
                     />
@@ -576,7 +593,11 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
             </p>
             <div className="h-[88px]">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 0, right: 0, left: 0, bottom: 0 }} barGap={1}>
+                <BarChart
+                  data={chartData}
+                  margin={{ top: 0, right: 0, left: 0, bottom: 0 }}
+                  barGap={1}
+                >
                   <XAxis
                     dataKey="name"
                     tick={{ fill: '#6b7280', fontSize: 8, fontFamily: 'monospace' }}
@@ -605,11 +626,11 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
                   />
                   <Bar dataKey="model" radius={[2, 2, 0, 0]} maxBarSize={18}>
                     {chartData.map((entry, i) => (
-                      <Cell key={i} fill={entry.selected ? '#3cffd0' : '#1a8f74'} />
+                      <Cell key={i} fill={entry.selected ? '#b6f7c9' : '#5aa678'} />
                     ))}
                   </Bar>
                   {chartData.some((entry) => entry.market !== null) && (
-                    <Bar dataKey="market" fill="#3d00bf" radius={[2, 2, 0, 0]} maxBarSize={18} />
+                    <Bar dataKey="market" fill="#a99df5" radius={[2, 2, 0, 0]} maxBarSize={18} />
                   )}
                 </BarChart>
               </ResponsiveContainer>
@@ -620,7 +641,10 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
                 Model
               </span>
               <span className="flex items-center gap-1 text-[10px] font-mono text-gray-500">
-                <span className="inline-block w-2 h-2 rounded-sm" style={{ backgroundColor: '#3d00bf' }} />
+                <span
+                  className="inline-block w-2 h-2 rounded-sm"
+                  style={{ backgroundColor: '#a99df5' }}
+                />
                 Market
               </span>
             </div>
@@ -635,12 +659,16 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
           <div className="grid grid-cols-3 gap-1.5 mb-2">
             <MetricTile
               label="EV Bet"
-              value={s.ev_roi !== null ? `${s.ev_roi > 0 ? '+' : ''}${(s.ev_roi * 100).toFixed(1)}%` : '–'}
+              value={
+                s.ev_roi !== null
+                  ? `${s.ev_roi > 0 ? '+' : ''}${(s.ev_roi * 100).toFixed(1)}%`
+                  : '–'
+              }
               valueColor={evColor}
             />
             <MetricTile label="γ Factor" value={s.gamma_factor.toFixed(3)} />
             <MetricTile
-              label="Size"
+              label="Sim Size"
               value={s.size_final !== null ? `$${s.size_final.toFixed(0)}` : '–'}
               valueColor={s.size_final !== null ? 'text-mint' : 'text-gray-500'}
             />
@@ -648,21 +676,53 @@ export function AnalysisPanel({ selectedSignal, selectedMarket, allRows, isLoadi
 
           <div className="grid grid-cols-2 gap-x-4 text-[11px] font-mono">
             {[
-              { label: 'Kelly', value: s.kelly_fraction !== null ? `${(s.kelly_fraction * 100).toFixed(1)}%` : '–' },
+              {
+                label: 'Mode',
+                value: s.execution_mode === 'paper_only' ? 'Paper only' : s.execution_mode,
+                color: 'text-ultraviolet',
+              },
+              {
+                label: 'Kelly',
+                value: s.kelly_fraction !== null ? `${(s.kelly_fraction * 100).toFixed(1)}%` : '–',
+              },
               { label: 'Fee', value: s.fee !== null ? `${(s.fee * 100).toFixed(2)}%` : '–' },
               {
                 label: 'EV net',
-                value: s.ev_roi_net !== null ? `${s.ev_roi_net > 0 ? '+' : ''}${(s.ev_roi_net * 100).toFixed(1)}%` : '–',
+                value:
+                  s.ev_roi_net !== null
+                    ? `${s.ev_roi_net > 0 ? '+' : ''}${(s.ev_roi_net * 100).toFixed(1)}%`
+                    : '–',
                 color: s.ev_roi_net !== null && s.ev_roi_net > 0 ? 'text-mint' : 'text-danger',
               },
               { label: 'Horizon', value: s.horizon_label },
-              { label: 'Book', value: s.tradeability.book_ok ? 'OK' : 'Blocked', color: s.tradeability.book_ok ? 'text-mint' : 'text-danger' },
-              { label: 'Depth', value: s.tradeability.depth_ok ? 'OK' : 'Thin', color: s.tradeability.depth_ok ? 'text-mint' : 'text-danger' },
-              { label: 'Slippage', value: s.tradeability.slippage_ok ? 'OK' : 'High', color: s.tradeability.slippage_ok ? 'text-mint' : 'text-danger' },
-              { label: 'Window', value: s.window_status === 'not_started' ? `Starts in ${s.hours_until_start.toFixed(1)}h` : s.window_status },
-              { label: 'Quote', value: hasMarketPrice ? formatProbabilityPrice(s.p_market) : 'No executable quote' },
+              {
+                label: 'Book',
+                value: s.tradeability.book_ok ? 'OK' : 'Blocked',
+                color: s.tradeability.book_ok ? 'text-mint' : 'text-danger',
+              },
+              {
+                label: 'Depth',
+                value: s.tradeability.depth_ok ? 'OK' : 'Thin',
+                color: s.tradeability.depth_ok ? 'text-mint' : 'text-danger',
+              },
+              {
+                label: 'Slippage',
+                value: s.tradeability.slippage_ok ? 'OK' : 'High',
+                color: s.tradeability.slippage_ok ? 'text-mint' : 'text-danger',
+              },
+              {
+                label: 'Window',
+                value:
+                  s.window_status === 'not_started'
+                    ? `Starts in ${s.hours_until_start.toFixed(1)}h`
+                    : s.window_status,
+              },
+              {
+                label: 'Quote',
+                value: hasMarketPrice ? formatProbabilityPrice(s.p_market) : 'No executable quote',
+              },
             ].map(({ label, value, color }) => (
-              <div key={label} className="flex justify-between py-1.5 border-b border-slate-light">
+              <div key={label} className="flex justify-between border-b border-white/[0.06] py-1.5">
                 <span className="text-gray-500">{label}</span>
                 <span className={color ?? 'text-gray-300'}>{value}</span>
               </div>

@@ -46,7 +46,7 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
   const periodDecisions =
     decisionSummary?.recent_decisions.filter((d) => marketIds.has(d.market_id)) ?? [];
   const selectedDecision = selectedMarketId
-    ? periodDecisions.find((d) => d.market_id === selectedMarketId) ?? null
+    ? (periodDecisions.find((d) => d.market_id === selectedMarketId) ?? null)
     : null;
   const periodPnl = periodDecisions.reduce((sum, d) => sum + (d.pnl ?? 0), 0);
   const resolvedCount = periodDecisions.filter((d) => d.resolved_yes !== null).length;
@@ -71,18 +71,20 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
     selectedIdx >= 0 ? (signalResults[selectedIdx]?.isLoading ?? false) : false;
 
   const strongSignal = useMemo(() => {
-    return signalResults
-      .map((r) => r.data ?? null)
-      .filter((signal): signal is CountSignal => {
-        if (!signal || signal.edge === null || signal.kelly_fraction === null) return false;
-        if (sessionStorage.getItem(`dismissed-${signal.market_id}`) === '1') return false;
-        return (
-          signal.edge > ALERT_EDGE_THRESHOLD
-          && signal.kelly_fraction > ALERT_KELLY_MIN
-          && signal.is_actionable
-        );
-      })
-      .sort((a, b) => (b.edge ?? 0) - (a.edge ?? 0))[0] ?? null;
+    return (
+      signalResults
+        .map((r) => r.data ?? null)
+        .filter((signal): signal is CountSignal => {
+          if (!signal || signal.edge === null || signal.kelly_fraction === null) return false;
+          if (sessionStorage.getItem(`dismissed-${signal.market_id}`) === '1') return false;
+          return (
+            signal.edge > ALERT_EDGE_THRESHOLD &&
+            signal.kelly_fraction > ALERT_KELLY_MIN &&
+            signal.is_actionable
+          );
+        })
+        .sort((a, b) => (b.edge ?? 0) - (a.edge ?? 0))[0] ?? null
+    );
   }, [signalResults]);
 
   useEffect(() => {
@@ -114,17 +116,15 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
   }
 
   return (
-    <div className="flex h-full overflow-hidden">
+    <div className="flex h-full flex-col overflow-hidden lg:flex-row">
       {/* ── Center: live bar + bracket table ── */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden border-r border-slate-light">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-b border-white/[0.08] lg:border-b-0 lg:border-r">
         {/* Period header */}
-        <div className="px-5 pt-4 pb-3 border-b border-slate-light shrink-0">
+        <div className="shrink-0 border-b border-white/[0.08] bg-white/[0.012] px-5 pb-3 pt-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-white font-mono text-sm font-bold uppercase tracking-wide">
-              {periodLabel}
-            </h2>
+            <h2 className="text-base font-semibold tracking-[0.01em] text-white">{periodLabel}</h2>
             {isClosed && (
-              <span className="rounded-pill bg-slate-light px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-gray-400">
+              <span className="rounded-pill border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-400">
                 Закрыт
               </span>
             )}
@@ -132,31 +132,31 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
 
           {isClosed ? (
             <div className="mt-3 grid grid-cols-3 gap-2">
-              <div className="rounded-[12px] bg-slate px-3 py-2">
-                <p className="font-mono text-[9px] uppercase tracking-widest text-gray-600">
+              <div className="rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2">
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-gray-600">
                   PnL
                 </p>
-                <p className={`mt-1 font-mono text-sm font-bold ${
-                  periodPnl > 0 ? 'text-mint' : periodPnl < 0 ? 'text-danger' : 'text-gray-400'
-                }`}>
+                <p
+                  className={`mt-1 font-mono text-sm font-bold ${
+                    periodPnl > 0 ? 'text-mint' : periodPnl < 0 ? 'text-danger' : 'text-gray-400'
+                  }`}
+                >
                   {formatMoney(periodPnl)}
                 </p>
               </div>
-              <div className="rounded-[12px] bg-slate px-3 py-2">
-                <p className="font-mono text-[9px] uppercase tracking-widest text-gray-600">
+              <div className="rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2">
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-gray-600">
                   Resolved
                 </p>
                 <p className="mt-1 font-mono text-sm font-bold text-gray-300">
                   {resolvedCount}/{periodDecisions.length}
                 </p>
               </div>
-              <div className="rounded-[12px] bg-slate px-3 py-2">
-                <p className="font-mono text-[9px] uppercase tracking-widest text-gray-600">
+              <div className="rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2">
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-gray-600">
                   Mode
                 </p>
-                <p className="mt-1 font-mono text-sm font-bold text-gray-400">
-                  Readonly
-                </p>
+                <p className="mt-1 font-mono text-sm font-bold text-gray-400">Readonly</p>
               </div>
             </div>
           ) : liveSignal && !isNotStarted ? (
@@ -174,8 +174,8 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
               />
             </div>
           ) : liveSignal && isNotStarted ? (
-            <div className="mt-3 rounded-[12px] border border-slate-light px-3 py-2">
-              <p className="font-mono text-[10px] uppercase tracking-widest text-gray-600">
+            <div className="mt-3 rounded-lg border border-white/[0.08] bg-white/[0.025] px-3 py-2">
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-gray-600">
                 Not started
               </p>
               <p className="mt-1 font-mono text-xs text-gray-400">
@@ -193,10 +193,10 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
                       style={{ animationDelay: `${i * 200}ms` }}
                     />
                   ))}
-                  <span className="text-gray-600 font-mono text-xs">Loading live count...</span>
+                  <span className="font-mono text-xs text-gray-600">Loading live count...</span>
                 </>
               ) : (
-                <span className="text-gray-600 font-mono text-xs">No live signal available</span>
+                <span className="font-mono text-xs text-gray-600">No live signal available</span>
               )}
             </div>
           )}
@@ -205,21 +205,17 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
         {/* Bracket table */}
         <div className="flex-1 overflow-y-auto px-5 py-3">
           <div className="flex items-center justify-between mb-2">
-            <p className="text-gray-600 font-mono text-[10px] uppercase tracking-widest">
+            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-gray-600">
               Brackets
             </p>
-            <p className="text-gray-600 font-mono text-[10px]">{markets.length} brackets</p>
+            <p className="font-mono text-[10px] text-gray-600">{markets.length} brackets</p>
           </div>
-          <BracketTable
-            rows={rows}
-            selectedMarketId={selectedMarketId}
-            onSelect={handleSelect}
-          />
+          <BracketTable rows={rows} selectedMarketId={selectedMarketId} onSelect={handleSelect} />
         </div>
       </div>
 
       {/* ── Right: analysis panel ── */}
-      <div className="w-72 shrink-0 overflow-hidden">
+      <div className="h-80 shrink-0 overflow-hidden bg-white/[0.012] lg:h-auto lg:w-80">
         {isClosed ? (
           <ClosedPeriodPanel
             periodPnl={periodPnl}
@@ -240,7 +236,7 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
         )}
       </div>
       {showStrongSignalAlert && strongSignal && (
-        <div className="fixed bottom-4 left-4 right-4 z-50 rounded-lg border border-[#00ff9d] bg-[#0a1628] p-3 shadow-lg">
+        <div className="fixed bottom-4 left-4 right-4 z-50 rounded-xl border border-mint/40 bg-slate/95 p-3 shadow-2xl shadow-black/30 backdrop-blur">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="min-w-0 flex-1 font-mono text-xs font-bold text-white">
               🎯 Strong signal: {bracketLabel(strongSignal)} — Edge{' '}
@@ -251,7 +247,7 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
               <button
                 type="button"
                 onClick={() => handleViewStrongSignal(strongSignal)}
-                className="rounded-pill border border-[#00ff9d] px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#00ff9d] transition-colors hover:bg-[#00ff9d] hover:text-[#0a1628]"
+                className="rounded-pill border border-mint/50 px-3 py-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-mint transition-colors hover:bg-mint hover:text-canvas"
               >
                 View
               </button>
@@ -259,7 +255,7 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
                 type="button"
                 aria-label="Dismiss strong signal alert"
                 onClick={() => handleDismissStrongSignal(strongSignal)}
-                className="rounded-pill px-2.5 py-1.5 font-mono text-xs font-bold text-gray-400 transition-colors hover:text-white"
+                className="rounded-pill px-2.5 py-1.5 font-mono text-xs font-bold text-gray-400 transition-colors hover:bg-white/[0.06] hover:text-white"
               >
                 ✕
               </button>
@@ -291,15 +287,13 @@ function ClosedPeriodPanel({
   const pnlColor = periodPnl > 0 ? 'text-mint' : periodPnl < 0 ? 'text-danger' : 'text-gray-400';
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="shrink-0 border-b border-slate-light px-4 pb-3 pt-4">
-        <p className="mb-1 font-mono text-[10px] uppercase tracking-widest text-gray-600">
+      <div className="shrink-0 border-b border-white/[0.08] px-4 pb-3 pt-4">
+        <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.18em] text-gray-600">
           Period Result
         </p>
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-mono text-sm font-bold leading-tight text-white">
-            Итог
-          </h3>
-          <span className="shrink-0 rounded-pill bg-slate-light px-2.5 py-1 font-mono text-xs font-bold text-gray-400">
+          <h3 className="text-sm font-semibold leading-tight text-white">Итог</h3>
+          <span className="shrink-0 rounded-pill border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 font-mono text-xs font-bold text-gray-400">
             Закрыт
           </span>
         </div>
@@ -307,16 +301,14 @@ function ClosedPeriodPanel({
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
         <div className="grid grid-cols-2 gap-1.5">
-          <div className="rounded-[12px] bg-slate px-3 py-2.5">
-            <p className="mb-1 font-mono text-[9px] uppercase tracking-widest text-gray-500">
+          <div className="rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2.5">
+            <p className="mb-1 font-mono text-[9px] uppercase tracking-[0.16em] text-gray-500">
               PnL
             </p>
-            <p className={`font-mono text-sm font-bold ${pnlColor}`}>
-              {formatMoney(periodPnl)}
-            </p>
+            <p className={`font-mono text-sm font-bold ${pnlColor}`}>{formatMoney(periodPnl)}</p>
           </div>
-          <div className="rounded-[12px] bg-slate px-3 py-2.5">
-            <p className="mb-1 font-mono text-[9px] uppercase tracking-widest text-gray-500">
+          <div className="rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2.5">
+            <p className="mb-1 font-mono text-[9px] uppercase tracking-[0.16em] text-gray-500">
               Resolved
             </p>
             <p className="font-mono text-sm font-bold text-gray-300">
@@ -326,19 +318,17 @@ function ClosedPeriodPanel({
         </div>
 
         {selectedMarket ? (
-          <div className="space-y-2 rounded-[12px] border border-slate-light px-3 py-3">
-            <p className="font-mono text-[10px] uppercase tracking-widest text-gray-500">
+          <div className="space-y-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-3">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-gray-500">
               Selected Bracket
             </p>
-            <p className="text-xs leading-snug text-gray-300">
-              {selectedMarket.question}
-            </p>
+            <p className="text-xs leading-snug text-gray-300">{selectedMarket.question}</p>
             <div className="grid grid-cols-2 gap-x-4 font-mono text-[11px]">
-              <div className="flex justify-between border-b border-slate-light py-1.5">
+              <div className="flex justify-between border-b border-white/[0.06] py-1.5">
                 <span className="text-gray-500">Decision</span>
                 <span className="text-gray-300">{selectedDecision?.decision ?? '–'}</span>
               </div>
-              <div className="flex justify-between border-b border-slate-light py-1.5">
+              <div className="flex justify-between border-b border-white/[0.06] py-1.5">
                 <span className="text-gray-500">Resolved</span>
                 <span className="text-gray-300">
                   {selectedDecision?.resolved_yes === null || !selectedDecision
@@ -348,15 +338,17 @@ function ClosedPeriodPanel({
                       : 'NO'}
                 </span>
               </div>
-              <div className="col-span-2 flex justify-between border-b border-slate-light py-1.5">
+              <div className="col-span-2 flex justify-between border-b border-white/[0.06] py-1.5">
                 <span className="text-gray-500">PnL</span>
-                <span className={
-                  selectedDecision?.pnl && selectedDecision.pnl > 0
-                    ? 'text-mint'
-                    : selectedDecision?.pnl && selectedDecision.pnl < 0
-                      ? 'text-danger'
-                      : 'text-gray-300'
-                }>
+                <span
+                  className={
+                    selectedDecision?.pnl && selectedDecision.pnl > 0
+                      ? 'text-mint'
+                      : selectedDecision?.pnl && selectedDecision.pnl < 0
+                        ? 'text-danger'
+                        : 'text-gray-300'
+                  }
+                >
                   {selectedDecision?.pnl === null || !selectedDecision
                     ? '–'
                     : formatMoney(selectedDecision.pnl)}
@@ -365,7 +357,7 @@ function ClosedPeriodPanel({
             </div>
           </div>
         ) : (
-          <p className="pt-4 text-center font-mono text-xs uppercase tracking-widest text-gray-600">
+          <p className="pt-4 text-center font-mono text-xs uppercase tracking-[0.18em] text-gray-600">
             Select a bracket
           </p>
         )}

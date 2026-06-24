@@ -117,9 +117,7 @@ export function EventPicker({ selectedKey, onSelect }: Props) {
   }
 
   // Only show tabs that have matching events
-  const visibleTabs = TABS.filter(
-    (t) => t.id === 'all' || allEvents.some((e) => matchesTab(e, t)),
-  );
+  const visibleTabs = TABS.filter((t) => t.id === 'all' || allEvents.some((e) => matchesTab(e, t)));
 
   const filtered =
     activeTab === 'all'
@@ -139,15 +137,15 @@ export function EventPicker({ selectedKey, onSelect }: Props) {
     <div className="flex flex-col h-full overflow-hidden">
       {/* Filter tabs */}
       {visibleTabs.length > 1 && (
-        <div className="flex gap-1 px-3 pt-3 pb-2 border-b border-slate-light shrink-0 flex-wrap">
+        <div className="flex shrink-0 flex-wrap gap-1 border-b border-white/[0.08] px-3 pb-2 pt-3">
           {visibleTabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-2.5 py-1 rounded-pill font-mono text-[10px] uppercase tracking-wider transition-colors ${
+              className={`rounded-pill px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors ${
                 activeTab === tab.id
-                  ? 'bg-mint text-canvas font-bold'
-                  : 'text-gray-500 hover:text-gray-300'
+                  ? 'bg-white text-canvas font-semibold'
+                  : 'text-gray-500 hover:bg-white/[0.04] hover:text-gray-300'
               }`}
             >
               {tab.label}
@@ -161,28 +159,26 @@ export function EventPicker({ selectedKey, onSelect }: Props) {
         {isLoading && (
           <div className="flex flex-col gap-2">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-14 rounded-[12px] bg-slate animate-pulse" />
+              <div key={i} className="h-16 animate-pulse rounded-lg bg-white/[0.04]" />
             ))}
           </div>
         )}
 
         {error && (
           <div className="px-1">
-            <p className="text-danger font-mono text-xs">Failed to load markets</p>
-            <p className="text-gray-500 font-mono text-[10px] mt-1 break-all">
+            <p className="font-mono text-xs text-danger">Failed to load markets</p>
+            <p className="mt-1 break-all font-mono text-[10px] text-gray-500">
               {error instanceof Error ? error.message : String(error)}
             </p>
           </div>
         )}
 
         {!isLoading && !error && filtered.length === 0 && (
-          <p className="text-gray-600 font-mono text-xs text-center pt-4">
-            No active markets
-          </p>
+          <p className="pt-4 text-center font-mono text-xs text-gray-600">No active markets</p>
         )}
 
         {!isLoading && !error && (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2">
             {filtered.map((event) => {
               const hours = hoursUntil(event.closeDate);
               const isSelected = event.periodKey === selectedKey;
@@ -201,39 +197,38 @@ export function EventPicker({ selectedKey, onSelect }: Props) {
                     ? `${Math.round(hours)}h`
                     : `${Math.round(hours / 24)}d`;
 
-              const windowLabel =
-                event.windowDays > 0 ? `${event.windowDays}d window` : null;
+              const windowLabel = event.windowDays > 0 ? `${event.windowDays}d window` : null;
 
               return (
                 <button
                   key={event.periodKey}
                   onClick={() => onSelect(event)}
-                  className={`w-full text-left px-3 py-2.5 rounded-[12px] border transition-colors ${
+                  className={`w-full rounded-lg border px-3 py-3 text-left transition-colors ${
                     isSelected
-                      ? 'bg-slate border-mint'
-                      : 'bg-transparent border-slate-light hover:border-gray-500 hover:bg-slate/40'
+                      ? 'border-mint/50 bg-mint/[0.08]'
+                      : 'border-white/[0.06] bg-white/[0.02] hover:border-white/[0.14] hover:bg-white/[0.04]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-1.5 min-w-0">
                       {isSelected && (
-                        <span className="mt-1 w-1.5 h-1.5 rounded-full bg-mint shrink-0" />
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-mint" />
                       )}
                       <span
-                        className={`font-mono text-xs font-medium leading-tight ${
+                        className={`text-xs font-medium leading-5 ${
                           isSelected ? 'text-white' : 'text-gray-300'
                         }`}
                       >
                         {event.periodLabel}
                       </span>
                     </div>
-                    <span className={`font-mono text-[10px] shrink-0 ${urgencyColor}`}>
+                    <span className={`shrink-0 font-mono text-[10px] ${urgencyColor}`}>
                       {badgeText}
                     </span>
                   </div>
 
                   <div
-                    className={`flex items-center gap-2 mt-1 font-mono text-[10px] ${
+                    className={`mt-1 flex items-center gap-2 font-mono text-[10px] ${
                       isSelected ? 'ml-3' : ''
                     }`}
                   >

@@ -103,6 +103,8 @@ export interface CountSignal {
   ci_high: number;
   p_model: number;
   p_final: number;
+  execution_mode: 'paper_only';
+  sizing_mode: 'simulation';
   p_market: number | null;
   edge: number | null;
   direction: 'YES' | 'NO' | 'NONE';
@@ -134,6 +136,8 @@ export interface CountSignal {
     slippage_ok: boolean;
   };
   microstructure: MicrostructureBlock | null;
+  signal_recorded_at: string | null;
+  quote_snapshot_id: string | null;
 }
 
 export interface Decision {
@@ -187,6 +191,10 @@ export interface PnLSummary {
 export interface PaperTradeSummary {
   paper_bankroll: number;
   total_pnl: number;
+  open_stakes: number;
+  expected_bankroll: number | null;
+  bankroll_delta: number;
+  bankroll_reconciled: boolean;
   open_count: number;
   resolved_count: number;
   settled_count: number;
@@ -200,6 +208,30 @@ export interface PnLHistory {
   day: string;
   pnl: number;
   count: number;
+}
+
+export type RealMoneyStatus = 'BLOCKED' | 'INTERNAL_READY' | 'UNLOCK_REVIEW' | 'APPROVED_TEST';
+export type ReadinessLockStatus = 'red' | 'yellow' | 'green';
+export type ReadinessScalar = number | string | boolean;
+
+export interface ReadinessLock {
+  status: ReadinessLockStatus;
+  label: string;
+  required: Record<string, ReadinessScalar>;
+  observed: Record<string, ReadinessScalar | null>;
+  blocking_reasons: string[];
+}
+
+export interface TradingReadiness {
+  real_money_status: RealMoneyStatus;
+  approved_mode: string | null;
+  live_trading_allowed: boolean;
+  locks: Record<string, ReadinessLock>;
+  draft_limits: Record<string, string>;
+  blocking_reasons: string[];
+  warnings: string[];
+  evidence: Record<string, unknown>;
+  safety: { invariants: string[] };
 }
 
 export class PolymarketAPI {
@@ -329,6 +361,11 @@ export class PolymarketAPI {
       is_tradable: market.is_tradable,
       bankroll,
     });
+    return response.data;
+  }
+
+  async getTradingReadiness(): Promise<TradingReadiness> {
+    const response = await this.client.get('/admin/trading-readiness');
     return response.data;
   }
 

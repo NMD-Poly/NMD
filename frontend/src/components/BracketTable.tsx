@@ -26,6 +26,18 @@ function edgeColor(edge: number) {
   return 'text-gray-500';
 }
 
+export function probabilityDisplay(signal: Pick<CountSignal, 'p_model' | 'p_final'>): {
+  primary: string;
+  secondary: string | null;
+} {
+  const primary = `${(signal.p_final * 100).toFixed(1)}%`;
+  const roundedModel = `${(signal.p_model * 100).toFixed(1)}%`;
+  if (primary === roundedModel) {
+    return { primary, secondary: null };
+  }
+  return { primary, secondary: `model ${roundedModel}` };
+}
+
 function hasMarketPrice(signal: CountSignal | null, market: Market) {
   const price = signal ? signal.p_market : market.yes_price;
   return price !== null && price > 0;
@@ -33,10 +45,7 @@ function hasMarketPrice(signal: CountSignal | null, market: Market) {
 
 function reasonLabel(signal: CountSignal, market: Market): string {
   if (market.closed || signal.blocked_reasons.includes('market_closed')) return 'Closed';
-  if (
-    market.accepting_orders === false ||
-    signal.blocked_reasons.includes('orders_closed')
-  ) {
+  if (market.accepting_orders === false || signal.blocked_reasons.includes('orders_closed')) {
     return 'Orders off';
   }
   if (!market.is_tradable || signal.blocked_reasons.includes('not_tradable')) return 'Read-only';
@@ -75,20 +84,22 @@ function bracketLabel(signal: CountSignal | null, market: Market) {
 
 export function BracketTable({ rows, selectedMarketId, onSelect }: Props) {
   if (rows.length === 0) {
-    return <p className="text-gray-600 text-xs font-mono text-center py-4">No brackets available</p>;
+    return (
+      <p className="py-4 text-center font-mono text-xs text-gray-600">No brackets available</p>
+    );
   }
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-xs font-mono">
-        <thead>
-          <tr className="text-gray-600 uppercase tracking-wider border-b border-slate-light">
-            <th className="text-left pb-2 pr-3">Bracket</th>
-            <th className="text-right pb-2 pr-3">P_model</th>
-            <th className="text-right pb-2 pr-3">Market</th>
-            <th className="text-right pb-2 pr-3">Edge</th>
-            <th className="text-right pb-2 pr-3">Kelly</th>
-            <th className="text-right pb-2">Action</th>
+    <div className="overflow-x-auto rounded-lg border border-white/[0.08] bg-white/[0.015]">
+      <table className="w-full border-separate border-spacing-0 text-xs font-mono">
+        <thead className="sticky top-0 z-10 bg-slate">
+          <tr className="text-gray-600 uppercase tracking-[0.14em]">
+            <th className="border-b border-white/[0.08] px-3 py-2.5 text-left">Bracket</th>
+            <th className="border-b border-white/[0.08] px-3 py-2.5 text-right">P_final</th>
+            <th className="border-b border-white/[0.08] px-3 py-2.5 text-right">Market</th>
+            <th className="border-b border-white/[0.08] px-3 py-2.5 text-right">Edge</th>
+            <th className="border-b border-white/[0.08] px-3 py-2.5 text-right">Kelly</th>
+            <th className="border-b border-white/[0.08] px-3 py-2.5 text-right">Action</th>
           </tr>
         </thead>
         <tbody>
@@ -101,49 +112,60 @@ export function BracketTable({ rows, selectedMarketId, onSelect }: Props) {
                 key={market.id}
                 id={`bracket-row-${label}`}
                 onClick={() => onSelect(market)}
-                className={`border-b border-slate-light cursor-pointer transition-colors ${
-                  isSelected
-                    ? 'bg-slate text-white'
-                    : 'hover:bg-slate/50 text-gray-300'
+                className={`cursor-pointer transition-colors ${
+                  isSelected ? 'bg-mint/[0.08] text-white' : 'text-gray-300 hover:bg-white/[0.035]'
                 }`}
               >
-                <td className="py-2.5 pr-3">
+                <td className="border-b border-white/[0.06] px-3 py-3">
                   <span className={isSelected ? 'text-mint font-bold' : ''}>
-                    {isSelected ? '▶ ' : '  '}
+                    {isSelected ? '• ' : '  '}
                     {label}
                   </span>
                 </td>
-                <td className="text-right pr-3">
+                <td className="border-b border-white/[0.06] px-3 text-right">
                   {isLoading ? (
                     <span className="text-gray-600 animate-pulse">…</span>
                   ) : error ? (
                     <span className="text-danger">ERR</span>
                   ) : signal ? (
-                    <span className={signal.direction !== 'NONE' ? 'text-white' : 'text-gray-500'}>
-                      {(signal.p_model * 100).toFixed(1)}%
-                    </span>
+                    (() => {
+                      const display = probabilityDisplay(signal);
+                      return (
+                        <span
+                          className={signal.direction !== 'NONE' ? 'text-white' : 'text-gray-500'}
+                        >
+                          <span>{display.primary}</span>
+                          {display.secondary ? (
+                            <span className="block text-[10px] text-gray-600">
+                              {display.secondary}
+                            </span>
+                          ) : null}
+                        </span>
+                      );
+                    })()
                   ) : (
                     <span className="text-gray-600">–</span>
                   )}
                 </td>
-                <td className="text-right pr-3 text-gray-400">
+                <td className="border-b border-white/[0.06] px-3 text-right text-gray-400">
                   {formatProbabilityPrice(signal ? signal.p_market : market.yes_price)}
                 </td>
-                <td className="text-right pr-3">
+                <td className="border-b border-white/[0.06] px-3 text-right">
                   {signal && hasPrice && signal.edge !== null ? (
                     <span className={edgeColor(signal.edge)}>
-                      {signal.edge > 0 ? '+' : ''}{(signal.edge * 100).toFixed(1)}%
+                      {signal.edge > 0 ? '+' : ''}
+                      {(signal.edge * 100).toFixed(1)}%
                     </span>
                   ) : (
                     <span className="text-gray-600">–</span>
                   )}
                 </td>
-                <td className="text-right pr-3 text-gray-400">
+                <td className="border-b border-white/[0.06] px-3 text-right text-gray-400">
                   {signal && hasPrice && signal.kelly_fraction !== null && signal.kelly_fraction > 0
                     ? `${(signal.kelly_fraction * 100).toFixed(1)}%`
                     : '–'}
                 </td>
-                <td className="text-right">
+                <td className="border-b border-white/[0.06] px-3 text-right">
                   {signal && hasPrice ? (
                     <span className={`font-bold ${directionColor(signal.direction)}`}>
                       {signal.is_actionable ? signal.direction : reasonLabel(signal, market)}

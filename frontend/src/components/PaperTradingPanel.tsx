@@ -6,10 +6,12 @@ import { formatProbabilityPrice } from '../utils/formatters';
 
 type PaperTradeDirection = 'YES' | 'NO';
 type PaperTradeStatus = 'open' | 'resolved';
+type PaperTradeFillStatus = 'pending' | 'opened' | 'submitted' | 'filled' | 'no_fill';
 
 interface PaperTrade {
   id: string;
   market_id: string;
+  event_slug?: string | null;
   bracket: string;
   question?: string;
   period_label?: string;
@@ -22,11 +24,21 @@ interface PaperTrade {
   p_final: number | null;
   p_market: number;
   kelly: number | null;
+  signal_recorded_at?: string | null;
+  quote_snapshot_id?: string | null;
   bankroll_before: number;
   created_at: string;
   status: PaperTradeStatus;
   resolved_yes: boolean | null;
   pnl: number | null;
+  manual_opened_at?: string | null;
+  manual_submitted_at?: string | null;
+  manual_filled_at?: string | null;
+  intended_size?: number | null;
+  filled_size?: number | null;
+  actual_fill_price?: number | null;
+  fill_status?: PaperTradeFillStatus;
+  fill_failure_reason?: string | null;
 }
 
 interface AutoResolveResult {
@@ -52,6 +64,26 @@ function price(value: number): string {
 
 function executionPrice(value: number): string {
   return `${(value * 100).toFixed(2)}¢`;
+}
+
+function fillEvidenceLabel(trade: PaperTrade): string {
+  if (trade.fill_status === 'filled') {
+    const fillPrice =
+      trade.actual_fill_price === null || trade.actual_fill_price === undefined
+        ? 'FILLED'
+        : executionPrice(trade.actual_fill_price);
+    const fillSize =
+      trade.filled_size === null || trade.filled_size === undefined
+        ? ''
+        : ` / ${dollars(trade.filled_size)}`;
+    return `${fillPrice}${fillSize}`;
+  }
+  if (trade.fill_status === 'no_fill') {
+    return trade.fill_failure_reason ? `NO FILL · ${trade.fill_failure_reason}` : 'NO FILL';
+  }
+  if (trade.fill_status === 'submitted') return 'SUBMITTED';
+  if (trade.fill_status === 'opened') return 'OPENED';
+  return 'PENDING';
 }
 
 function formatCreated(value: string): string {
@@ -963,6 +995,7 @@ function LogsView({
 function TradeLogRow({ trade, compact = false }: { trade: PaperTrade; compact?: boolean }) {
   const result = trade.status === 'resolved' ? resultLabel(trade).label : 'OPEN';
   const details = executionDetails(trade);
+  const fillEvidence = fillEvidenceLabel(trade);
   return (
     <div className={`grid gap-3 px-4 ${compact ? 'py-3' : 'py-3.5'} md:grid-cols-[1fr_auto]`}>
       <div className="min-w-0">
@@ -977,7 +1010,7 @@ function TradeLogRow({ trade, compact = false }: { trade: PaperTrade; compact?: 
           {trade.period_label || 'Unknown period'} · {formatCreated(trade.created_at)}
         </p>
       </div>
-      <div className="grid grid-cols-3 gap-4 text-right font-mono text-[10px]">
+      <div className="grid grid-cols-4 gap-4 text-right font-mono text-[10px]">
         <div>
           <p className="text-gray-600">Entry</p>
           <p className="text-white">{executionPrice(trade.entry_price)}</p>
@@ -990,6 +1023,12 @@ function TradeLogRow({ trade, compact = false }: { trade: PaperTrade; compact?: 
           <p className="text-gray-600">Edge</p>
           <p className={details.directedEdge >= 0 ? 'text-mint' : 'text-danger'}>
             {signedPct(details.directedEdge)}
+          </p>
+        </div>
+        <div className="max-w-[140px]">
+          <p className="text-gray-600">Fill</p>
+          <p className={trade.fill_status === 'no_fill' ? 'truncate text-danger' : 'truncate text-white'}>
+            {fillEvidence}
           </p>
         </div>
       </div>
