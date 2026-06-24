@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import duckdb
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.data.polymarket import fetch_market_by_id
 from backend.data.xtracker_count import fetch_tweet_count
@@ -303,6 +303,66 @@ def _parse_utc_datetime(value: object) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
+def _open_position_exists(
+    db: duckdb.DuckDBPyConnection,
+    *,
+    market_id: str,
+    direction: PaperTradeDirection,
+) -> bool:
+    row = db.execute(
+        """
+        SELECT 1
+        FROM paper_trades
+        WHERE status = ?
+          AND market_id = ?
+          AND direction = ?
+        LIMIT 1
+        """,
+        [PaperTradeStatus.OPEN.value, market_id, direction.value],
+    ).fetchone()
+    return row is not None
+
+
+def _expired_open_count(db: duckdb.DuckDBPyConnection, now: datetime) -> int:
+    rows = db.execute(
+        """
+        SELECT market_close_date
+        FROM paper_trades
+        WHERE status = ?
+          AND market_close_date IS NOT NULL
+        """,
+        [PaperTradeStatus.OPEN.value],
+    ).fetchall()
+    count = 0
+    for (raw_close_date,) in rows:
+        close_date = _parse_utc_datetime(raw_close_date)
+        if close_date is not None and close_date <= now:
+            count += 1
+    return count
+
+
+def _duplicate_open_groups(db: duckdb.DuckDBPyConnection) -> list[dict[str, str | int]]:
+    rows = db.execute(
+        """
+        SELECT market_id, direction, COUNT(*) AS open_count
+        FROM paper_trades
+        WHERE status = ?
+        GROUP BY market_id, direction
+        HAVING COUNT(*) > 1
+        ORDER BY open_count DESC, market_id ASC, direction ASC
+        """,
+        [PaperTradeStatus.OPEN.value],
+    ).fetchall()
+    return [
+        {
+            "market_id": str(market_id),
+            "direction": str(direction),
+            "open_count": int(open_count),
+        }
+        for market_id, direction, open_count in rows
+    ]
+
+
 @router.post("/paper-trades", response_model=PaperTradeRecord)
 def create_paper_trade(
     body: PaperTradeCreate,
@@ -312,6 +372,11 @@ def create_paper_trade(
     bankroll = _get_bankroll(db)
     if body.size > bankroll:
         raise HTTPException(status_code=400, detail="paper bankroll is insufficient")
+    if _open_position_exists(db, market_id=body.market_id, direction=body.direction):
+        raise HTTPException(
+            status_code=400,
+            detail="open paper trade already exists for this market and direction",
+        )
 
     trade_id = str(uuid.uuid4())
     created_at = datetime.now(timezone.utc).isoformat()
@@ -476,6 +541,7 @@ def delete_paper_trade(
 
 @router.post("/paper-trades/auto-resolve")
 async def auto_resolve_paper_trades(
+    dry_run: bool = Query(False),
     db: duckdb.DuckDBPyConnection = Depends(get_db),
 ) -> dict:
     _ensure_tables(db)
@@ -576,23 +642,24 @@ async def auto_resolve_paper_trades(
                         pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
                         actual_bracket = trade_bracket if resolved_yes else None
 
-                        db.execute(
-                            """
-                            UPDATE paper_trades
-                            SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?, tweets_so_far = ?
-                            WHERE id = ?
-                            """,
-                            [
-                                PaperTradeStatus.RESOLVED.value,
-                                resolved_yes,
-                                pnl,
-                                actual_bracket,
-                                monthly_count,
-                                trade_id,
-                            ],
-                        )
-                        bankroll = bankroll + size + pnl
-                        _set_bankroll(db, bankroll)
+                        if not dry_run:
+                            db.execute(
+                                """
+                                UPDATE paper_trades
+                                SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?, tweets_so_far = ?
+                                WHERE id = ?
+                                """,
+                                [
+                                    PaperTradeStatus.RESOLVED.value,
+                                    resolved_yes,
+                                    pnl,
+                                    actual_bracket,
+                                    monthly_count,
+                                    trade_id,
+                                ],
+                            )
+                            bankroll = bankroll + size + pnl
+                            _set_bankroll(db, bankroll)
                         results.append(
                             {
                                 "trade_id": trade_id,
@@ -633,16 +700,17 @@ async def auto_resolve_paper_trades(
                     continue
 
                 size = float(size_raw)
-                db.execute(
-                    """
-                    UPDATE paper_trades
-                    SET status = ?, resolved_yes = NULL, pnl = ?
-                    WHERE id = ?
-                    """,
-                    [PaperTradeStatus.RESOLVED.value, 0.0, trade_id],
-                )
-                bankroll = bankroll + size
-                _set_bankroll(db, bankroll)
+                if not dry_run:
+                    db.execute(
+                        """
+                        UPDATE paper_trades
+                        SET status = ?, resolved_yes = NULL, pnl = ?
+                        WHERE id = ?
+                        """,
+                        [PaperTradeStatus.RESOLVED.value, 0.0, trade_id],
+                    )
+                    bankroll = bankroll + size
+                    _set_bankroll(db, bankroll)
                 voided_count += 1
                 results.append(
                     {
@@ -662,11 +730,12 @@ async def auto_resolve_paper_trades(
                         "period_label": trade_period_label,
                     }
                 )
-                logger.info(
-                    "voided paper trade for missing market: trade_id=%s market_id=%s",
-                    trade_id,
-                    market_id,
-                )
+                if not dry_run:
+                    logger.info(
+                        "voided paper trade for missing market: trade_id=%s market_id=%s",
+                        trade_id,
+                        market_id,
+                    )
             continue
 
         if market.resolved:
@@ -689,22 +758,23 @@ async def auto_resolve_paper_trades(
                 pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
                 actual_bracket = trade_bracket if resolved_yes else None
 
-                db.execute(
-                    """
-                    UPDATE paper_trades
-                    SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?
-                    WHERE id = ?
-                    """,
-                    [
-                        PaperTradeStatus.RESOLVED.value,
-                        resolved_yes,
-                        pnl,
-                        actual_bracket,
-                        trade_id,
-                    ],
-                )
-                bankroll = bankroll + size + pnl
-                _set_bankroll(db, bankroll)
+                if not dry_run:
+                    db.execute(
+                        """
+                        UPDATE paper_trades
+                        SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?
+                        WHERE id = ?
+                        """,
+                        [
+                            PaperTradeStatus.RESOLVED.value,
+                            resolved_yes,
+                            pnl,
+                            actual_bracket,
+                            trade_id,
+                        ],
+                    )
+                    bankroll = bankroll + size + pnl
+                    _set_bankroll(db, bankroll)
                 results.append(
                     {
                         "trade_id": trade_id,
@@ -791,22 +861,23 @@ async def auto_resolve_paper_trades(
             pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
             actual_bracket = trade_bracket if resolved_yes else None
 
-            db.execute(
-                """
-                UPDATE paper_trades
-                SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?
-                WHERE id = ?
-                """,
-                [
-                    PaperTradeStatus.RESOLVED.value,
-                    resolved_yes,
-                    pnl,
-                    actual_bracket,
-                    trade_id,
-                ],
-            )
-            bankroll = bankroll + size + pnl
-            _set_bankroll(db, bankroll)
+            if not dry_run:
+                db.execute(
+                    """
+                    UPDATE paper_trades
+                    SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?
+                    WHERE id = ?
+                    """,
+                    [
+                        PaperTradeStatus.RESOLVED.value,
+                        resolved_yes,
+                        pnl,
+                        actual_bracket,
+                        trade_id,
+                    ],
+                )
+                bankroll = bankroll + size + pnl
+                _set_bankroll(db, bankroll)
             results.append(
                 {
                     "trade_id": trade_id,
@@ -827,9 +898,11 @@ async def auto_resolve_paper_trades(
                 }
             )
 
-    _fill_actual_brackets(db)
+    if not dry_run:
+        _fill_actual_brackets(db)
 
     return {
+        "dry_run": dry_run,
         "resolved_count": len(results),
         "skipped_count": skipped_count,
         "voided_count": voided_count,
@@ -866,10 +939,20 @@ def get_paper_trade_summary(
     wins = int(row[5] or 0)
     losses = int(row[6] or 0)
     win_rate = (wins / settled_count) if settled_count > 0 else None
+    expired_open_count = _expired_open_count(db, datetime.now(timezone.utc))
+    duplicate_open_groups = _duplicate_open_groups(db)
+    duplicate_open_trade_count = sum(
+        int(group["open_count"])
+        for group in duplicate_open_groups
+    )
 
     return PaperTradeSummary(
         paper_bankroll=round(bankroll, 2),
         total_pnl=round(total_pnl, 2),
+        expired_open_count=expired_open_count,
+        duplicate_open_group_count=len(duplicate_open_groups),
+        duplicate_open_trade_count=duplicate_open_trade_count,
+        duplicate_open_groups=duplicate_open_groups,
         open_count=open_count,
         resolved_count=resolved_count,
         settled_count=settled_count,

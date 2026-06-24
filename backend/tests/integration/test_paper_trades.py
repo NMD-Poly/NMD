@@ -148,6 +148,93 @@ def test_no_paper_trade_uses_no_entry_price_for_pnl(client: TestClient) -> None:
     assert summary_resp.json()["paper_bankroll"] == pytest.approx(1025.0)
 
 
+def test_paper_summary_reports_expired_open_and_duplicate_groups(
+    client: TestClient,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "duplicate-open-market",
+            "bracket": "180-199",
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 10.0,
+            "p_model": 0.62,
+            "p_market": 0.5,
+            "kelly": 0.08,
+            "market_close_date": "2020-01-02T16:00:00Z",
+        },
+    )
+    assert create_resp.status_code == 200
+
+    db = app.dependency_overrides[get_db]()
+    db.execute(
+        """
+        INSERT INTO paper_trades (
+            id, market_id, bracket, direction, entry_price, size,
+            p_model, p_market, kelly, bankroll_before, created_at,
+            status, question, period_label, market_close_date
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?)
+        """,
+        [
+            "duplicate-open-row",
+            "duplicate-open-market",
+            "180-199",
+            "YES",
+            0.5,
+            11.0,
+            0.62,
+            0.5,
+            0.08,
+            990.0,
+            "open",
+            "Duplicate test",
+            "January 1 - January 2, 2020",
+            "2020-01-02T16:00:00Z",
+        ],
+    )
+
+    summary_resp = client.get("/api/paper-trades/summary")
+
+    assert summary_resp.status_code == 200
+    summary = summary_resp.json()
+    assert summary["expired_open_count"] == 2
+    assert summary["duplicate_open_group_count"] == 1
+    assert summary["duplicate_open_trade_count"] == 2
+    assert summary["duplicate_open_groups"] == [
+        {
+            "market_id": "duplicate-open-market",
+            "direction": "YES",
+            "open_count": 2,
+        }
+    ]
+
+
+def test_paper_trade_rejects_duplicate_open_market_direction(
+    client: TestClient,
+) -> None:
+    payload = {
+        "market_id": "one-open-position-market",
+        "bracket": "140-159",
+        "direction": "NO",
+        "entry_price": 0.6,
+        "size": 10.0,
+        "p_model": 0.2,
+        "p_market": 0.4,
+        "kelly": 0.02,
+    }
+    first_resp = client.post("/api/paper-trades", json=payload)
+    assert first_resp.status_code == 200
+
+    duplicate_resp = client.post("/api/paper-trades", json=payload)
+
+    assert duplicate_resp.status_code == 400
+    assert duplicate_resp.json()["detail"] == (
+        "open paper trade already exists for this market and direction"
+    )
+
+
 def test_manual_resolve_propagates_actual_bracket_to_period_losses(
     client: TestClient,
 ) -> None:
@@ -350,6 +437,66 @@ def test_auto_resolve_uses_gamma_resolved_winner(
             "pnl": pytest.approx(100.0),
         }
     ]
+
+
+def test_auto_resolve_dry_run_previews_without_mutating_trades(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "dry-run-resolved-market",
+            "bracket": "40-65",
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 100.0,
+            "p_model": 0.62,
+            "p_market": 0.5,
+            "kelly": 0.08,
+        },
+    )
+    assert create_resp.status_code == 200
+    trade_id = create_resp.json()["id"]
+
+    async def fake_fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
+        assert market_id == "dry-run-resolved-market"
+        return PolymarketMarket(
+            id=market_id,
+            question="Will Elon Musk post 40-65 times?",
+            yes_price=0.03,
+            no_price=0.97,
+            volume=1000.0,
+            volume_24h=50.0,
+            close_date="2099-01-01T00:00:00Z",
+            resolved=True,
+            winner="YES",
+        )
+
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_market_by_id",
+        fake_fetch_market_by_id,
+    )
+
+    auto_resp = client.post("/api/paper-trades/auto-resolve", params={"dry_run": True})
+
+    assert auto_resp.status_code == 200
+    payload = auto_resp.json()
+    assert payload["dry_run"] is True
+    assert payload["resolved_count"] == 1
+    assert payload["results"] == [
+        {
+            "trade_id": trade_id,
+            "resolved_yes": True,
+            "pnl": pytest.approx(100.0),
+        }
+    ]
+    summary = client.get("/api/paper-trades/summary").json()
+    assert summary["paper_bankroll"] == pytest.approx(900.0)
+    assert summary["open_count"] == 1
+    assert summary["resolved_count"] == 0
+    open_trades = client.get("/api/paper-trades", params={"status": "open"}).json()
+    assert [trade["id"] for trade in open_trades] == [trade_id]
 
 
 def test_auto_resolve_logs_and_counts_missing_markets(

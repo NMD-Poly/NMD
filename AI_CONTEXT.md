@@ -88,6 +88,13 @@ TEE-24 local collector recovery status:
   accounting remains unreconciled (`bankroll_delta=-27.70`). Treat those as
   follow-up evidence-quality/accounting issues, not as scheduler freshness
   failures.
+- TEE-25 paper-state diagnostics are surfaced by
+  `/api/paper-trades/summary`. After the reviewed TEE-25 apply,
+  `expired_open_count=0`, `open_count=4`, `resolved_count=53`,
+  `duplicate_open_group_count=1`, `duplicate_open_trade_count=2`, and
+  `bankroll_reconciled=false`. The remaining duplicate open group is a
+  future-period June 19-June 26 market-direction pair; paper accounting remains
+  unreconciled with `bankroll_delta=-27.70`.
 - Timestamp persistence note: new `signal_history`, `scheduler_runs`, and
   `backup_runs` timestamps use DuckDB `TIMESTAMPTZ`; count-signal history writes
   aware UTC instants and scheduler health converts legacy naive rows as local

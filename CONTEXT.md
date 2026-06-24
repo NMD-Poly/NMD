@@ -164,8 +164,8 @@
 | POST | `/api/paper-trades/{id}/resolve` | `{resolved_yes}` | `PaperTradeRecord` |
 | POST | `/api/paper-trades/{id}/unresolve` | — | `PaperTradeRecord` |
 | DELETE | `/api/paper-trades/{id}` | — | `{deleted: true, trade_id}` |
-| POST | `/api/paper-trades/auto-resolve` | — | `{resolved_count, skipped_count, voided_count, results}` |
-| GET | `/api/paper-trades/summary` | — | `PaperTradeSummary` |
+| POST | `/api/paper-trades/auto-resolve` | `?dry_run=true` for preview; omit/false only for reviewed apply | `{dry_run, resolved_count, skipped_count, voided_count, results, debug}` |
+| GET | `/api/paper-trades/summary` | — | `PaperTradeSummary` with expired-open count and duplicate-open groups |
 | POST | `/api/signals` | `{p_model, p_market, bankroll}` | `SignalResponse` (legacy) |
 | GET | `/health` | — | `{status, version}` |
 

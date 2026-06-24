@@ -309,9 +309,19 @@ class PaperTradeRecord(BaseModel):
     pnl: float | None
 
 
+class DuplicateOpenGroup(BaseModel):
+    market_id: str
+    direction: PaperTradeDirection
+    open_count: int
+
+
 class PaperTradeSummary(BaseModel):
     paper_bankroll: float
     total_pnl: float
+    expired_open_count: int = 0
+    duplicate_open_group_count: int = 0
+    duplicate_open_trade_count: int = 0
+    duplicate_open_groups: list[DuplicateOpenGroup] = Field(default_factory=list)
     open_count: int
     resolved_count: int
     settled_count: int = 0

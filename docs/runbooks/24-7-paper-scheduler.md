@@ -337,6 +337,27 @@ If paper accounting is unreconciled, compare `paper_bankroll`,
 forward PnL statistics. Treat `stale` as a collection outage or a
 market-discovery gap until proven otherwise.
 
+For expired or duplicate open paper trades, start with the read-only preview:
+
+```bash
+curl -fsS -X POST \
+  "http://127.0.0.1:8000/api/paper-trades/auto-resolve?dry_run=true" \
+  | python3 -m json.tool
+```
+
+Review `results` and `debug` before applying. Applying auto-resolve to the
+current DuckDB paper rows is a gated mutation:
+
+```bash
+curl -fsS -X POST \
+  "http://127.0.0.1:8000/api/paper-trades/auto-resolve" \
+  | python3 -m json.tool
+```
+
+After applying, re-check `/api/paper-trades/summary`. The target for expired
+row repair is `expired_open_count=0`; future-period duplicate groups can remain
+visible until their period ends or the rows are explicitly reconciled.
+
 Live-trading readiness must stay blocked during paper/data collection:
 
 ```bash
