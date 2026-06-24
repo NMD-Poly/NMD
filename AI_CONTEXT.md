@@ -1,6 +1,6 @@
 # AI_CONTEXT.md - Current Agent Context
 
-Last updated: 2026-06-21
+Last updated: 2026-06-24
 Owner: Maksym
 Status: active
 
@@ -64,26 +64,35 @@ The older `5.2082 / 3.8610` values are fallback constants in
 `backend/engine/rate_model.py`, not the live fitted model.
 The `6.4137 / 4.5933` values are the historical 2026-06-05 fit.
 
-## Runtime Snapshot - 2026-06-21
+## Runtime Snapshot - 2026-06-24
 
-Read-only audit status:
+TEE-24 local collector recovery status:
 
 - `/health`: `ok`.
-- `/api/scheduler-health`: `stale`.
-- Latest `scheduler_runs.recorded_at`: `2026-06-16T01:09:25.544361+00:00`.
-- No fresh continuous `paper_scheduler` loop is proven running in the local
-  worktree state. Do not claim all-day collection until `scheduler.fresh=true`.
-- `signal_history`: 9744 rows, 194 markets, 156 actionable rows. Fresh
-  `signal_history` means count-signal requests are logging; it does not prove
-  scheduler continuity by itself.
-- Paper trades: 45 total, 43 resolved, 2 open, total PnL `$215.89`.
-- Paper accounting is unreconciled:
-  `paper_bankroll=1187.09`, `expected_bankroll=1214.79`,
-  `bankroll_delta=-27.70`.
-- Known timestamp risk: `signal_history.recorded_at` is written with naive
-  local `datetime.now()`, while scheduler health treats naive timestamps as UTC.
-  This can clamp `signal_history.age_seconds` to `0.0` when local time is ahead
-  of UTC. Fix owner layer is backend timestamp persistence/health reporting.
+- `backend.scripts.local_collector_status` reports a live backend listener on
+  `127.0.0.1:8000`, the old `.scratch/collection-backend.pid` as stale, and a
+  supervised dry-run scheduler loop in screen
+  `polymarket-paper-scheduler`.
+- `/api/scheduler-health`: `degraded`, but the scheduler freshness signal is
+  recovered: `scheduler.fresh=true`.
+- Latest `scheduler.latest_run_at`: `2026-06-24T12:55:29.160256+00:00`.
+  This advanced from `2026-06-24T12:45:11.599972+00:00` after one local
+  300-second scheduler interval and continued advancing on the next interval.
+- Latest `signal_history.latest_recorded_at`:
+  `2026-06-24T12:55:26.887908+00:00`, row count `10257`,
+  `signal_history.fresh=true`.
+- The local scheduler loop is dry-run with `--record-status`, so it records
+  scheduler and count-signal evidence through the backend but does not write
+  paper trades (`paper_trades_written=0`) and does not place exchange orders.
+- Status is still `degraded` because `backup.latest_recorded_at=null` and paper
+  accounting remains unreconciled (`bankroll_delta=-27.70`). Treat those as
+  follow-up evidence-quality/accounting issues, not as scheduler freshness
+  failures.
+- Timestamp persistence note: new `signal_history`, `scheduler_runs`, and
+  `backup_runs` timestamps use DuckDB `TIMESTAMPTZ`; count-signal history writes
+  aware UTC instants and scheduler health converts legacy naive rows as local
+  process time before UTC age calculations. `signal_history.fresh` still does
+  not prove scheduler continuity by itself.
 
 ## Source Of Truth Matrix
 
@@ -110,7 +119,9 @@ chooses another priority:
 2. `SCHED-01` - finish operational live-paper scheduler for forward evidence if
    Maksym chooses data collection over math redesign. Backend API cycle,
    health/freshness endpoints, systemd templates, and 24/7 runbook are
-   implemented. Current local runtime is stale; live host installation and
+   implemented. Current local runtime has a supervised dry-run scheduler loop
+   with `scheduler.fresh=true`, but health remains `degraded` until backup and
+   paper-accounting follow-ups are resolved. Live host installation and durable
    forward collection are still open.
 3. `GONOGO-01` - explicit real-money criteria before any execution mode
    expansion.
@@ -220,6 +231,13 @@ Important live gates include:
   continuous paper collection. Raw CLOB L2 was captured only as an ad-hoc
   `.scratch/clob-book-snapshot-20260621T113946Z.json` artifact; durable
   persistence still stores top-of-book/derived fields only.
+- 2026-06-24: TEE-24 restored local supervised dry-run scheduler collection.
+  `backend.scripts.local_collector_status` verifies listener, stale/live PID
+  files, screen sessions, `/health`, and `/api/scheduler-health`. Local
+  `scheduler.latest_run_at` advanced to `2026-06-24T12:55:29.160256+00:00`
+  across repeated 300-second screen-loop intervals. Overall scheduler health
+  remains `degraded` until backup freshness and paper-accounting reconciliation
+  are resolved.
 
 ## Validation Commands
 

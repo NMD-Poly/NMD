@@ -15,7 +15,7 @@ runbook.
   BUYs and reports positive net PnL after fees, spread, slippage, and policy
   diagnostics.
 
-## Current Local Audit Caveat
+## Prior Local Audit Caveat
 
 Read-only audit on 2026-06-21 found a live backend but no fresh continuous
 paper scheduler:
@@ -29,13 +29,90 @@ paper scheduler:
 For any "run all day" request, treat `scheduler.fresh=true` from
 `/api/scheduler-health` as the primary signal. Backend process presence,
 frontend process presence, or a fresh chart row are secondary signals only.
+The TEE-24 local recovery section below supersedes this stale local runtime
+snapshot for the current worktree, but the caveat remains the reason stale PID
+files and backend listener presence are not enough evidence.
 
-Known timestamp risk: `signal_history.recorded_at` is currently written by the
-count-signal logger with naive local `datetime.now()`, while scheduler health
-treats naive timestamps as UTC. This can clamp `signal_history.age_seconds` to
-`0.0` when local time is ahead of UTC. Until backend timestamp persistence is
-fixed, inspect `scheduler.latest_run_at` separately before concluding the
-collector is healthy.
+## Local Laptop Recovery
+
+Use the repo-supported local status check before starting or changing local
+collector processes:
+
+```bash
+PYTHONPATH=. python3 -m backend.scripts.local_collector_status
+```
+
+The check reports:
+
+- the real listener on `127.0.0.1:8000`;
+- `.scratch/collection-backend.pid` and
+  `.scratch/paper-scheduler-loop.pid` validity;
+- matching `screen` sessions, when present;
+- `/health`;
+- `/api/scheduler-health` freshness for signal history, scheduler runs,
+  backups, and paper accounting.
+
+Treat stale PID files as stale artifacts, not as process evidence. If
+`local_collector_status` reports a live backend listener but a stale backend PID
+file, reuse the listener and do not start another backend on the same port. Do
+not stop or kill arbitrary processes just to free port `8000`; first identify
+the owning command and decide whether it is the intended local backend.
+
+If no backend listener exists, start a local supervised backend from the
+repository root:
+
+```bash
+mkdir -p .scratch
+screen -dmS polymarket-backend zsh -lc '
+  echo $$ > .scratch/collection-backend.pid
+  PYTHONPATH=. python3 -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+'
+```
+
+Then re-run the status check and verify `/health`:
+
+```bash
+PYTHONPATH=. python3 -m backend.scripts.local_collector_status
+curl -fsS http://127.0.0.1:8000/health
+```
+
+Start the local paper scheduler loop only after the backend listener and
+`/health` are good. The local recovery loop below is dry-run by default: it
+records scheduler status and count-signal evidence through the backend, but it
+does not pass `--apply` and therefore does not write simulated paper trades.
+
+```bash
+mkdir -p .scratch
+screen -dmS polymarket-paper-scheduler zsh -lc '
+  echo $$ > .scratch/paper-scheduler-loop.pid
+  while true; do
+    PYTHONPATH=. python3 -m backend.scripts.paper_scheduler \
+      --backend-url http://127.0.0.1:8000/api \
+      --record-status
+    sleep 300
+  done
+'
+```
+
+Prove freshness after the first scheduler cycle:
+
+```bash
+curl -fsS \
+  "http://127.0.0.1:8000/api/scheduler-health?max_signal_age_minutes=30&max_scheduler_age_minutes=30&max_backup_age_minutes=1440" \
+  | python3 -m json.tool
+PYTHONPATH=. python3 -m backend.scripts.local_collector_status
+```
+
+The key field is `scheduler.fresh=true`. To prove the loop continues to run,
+wait at least one local interval, run the same checks again, and confirm
+`scheduler.latest_run_at` advanced. Fresh `signal_history` alone is still not
+enough to claim continuous collection.
+
+Timestamp note: new `signal_history`, `scheduler_runs`, and `backup_runs`
+timestamps are persisted as timezone-aware instants. Scheduler health still
+handles legacy naive rows as local process time before UTC age calculations.
+Inspect `scheduler.latest_run_at` separately before concluding the collector is
+healthy; fresh signal rows alone do not prove the scheduler loop is running.
 
 ## Prerequisites
 

@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-06-21 (read-only runtime/docs alignment)
+- Последнее обновление: 2026-06-24 (TEE-24 local collector supervision)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -30,10 +30,12 @@
 - ✅ **GONOGO evaluator**: `evaluate_gonogo.py` provides read-only paper evidence
   gates with `GO` / `NO_GO` / `INSUFFICIENT_DATA`.
 - 🔴 **CALIB-04 #79**: Gemini decision on whether to stop, redesign prior/pooling, or collect forward evidence
-- 🟠 **SCHED-01**: repo-side scheduler готов, но текущий локальный runtime не
-  собирает непрерывно: `/api/scheduler-health` = `stale`, последний scheduler
-  run `2026-06-16T01:09:25.544361+00:00`. Для "работать целый день" нужно
-  заново запустить и доказать fresh scheduler loop.
+- 🟡 **SCHED-01 / TEE-24 local**: repo-side scheduler готов; локальный dry-run
+  scheduler loop восстановлен под `screen` без остановки backend listener.
+  `/api/scheduler-health.scheduler.fresh=true`, последний scheduler run
+  `2026-06-24T12:55:29.160256+00:00`, и run advanced across repeated 300s
+  intervals. Общий статус всё ещё `degraded`, потому что backup отсутствует и
+  paper accounting unreconciled (`bankroll_delta=-27.70`).
 - 🤖 **AI workflow**: Gemini Gem "Polymarket Manager" формирует Codex-тикеты; Codex реализует, валидирует, обновляет контекст и делает task commit после зелёной проверки, если тикет разрешает.
 - Ветка разработки: `feature/accuracy-improvements`
 
@@ -54,7 +56,7 @@
 | Фронтенд: BracketTable | ✅ Готово | p_model, edge, Kelly, direction |
 | Фронтенд: LiveCountBar | ✅ Готово | Прогресс + CI + time bar |
 | Фронтенд: AnalysisPanel | ✅ Готово | Probability bars + Recharts + BUY/SKIP |
-| Paper Trading | ⚠️ Runtime drift | DuckDB + API + Dashboard + Paper BUY кнопка готовы; scheduler API cycle + health + systemd templates готовы для paper-only evidence, но текущий локальный scheduler stale и paper accounting unreconciled (`bankroll_delta=-27.70`) |
+| Paper Trading | ⚠️ Degraded evidence mode | DuckDB + API + Dashboard + Paper BUY кнопка готовы; scheduler API cycle + health + systemd templates готовы. Локальный dry-run scheduler loop fresh под `screen`, но общий health остаётся `degraded`: backup отсутствует, paper accounting unreconciled (`bankroll_delta=-27.70`), paper trades не пишутся без `--apply`. |
 | Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
 | CLOB book gates | ✅ Подключено | `/api/count-signals` fetches CLOB `/book` when `token_id` exists and uses OBI/VAMP/spread/depth/slippage gates without order execution; `signal_history` stores top-of-book/derived fields, not raw L2 levels |
 | Policy gate validation | ⚠️ Insufficient execution data | `policy_grid_search.py`: train=40/validation=13/OOS=14, but current historical fixture has no explicit bid/ask rows, so PnL/trade validation is blocked instead of simulated from midpoint-only prices |
@@ -141,7 +143,7 @@
 | CALIB-04A/B/C | Offline candidate math report | ✅ Готово | Prior/pooling candidates are evaluated without live runtime mutation |
 | SAFE-01 | Paper-only API/UI boundary | ✅ Готово | `execution_mode=paper_only`; `LOG BUY`; simulated size labels |
 | UI-01 | Paper table clarity | ✅ Готово | `Actual bracket` нейтрален; WIN/LOSS отдельно по PnL, корректно для NO-сделок |
-| SCHED-01 | Непрерывный live-paper scheduler | 🟠 Stale locally | Repo-side готов; текущий локальный `/api/scheduler-health` stale. Нужен supervised restart/install + fresh scheduler evidence before claiming all-day collection |
+| SCHED-01 | Непрерывный live-paper scheduler | 🟡 Fresh dry-run locally; degraded health | Repo-side готов; TEE-24 восстановил supervised local dry-run loop под `screen` и доказал `scheduler.fresh=true` + advancement across repeated 300s intervals. Backup и paper accounting остаются degraded follow-ups before healthy collection. |
 | SCHED-01a | Scheduler cycle primitive | ✅ Готово | Injectable dry-run cycle for future cron wrapper; no exchange execution path |
 | SCHED-01b | Backend API scheduler cycle | ✅ Готово | FastAPI writer boundary; dry-run default; `--apply` writes paper trades; duplicate-open guard; structured scheduler errors |
 | SCHED-01c | Scheduler health surface | ✅ Готово | `POST /api/scheduler-runs` + `GET /api/scheduler-health`; freshness and latest error visibility |
