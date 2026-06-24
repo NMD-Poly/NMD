@@ -27,7 +27,7 @@ A code bug can break the app. A calibration bug can lose money. Tests must cover
 | Backtest | Historical model calibration and Brier score | `PYTHONPATH=. python3 backend/tests/backtest/backtest_count_signals.py` |
 | Policy grid | Train/validation/OOS validation of policy gates plus bootstrap PnL CI | `PYTHONPATH=. python3 backend/scripts/policy_grid_search.py` |
 | Offline candidate math | Prior/pooling candidates without runtime promotion | `PYTHONPATH=. python3 backend/scripts/offline_candidate_math.py` |
-| Go/No-Go | Paper-only promotion gate | Offline: `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py`; while backend is live: `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py --use-backend-backup` |
+| Go/No-Go | Paper-only promotion gate with execution evidence | Offline: `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py`; while backend is live: `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py --use-backend-backup` |
 | Real-money readiness gate | Blocks real-money mode unless Process, System, Evidence, Gemini review, and Maksym approval statuses are all present | `PYTHONPATH=. python3 -m pytest backend/tests/unit/test_readiness_policy.py backend/tests/integration/test_readiness_gate.py -q`; `cd frontend && npm run test -- ReadinessGatePanel.test.tsx` |
 | Frontend typecheck | TypeScript contract safety | `cd frontend && npx tsc --noEmit` |
 | Live calibration | Real BUY/SKIP outcomes and PnL | weekly DuckDB / dashboard review |
@@ -39,6 +39,10 @@ Current baseline from local verification:
 - Latest BT-06 headline: correction `1.000`, normalized per-bracket Brier remains the primary historical signal. Current CLOB fixture has midpoint history only, so trade count, win rate, and PnL are `INSUFFICIENT_EXECUTION_DATA` until explicit historical bid/ask or live-paper fills exist.
 - Latest ALPHA-02 headline: `p_final` does not beat `p_market`; final verdict `NO-ALPHA`.
 - Latest policy-grid headline: train=40 / validation=13 / OOS=14, but executable policy/PnL validation is `INSUFFICIENT_EXECUTION_DATA` because midpoint-only CLOB rows are not executable bid/ask quotes.
+- Latest Go/No-Go headline: backend-created snapshot returns `NO_GO` on 53
+  resolved samples because execution completeness is `0/53`; all samples are
+  missing source signal links, bid/ask quote evidence, fill metadata, and
+  latency evidence.
 
 ## 3. Core Regression Requirements
 
@@ -99,8 +103,12 @@ The model is not considered profitable until live outcomes pass these gates:
 - normalized per-bracket Brier score `≤ 0.20` out of sample;
 - `p_final` must beat `p_market` on the actionable paper subset;
 - directional hit rate `≥ 55%`;
-- net PnL positive after fees, spread, slippage, and manual execution delay;
-- market-level paper PnL bootstrap CI lower bound `> 0`;
+- execution evidence completeness `>= 95%`;
+- missing bid/ask, fill, or latency evidence blocks promotion;
+- net execution PnL positive after actual fill prices, fees, spread/slippage
+  costs, and manual execution delay;
+- market-level execution PnL bootstrap CI lower bound `> 0`;
+- outlier sensitivity remains acceptable when the best market is removed;
 - no unacceptable drawdown under the current bankroll cap;
 - results remain positive across at least 4 weeks, not one lucky event cluster.
 

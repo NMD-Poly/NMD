@@ -127,6 +127,13 @@ TEE-24 local collector recovery status:
   `quote_snapshot=57`, `fill_metadata=57`, `idealized_pnl=207.88`, and
   `execution_net_pnl=null`. Treat this as a promotion blocker, not as proof of
   executable edge.
+- TEE-9 wires execution realism into the read-only Go/No-Go evaluator.
+  `evaluate_gonogo.py` can no longer return `GO` from idealized paper entry
+  prices alone. Promotion now requires actual fill evidence, source signal and
+  bid/ask quote links, fill/latency metadata, execution completeness `>=95%`,
+  positive execution PnL after costs, positive market-level bootstrap lower
+  bound, and the existing calibration gates. Explicit `no_fill` reasons count
+  as evidence for missing-fill reporting but do not contribute execution PnL.
 - TEE-27/TEE-28/TEE-29/TEE-30 changed the Musk market discovery and EventPicker
   contract for the dashboard: `/api/markets?musk_only=true` applies `limit`
   without splitting event-slug bracket groups, EventPicker requests
@@ -139,7 +146,9 @@ TEE-24 local collector recovery status:
   --backend-base-url http://127.0.0.1:8000` now runs against a backend-created
   snapshot while the backend owns the live DuckDB file. Latest live result:
   `Status: NO_GO`, `Samples: 53`, `Brier_delta=+0.083686`,
-  `Net simulated PnL=$+189.82`, bootstrap CI `[-448.92, +1269.83]`.
+  `Net simulated PnL=$+189.82`, `Execution completeness=0/53 (0.0%)`,
+  missing source/quote/fill/latency evidence on all 53 samples, and no
+  execution PnL/bootstrap CI.
 - Timestamp persistence note: new `signal_history`, `scheduler_runs`, and
   `backup_runs` timestamps use DuckDB `TIMESTAMPTZ`; count-signal history writes
   aware UTC instants and scheduler health converts legacy naive rows as local

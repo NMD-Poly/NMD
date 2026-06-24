@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-06-24 (TEE-8 execution realism report)
+- Последнее обновление: 2026-06-24 (TEE-9 Go/No-Go execution evidence gate)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -28,7 +28,8 @@
   `execution_mode=paper_only` and `sizing_mode=simulation`; paper trades can
   persist `p_final`.
 - ✅ **GONOGO evaluator**: `evaluate_gonogo.py` provides read-only paper evidence
-  gates with `GO` / `NO_GO` / `INSUFFICIENT_DATA`.
+  gates with `GO` / `NO_GO` / `INSUFFICIENT_DATA`; it now fails closed unless
+  execution evidence is complete enough and profitable after actual fill costs.
 - 🔴 **CALIB-04 #79**: Gemini decision on whether to stop, redesign prior/pooling, or collect forward evidence
 - 🟡 **SCHED-01 / TEE-24 local**: repo-side scheduler готов; локальный dry-run
   scheduler loop восстановлен под `screen` без остановки backend listener.
@@ -73,6 +74,15 @@
   `total_trades=57`, `resolved_trades=53`, `complete_execution_count=0`,
   `execution_completeness=0.0`, missing source/quote/fill metadata on all 57
   rows, `idealized_pnl=207.88`, `execution_net_pnl=null`.
+- ✅ **TEE-9 Go/No-Go execution gate**: `evaluate_gonogo.py` no longer promotes
+  idealized paper entry prices. `GO` requires source signal links, bid/ask quote
+  evidence, actual fill metadata and latency, execution completeness `>=95%`,
+  positive execution PnL after costs, positive market-level bootstrap lower
+  bound, and the existing Brier/hit-rate gates. Explicit `no_fill` reasons are
+  evidence for reporting but do not count as execution PnL samples. Latest
+  backend-created snapshot: `NO_GO`, `Samples=53`,
+  `Execution completeness=0/53`, missing source/quote/fill/latency evidence on
+  all 53 resolved samples, execution PnL unavailable.
 - ✅ **TEE-28 event grouping API**: `GET /api/markets?musk_only=true` now keeps
   event-slug bracket groups complete when applying `limit`. The row count may
   exceed the numeric limit to finish the group that crosses the cutoff. Latest
@@ -122,7 +132,7 @@
 | Offline candidate math | ✅ Ready | `offline_candidate_math.py` evaluates interval prior and pooling candidates as promotion candidates only |
 | Paper-only boundary | ✅ Ready | Count signals explicitly return `paper_only` / `simulation`; UI labels size as simulated |
 | Execution realism report | ✅ Ready; evidence incomplete | `execution_realism_report.py --use-backend-backup` reports missing source links, quote snapshots, fill metadata, latency, execution PnL, and slices; current evidence is `INCOMPLETE_EXECUTION_EVIDENCE`. |
-| Go/No-Go evaluator | ✅ Ready | `evaluate_gonogo.py` requires ≥50 resolved paper trades before evaluating promotion gates; TEE-9 must now wire execution-completeness failure into promotion criteria. |
+| Go/No-Go evaluator | ✅ Ready; current result NO_GO | `evaluate_gonogo.py` requires ≥50 resolved paper trades, execution completeness `>=95%`, source/quote/fill/latency evidence, positive execution PnL after actual fill costs, positive market-level bootstrap lower bound, and existing calibration gates. Current backend-created snapshot fails closed with `0/53` complete execution samples. |
 | Brier α-коррекция | ⚠️ Структурно готово | Ждёт ≥ 50 разрешённых BUY |
 | Backtesting | ⚠️ Brier verified; execution replay blocked | BT-06 default: 67 markets, correction=1.000, normalized Brier ≈0.0450. Historical PnL/trades are not reported from midpoint-only CLOB prices; execution replay requires explicit bid/ask snapshots |
 | historical_rates.py helper | ✅ Готово | 58 clean prior windows + 10 excluded metadata; add_resolved_market() + validation tests |
