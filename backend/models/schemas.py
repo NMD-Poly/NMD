@@ -234,6 +234,14 @@ class PaperTradeStatus(str, Enum):
     RESOLVED = "resolved"
 
 
+class PaperTradeFillStatus(str, Enum):
+    PENDING = "pending"
+    OPENED = "opened"
+    SUBMITTED = "submitted"
+    FILLED = "filled"
+    NO_FILL = "no_fill"
+
+
 class PaperTradeStatusFilter(str, Enum):
     OPEN = "open"
     RESOLVED = "resolved"
@@ -242,6 +250,7 @@ class PaperTradeStatusFilter(str, Enum):
 
 class PaperTradeCreate(BaseModel):
     market_id: str
+    event_slug: str | None = None
     bracket: str
     question: str = ""
     period_label: str = ""
@@ -251,8 +260,19 @@ class PaperTradeCreate(BaseModel):
     entry_price: float
     size: float
     p_model: float
+    p_final: float | None = None
     p_market: float
     kelly: float | None = None
+    signal_recorded_at: str | None = None
+    quote_snapshot_id: str | None = None
+    manual_opened_at: str | None = None
+    manual_submitted_at: str | None = None
+    manual_filled_at: str | None = None
+    intended_size: float | None = None
+    filled_size: float | None = None
+    actual_fill_price: float | None = None
+    fill_status: PaperTradeFillStatus = PaperTradeFillStatus.PENDING
+    fill_failure_reason: str | None = None
 
     @field_validator("entry_price")
     @classmethod
@@ -275,11 +295,52 @@ class PaperTradeCreate(BaseModel):
             raise ValueError("tweets_so_far must be non-negative")
         return v
 
-    @field_validator("p_model", "p_market")
+    @field_validator("p_model", "p_final", "p_market")
     @classmethod
-    def probability_valid(cls, v: float) -> float:
+    def probability_valid(cls, v: float | None) -> float | None:
+        if v is None:
+            return v
         if v < 0 or v > 1:
             raise ValueError("probability must be between 0 and 1")
+        return v
+
+    @field_validator("intended_size", "filled_size")
+    @classmethod
+    def fill_size_valid(cls, v: float | None) -> float | None:
+        if v is not None and v <= 0:
+            raise ValueError("fill size must be positive")
+        return v
+
+    @field_validator("actual_fill_price")
+    @classmethod
+    def actual_fill_price_valid(cls, v: float | None) -> float | None:
+        if v is not None and (v <= 0 or v >= 1):
+            raise ValueError("actual_fill_price must be between 0 and 1")
+        return v
+
+
+class PaperTradeFillUpdate(BaseModel):
+    manual_opened_at: str | None = None
+    manual_submitted_at: str | None = None
+    manual_filled_at: str | None = None
+    intended_size: float | None = None
+    filled_size: float | None = None
+    actual_fill_price: float | None = None
+    fill_status: PaperTradeFillStatus | None = None
+    fill_failure_reason: str | None = None
+
+    @field_validator("intended_size", "filled_size")
+    @classmethod
+    def fill_size_valid(cls, v: float | None) -> float | None:
+        if v is not None and v <= 0:
+            raise ValueError("fill size must be positive")
+        return v
+
+    @field_validator("actual_fill_price")
+    @classmethod
+    def actual_fill_price_valid(cls, v: float | None) -> float | None:
+        if v is not None and (v <= 0 or v >= 1):
+            raise ValueError("actual_fill_price must be between 0 and 1")
         return v
 
 
@@ -290,6 +351,7 @@ class PaperTradeResolve(BaseModel):
 class PaperTradeRecord(BaseModel):
     id: str
     market_id: str
+    event_slug: str | None = None
     bracket: str
     question: str = ""
     period_label: str = ""
@@ -300,6 +362,7 @@ class PaperTradeRecord(BaseModel):
     entry_price: float
     size: float
     p_model: float
+    p_final: float | None = None
     p_market: float
     kelly: float | None
     bankroll_before: float
@@ -307,6 +370,16 @@ class PaperTradeRecord(BaseModel):
     status: PaperTradeStatus
     resolved_yes: bool | None
     pnl: float | None
+    signal_recorded_at: str | None = None
+    quote_snapshot_id: str | None = None
+    manual_opened_at: str | None = None
+    manual_submitted_at: str | None = None
+    manual_filled_at: str | None = None
+    intended_size: float | None = None
+    filled_size: float | None = None
+    actual_fill_price: float | None = None
+    fill_status: PaperTradeFillStatus = PaperTradeFillStatus.PENDING
+    fill_failure_reason: str | None = None
 
 
 class DuplicateOpenGroup(BaseModel):
@@ -318,6 +391,10 @@ class DuplicateOpenGroup(BaseModel):
 class PaperTradeSummary(BaseModel):
     paper_bankroll: float
     total_pnl: float
+    open_stakes: float = 0.0
+    expected_bankroll: float | None = None
+    bankroll_delta: float = 0.0
+    bankroll_reconciled: bool = True
     expired_open_count: int = 0
     duplicate_open_group_count: int = 0
     duplicate_open_trade_count: int = 0

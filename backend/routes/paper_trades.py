@@ -9,12 +9,14 @@ from datetime import datetime, timedelta, timezone
 import duckdb
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from backend.data.polymarket import fetch_market_by_id
+from backend.data.polymarket import fetch_event_actual_bracket, fetch_market_by_id
 from backend.data.xtracker_count import fetch_tweet_count
 from backend.db import get_db
 from backend.models.schemas import (
     PaperTradeCreate,
     PaperTradeDirection,
+    PaperTradeFillStatus,
+    PaperTradeFillUpdate,
     PaperTradeRecord,
     PaperTradeResolve,
     PaperTradeStatus,
@@ -37,6 +39,7 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
         CREATE TABLE IF NOT EXISTS paper_trades (
             id VARCHAR PRIMARY KEY,
             market_id VARCHAR NOT NULL,
+            event_slug VARCHAR DEFAULT NULL,
             bracket VARCHAR NOT NULL,
             direction VARCHAR NOT NULL CHECK (direction IN ('YES', 'NO')),
             entry_price FLOAT NOT NULL,
@@ -53,15 +56,39 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
             period_label VARCHAR DEFAULT '',
             market_close_date VARCHAR DEFAULT NULL,
             actual_bracket VARCHAR DEFAULT NULL,
-            tweets_so_far INTEGER DEFAULT NULL
+            tweets_so_far INTEGER DEFAULT NULL,
+            p_final FLOAT DEFAULT NULL,
+            signal_recorded_at TIMESTAMPTZ DEFAULT NULL,
+            quote_snapshot_id VARCHAR DEFAULT NULL,
+            manual_opened_at VARCHAR DEFAULT NULL,
+            manual_submitted_at VARCHAR DEFAULT NULL,
+            manual_filled_at VARCHAR DEFAULT NULL,
+            intended_size FLOAT DEFAULT NULL,
+            filled_size FLOAT DEFAULT NULL,
+            actual_fill_price FLOAT DEFAULT NULL,
+            fill_status VARCHAR NOT NULL DEFAULT 'pending',
+            fill_failure_reason VARCHAR DEFAULT NULL
         )
         """
     )
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS question VARCHAR DEFAULT ''")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS event_slug VARCHAR DEFAULT NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS period_label VARCHAR DEFAULT ''")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS market_close_date VARCHAR DEFAULT NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS actual_bracket VARCHAR DEFAULT NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS tweets_so_far INTEGER DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS p_final FLOAT DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS signal_recorded_at TIMESTAMPTZ DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS quote_snapshot_id VARCHAR DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS manual_opened_at VARCHAR DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS manual_submitted_at VARCHAR DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS manual_filled_at VARCHAR DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS intended_size FLOAT DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS filled_size FLOAT DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS actual_fill_price FLOAT DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS fill_status VARCHAR DEFAULT 'pending'")
+    db.execute("UPDATE paper_trades SET fill_status = 'pending' WHERE fill_status IS NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS fill_failure_reason VARCHAR DEFAULT NULL")
     db.execute(
         """
         CREATE TABLE IF NOT EXISTS paper_config (
@@ -102,9 +129,23 @@ def _trade_select_sql() -> str:
         SELECT id, market_id, bracket, direction, entry_price, size, p_model,
                p_market, kelly, bankroll_before, created_at, status,
                resolved_yes, pnl, question, period_label, market_close_date,
-               actual_bracket, tweets_so_far
+               actual_bracket, tweets_so_far, p_final, event_slug,
+               signal_recorded_at, quote_snapshot_id,
+               manual_opened_at, manual_submitted_at, manual_filled_at,
+               intended_size, filled_size, actual_fill_price, fill_status,
+               fill_failure_reason
         FROM paper_trades
     """
+
+
+def _timestamp_to_utc_iso(value) -> str | None:
+    if value is None:
+        return None
+    if not hasattr(value, "isoformat"):
+        return str(value)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat()
 
 
 def _serialize_trade(row: tuple) -> PaperTradeRecord:
@@ -112,6 +153,7 @@ def _serialize_trade(row: tuple) -> PaperTradeRecord:
     return PaperTradeRecord(
         id=row[0],
         market_id=row[1],
+        event_slug=row[20] if len(row) > 20 else None,
         bracket=row[2],
         question=row[14] or "",
         period_label=row[15] or "",
@@ -122,6 +164,7 @@ def _serialize_trade(row: tuple) -> PaperTradeRecord:
         entry_price=float(row[4]),
         size=float(row[5]),
         p_model=float(row[6]),
+        p_final=float(row[19]) if len(row) > 19 and row[19] is not None else None,
         p_market=float(row[7]),
         kelly=float(row[8]) if row[8] is not None else None,
         bankroll_before=float(row[9]),
@@ -129,7 +172,72 @@ def _serialize_trade(row: tuple) -> PaperTradeRecord:
         status=row[11],
         resolved_yes=row[12],
         pnl=float(row[13]) if row[13] is not None else None,
+        signal_recorded_at=_timestamp_to_utc_iso(row[21]) if len(row) > 21 else None,
+        quote_snapshot_id=row[22] if len(row) > 22 else None,
+        manual_opened_at=row[23] if len(row) > 23 else None,
+        manual_submitted_at=row[24] if len(row) > 24 else None,
+        manual_filled_at=row[25] if len(row) > 25 else None,
+        intended_size=float(row[26]) if len(row) > 26 and row[26] is not None else None,
+        filled_size=float(row[27]) if len(row) > 27 and row[27] is not None else None,
+        actual_fill_price=float(row[28]) if len(row) > 28 and row[28] is not None else None,
+        fill_status=row[29] if len(row) > 29 and row[29] else PaperTradeFillStatus.PENDING,
+        fill_failure_reason=row[30] if len(row) > 30 else None,
     )
+
+
+def _fill_status_value(value: PaperTradeFillStatus | str | None) -> str:
+    if value is None:
+        return PaperTradeFillStatus.PENDING.value
+    if isinstance(value, PaperTradeFillStatus):
+        return value.value
+    return PaperTradeFillStatus(value).value
+
+
+def _normalize_fill_metadata(metadata: dict) -> dict:
+    normalized = dict(metadata)
+    normalized["fill_status"] = _fill_status_value(normalized.get("fill_status"))
+    reason = normalized.get("fill_failure_reason")
+    if reason is not None:
+        stripped = str(reason).strip()
+        normalized["fill_failure_reason"] = stripped or None
+    return normalized
+
+
+def _validate_fill_metadata_state(metadata: dict) -> dict:
+    normalized = _normalize_fill_metadata(metadata)
+    fill_status = normalized["fill_status"]
+    if fill_status == PaperTradeFillStatus.NO_FILL.value and not normalized.get(
+        "fill_failure_reason"
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="fill_failure_reason is required when fill_status is no_fill",
+        )
+    if fill_status == PaperTradeFillStatus.FILLED.value:
+        missing = [
+            field
+            for field in ("manual_filled_at", "filled_size", "actual_fill_price")
+            if normalized.get(field) is None
+        ]
+        if missing:
+            raise HTTPException(
+                status_code=400,
+                detail=f"filled paper trades require {', '.join(missing)}",
+            )
+    return normalized
+
+
+def _fill_metadata_from_row(row: tuple) -> dict:
+    return {
+        "manual_opened_at": row[23] if len(row) > 23 else None,
+        "manual_submitted_at": row[24] if len(row) > 24 else None,
+        "manual_filled_at": row[25] if len(row) > 25 else None,
+        "intended_size": float(row[26]) if len(row) > 26 and row[26] is not None else None,
+        "filled_size": float(row[27]) if len(row) > 27 and row[27] is not None else None,
+        "actual_fill_price": float(row[28]) if len(row) > 28 and row[28] is not None else None,
+        "fill_status": row[29] if len(row) > 29 and row[29] else PaperTradeFillStatus.PENDING.value,
+        "fill_failure_reason": row[30] if len(row) > 30 else None,
+    }
 
 
 def _fill_actual_brackets(db: duckdb.DuckDBPyConnection) -> None:
@@ -148,6 +256,58 @@ def _fill_actual_brackets(db: duckdb.DuckDBPyConnection) -> None:
           AND actual_bracket IS NULL
         """
     )
+    db.execute(
+        """
+        UPDATE paper_trades
+        SET actual_bracket = (
+            SELECT bracket FROM paper_trades AS w
+            WHERE w.event_slug = paper_trades.event_slug
+              AND w.resolved_yes = TRUE
+              AND w.actual_bracket IS NOT NULL
+            LIMIT 1
+        )
+        WHERE status = 'resolved'
+          AND resolved_yes = FALSE
+          AND actual_bracket IS NULL
+          AND event_slug IS NOT NULL
+        """
+    )
+
+
+def _set_period_actual_bracket(
+    db: duckdb.DuckDBPyConnection,
+    *,
+    actual_bracket: str | None,
+    event_slug: str | None,
+    period_label: str | None,
+) -> None:
+    if not actual_bracket:
+        return
+
+    if event_slug:
+        db.execute(
+            """
+            UPDATE paper_trades
+            SET actual_bracket = ?
+            WHERE status = 'resolved'
+              AND actual_bracket IS NULL
+              AND event_slug = ?
+            """,
+            [actual_bracket, event_slug],
+        )
+        return
+
+    if period_label:
+        db.execute(
+            """
+            UPDATE paper_trades
+            SET actual_bracket = ?
+            WHERE status = 'resolved'
+              AND actual_bracket IS NULL
+              AND period_label = ?
+            """,
+            [actual_bracket, period_label],
+        )
 
 
 def _calculate_pnl(
@@ -377,20 +537,36 @@ def create_paper_trade(
             status_code=400,
             detail="open paper trade already exists for this market and direction",
         )
+    fill_metadata = _validate_fill_metadata_state(
+        {
+            "manual_opened_at": body.manual_opened_at,
+            "manual_submitted_at": body.manual_submitted_at,
+            "manual_filled_at": body.manual_filled_at,
+            "intended_size": body.intended_size,
+            "filled_size": body.filled_size,
+            "actual_fill_price": body.actual_fill_price,
+            "fill_status": body.fill_status,
+            "fill_failure_reason": body.fill_failure_reason,
+        }
+    )
 
     trade_id = str(uuid.uuid4())
     created_at = datetime.now(timezone.utc).isoformat()
     db.execute(
         """
         INSERT INTO paper_trades
-          (id, market_id, bracket, direction, entry_price, size, p_model,
+          (id, market_id, event_slug, bracket, direction, entry_price, size, p_model,
            p_market, kelly, bankroll_before, created_at, status, question,
-           period_label, market_close_date, tweets_so_far)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           period_label, market_close_date, tweets_so_far, p_final,
+           signal_recorded_at, quote_snapshot_id,
+           manual_opened_at, manual_submitted_at, manual_filled_at, intended_size,
+           filled_size, actual_fill_price, fill_status, fill_failure_reason)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         [
             trade_id,
             body.market_id,
+            body.event_slug,
             body.bracket,
             body.direction.value,
             body.entry_price,
@@ -405,6 +581,17 @@ def create_paper_trade(
             body.period_label,
             body.market_close_date,
             body.tweets_so_far,
+            body.p_final,
+            body.signal_recorded_at,
+            body.quote_snapshot_id,
+            fill_metadata["manual_opened_at"],
+            fill_metadata["manual_submitted_at"],
+            fill_metadata["manual_filled_at"],
+            fill_metadata["intended_size"],
+            fill_metadata["filled_size"],
+            fill_metadata["actual_fill_price"],
+            fill_metadata["fill_status"],
+            fill_metadata["fill_failure_reason"],
         ],
     )
     _set_bankroll(db, bankroll - body.size)
@@ -431,6 +618,59 @@ def list_paper_trades(
 
     rows = db.execute(query, params).fetchall()
     return [_serialize_trade(row) for row in rows]
+
+
+@router.patch("/paper-trades/{trade_id}/fill", response_model=PaperTradeRecord)
+def update_paper_trade_fill(
+    trade_id: str,
+    body: PaperTradeFillUpdate,
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> PaperTradeRecord:
+    _ensure_tables(db)
+    row = db.execute(
+        _trade_select_sql() + " WHERE id = ?",
+        [trade_id],
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Paper trade {trade_id!r} not found")
+
+    updates = body.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="fill update payload is empty")
+
+    merged = _fill_metadata_from_row(row)
+    merged.update(updates)
+    fill_metadata = _validate_fill_metadata_state(merged)
+    db.execute(
+        """
+        UPDATE paper_trades
+        SET manual_opened_at = ?,
+            manual_submitted_at = ?,
+            manual_filled_at = ?,
+            intended_size = ?,
+            filled_size = ?,
+            actual_fill_price = ?,
+            fill_status = ?,
+            fill_failure_reason = ?
+        WHERE id = ?
+        """,
+        [
+            fill_metadata["manual_opened_at"],
+            fill_metadata["manual_submitted_at"],
+            fill_metadata["manual_filled_at"],
+            fill_metadata["intended_size"],
+            fill_metadata["filled_size"],
+            fill_metadata["actual_fill_price"],
+            fill_metadata["fill_status"],
+            fill_metadata["fill_failure_reason"],
+            trade_id,
+        ],
+    )
+    updated = db.execute(
+        _trade_select_sql() + " WHERE id = ?",
+        [trade_id],
+    ).fetchone()
+    return _serialize_trade(updated)
 
 
 @router.post("/paper-trades/{trade_id}/resolve", response_model=PaperTradeRecord)
@@ -530,10 +770,13 @@ def delete_paper_trade(
         raise HTTPException(status_code=404, detail=f"Paper trade {trade_id!r} not found")
 
     status = PaperTradeStatus(row[11])
+    bankroll = _get_bankroll(db)
     if status == PaperTradeStatus.OPEN:
         size = float(row[5])
-        bankroll = _get_bankroll(db)
         _set_bankroll(db, bankroll + size)
+    elif status == PaperTradeStatus.RESOLVED:
+        pnl = float(row[13]) if row[13] is not None else 0.0
+        _set_bankroll(db, bankroll - pnl)
 
     db.execute("DELETE FROM paper_trades WHERE id = ?", [trade_id])
     return {"deleted": True, "trade_id": trade_id}
@@ -548,7 +791,7 @@ async def auto_resolve_paper_trades(
     rows = db.execute(
         """
         SELECT id, market_id, bracket, direction, entry_price, size, created_at,
-               market_close_date, period_label
+               market_close_date, period_label, event_slug
         FROM paper_trades
         WHERE status = ?
         """,
@@ -566,6 +809,14 @@ async def auto_resolve_paper_trades(
     now = datetime.now(timezone.utc)
     bankroll = _get_bankroll(db)
     monthly_count_cache: dict[tuple[str, str | None], int] = {}
+    actual_bracket_cache: dict[str, str | None] = {}
+
+    async def get_event_actual_bracket(event_slug: str | None) -> str | None:
+        if not event_slug:
+            return None
+        if event_slug not in actual_bracket_cache:
+            actual_bracket_cache[event_slug] = await fetch_event_actual_bracket(event_slug)
+        return actual_bracket_cache[event_slug]
 
     for market_id, trades in trades_by_market.items():
         market = await fetch_market_by_id(market_id)
@@ -579,7 +830,7 @@ async def auto_resolve_paper_trades(
         if market is None:
             logger.warning("market not found: %s", market_id)
             market_close_hints: dict[str, datetime | None] = {}
-            for *_, trade_close_date, trade_period_label in trades:
+            for *_, trade_close_date, trade_period_label, _ in trades:
                 period = trade_period_label or ""
                 if period in market_close_hints and market_close_hints[period] is not None:
                     continue
@@ -597,6 +848,7 @@ async def auto_resolve_paper_trades(
                 created_at_raw,
                 trade_close_date,
                 trade_period_label,
+                trade_event_slug,
             ) in trades:
                 created_at = _parse_utc_datetime(created_at_raw)
                 close_dt = _parse_utc_datetime(trade_close_date) if trade_close_date else None
@@ -660,6 +912,12 @@ async def auto_resolve_paper_trades(
                             )
                             bankroll = bankroll + size + pnl
                             _set_bankroll(db, bankroll)
+                            _set_period_actual_bracket(
+                                db,
+                                actual_bracket=actual_bracket,
+                                event_slug=trade_event_slug,
+                                period_label=period_label,
+                            )
                         results.append(
                             {
                                 "trade_id": trade_id,
@@ -751,12 +1009,16 @@ async def auto_resolve_paper_trades(
                 _,
                 _,
                 trade_period_label,
+                trade_event_slug,
             ) in trades:
                 direction = PaperTradeDirection(direction_raw)
                 entry_price = float(entry_price_raw)
                 size = float(size_raw)
                 pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
                 actual_bracket = trade_bracket if resolved_yes else None
+                actual_event_slug = trade_event_slug or market.slug
+                if actual_bracket is None:
+                    actual_bracket = await get_event_actual_bracket(actual_event_slug)
 
                 if not dry_run:
                     db.execute(
@@ -775,6 +1037,12 @@ async def auto_resolve_paper_trades(
                     )
                     bankroll = bankroll + size + pnl
                     _set_bankroll(db, bankroll)
+                    _set_period_actual_bracket(
+                        db,
+                        actual_bracket=actual_bracket,
+                        event_slug=actual_event_slug,
+                        period_label=trade_period_label,
+                    )
                 results.append(
                     {
                         "trade_id": trade_id,
@@ -807,6 +1075,7 @@ async def auto_resolve_paper_trades(
             _,
             _,
             trade_period_label,
+            trade_event_slug,
         ) in trades:
             period_end = None
             if close_date is None or close_date > now:
@@ -860,6 +1129,9 @@ async def auto_resolve_paper_trades(
             size = float(size_raw)
             pnl = _calculate_pnl(direction, resolved_yes, entry_price, size)
             actual_bracket = trade_bracket if resolved_yes else None
+            actual_event_slug = trade_event_slug or market.slug
+            if actual_bracket is None:
+                actual_bracket = await get_event_actual_bracket(actual_event_slug)
 
             if not dry_run:
                 db.execute(
@@ -878,6 +1150,12 @@ async def auto_resolve_paper_trades(
                 )
                 bankroll = bankroll + size + pnl
                 _set_bankroll(db, bankroll)
+                _set_period_actual_bracket(
+                    db,
+                    actual_bracket=actual_bracket,
+                    event_slug=actual_event_slug,
+                    period_label=trade_period_label,
+                )
             results.append(
                 {
                     "trade_id": trade_id,
@@ -921,6 +1199,7 @@ def get_paper_trade_summary(
         """
         SELECT
             COALESCE(SUM(COALESCE(pnl, 0)), 0) AS total_pnl,
+            COALESCE(SUM(CASE WHEN status = 'open' THEN size ELSE 0 END), 0) AS open_stakes,
             SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open_count,
             SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved_count,
             SUM(CASE WHEN status = 'resolved' AND resolved_yes IS NULL THEN 1 ELSE 0 END) AS void_count,
@@ -932,13 +1211,16 @@ def get_paper_trade_summary(
     ).fetchone()
 
     total_pnl = float(row[0] or 0.0)
-    open_count = int(row[1] or 0)
-    resolved_count = int(row[2] or 0)
-    void_count = int(row[3] or 0)
-    settled_count = int(row[4] or 0)
-    wins = int(row[5] or 0)
-    losses = int(row[6] or 0)
+    open_stakes = float(row[1] or 0.0)
+    open_count = int(row[2] or 0)
+    resolved_count = int(row[3] or 0)
+    void_count = int(row[4] or 0)
+    settled_count = int(row[5] or 0)
+    wins = int(row[6] or 0)
+    losses = int(row[7] or 0)
     win_rate = (wins / settled_count) if settled_count > 0 else None
+    expected_bankroll = DEFAULT_BANKROLL + total_pnl - open_stakes
+    bankroll_delta = bankroll - expected_bankroll
     expired_open_count = _expired_open_count(db, datetime.now(timezone.utc))
     duplicate_open_groups = _duplicate_open_groups(db)
     duplicate_open_trade_count = sum(
@@ -949,6 +1231,10 @@ def get_paper_trade_summary(
     return PaperTradeSummary(
         paper_bankroll=round(bankroll, 2),
         total_pnl=round(total_pnl, 2),
+        open_stakes=round(open_stakes, 2),
+        expected_bankroll=round(expected_bankroll, 2),
+        bankroll_delta=round(bankroll_delta, 2),
+        bankroll_reconciled=abs(bankroll_delta) < 0.005,
         expired_open_count=expired_open_count,
         duplicate_open_group_count=len(duplicate_open_groups),
         duplicate_open_trade_count=duplicate_open_trade_count,

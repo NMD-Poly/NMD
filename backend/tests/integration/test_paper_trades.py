@@ -9,7 +9,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.data.polymarket import PolymarketMarket
-from backend.db import get_db, init_db
+from backend.db import (
+    ensure_signal_history_table,
+    ensure_signal_quote_snapshots_table,
+    get_db,
+    init_db,
+)
 from backend.main import app
 from backend.routes.paper_trades import _parse_period_end_date
 
@@ -60,6 +65,10 @@ def test_paper_trade_create_list_resolve_and_summary(client: TestClient) -> None
     assert summary_resp.status_code == 200
     summary = summary_resp.json()
     assert summary["paper_bankroll"] == pytest.approx(900.0)
+    assert summary["open_stakes"] == pytest.approx(100.0)
+    assert summary["expected_bankroll"] == pytest.approx(900.0)
+    assert summary["bankroll_delta"] == pytest.approx(0.0)
+    assert summary["bankroll_reconciled"] is True
     assert summary["open_count"] == 1
     assert summary["resolved_count"] == 0
     assert summary["win_rate"] is None
@@ -80,9 +89,206 @@ def test_paper_trade_create_list_resolve_and_summary(client: TestClient) -> None
     final_summary = final_summary_resp.json()
     assert final_summary["paper_bankroll"] == pytest.approx(1100.0)
     assert final_summary["total_pnl"] == pytest.approx(100.0)
+    assert final_summary["open_stakes"] == pytest.approx(0.0)
+    assert final_summary["expected_bankroll"] == pytest.approx(1100.0)
+    assert final_summary["bankroll_delta"] == pytest.approx(0.0)
+    assert final_summary["bankroll_reconciled"] is True
     assert final_summary["open_count"] == 0
     assert final_summary["resolved_count"] == 1
     assert final_summary["win_rate"] == pytest.approx(1.0)
+
+
+def test_paper_trade_create_and_list_preserve_manual_fill_metadata(
+    client: TestClient,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "musk-fill-create",
+            "bracket": "40-65",
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 50.0,
+            "p_model": 0.62,
+            "p_market": 0.5,
+            "kelly": 0.08,
+            "manual_opened_at": "2026-06-24T18:00:00Z",
+            "intended_size": 50.0,
+            "fill_status": "opened",
+        },
+    )
+    assert create_resp.status_code == 200
+    created = create_resp.json()
+    assert created["manual_opened_at"] == "2026-06-24T18:00:00Z"
+    assert created["manual_submitted_at"] is None
+    assert created["manual_filled_at"] is None
+    assert created["intended_size"] == pytest.approx(50.0)
+    assert created["filled_size"] is None
+    assert created["actual_fill_price"] is None
+    assert created["fill_status"] == "opened"
+    assert created["fill_failure_reason"] is None
+
+    list_resp = client.get("/api/paper-trades", params={"status": "open"})
+
+    assert list_resp.status_code == 200
+    listed = list_resp.json()[0]
+    assert listed["id"] == created["id"]
+    assert listed["manual_opened_at"] == "2026-06-24T18:00:00Z"
+    assert listed["intended_size"] == pytest.approx(50.0)
+    assert listed["fill_status"] == "opened"
+
+
+def test_paper_trade_fill_update_records_fill_and_requires_no_fill_reason(
+    client: TestClient,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "musk-fill-update",
+            "bracket": "80-99",
+            "direction": "NO",
+            "entry_price": 0.68,
+            "size": 25.0,
+            "p_model": 0.42,
+            "p_market": 0.32,
+            "kelly": 0.03,
+        },
+    )
+    assert create_resp.status_code == 200
+    trade_id = create_resp.json()["id"]
+
+    bad_no_fill_resp = client.patch(
+        f"/api/paper-trades/{trade_id}/fill",
+        json={"fill_status": "no_fill"},
+    )
+    assert bad_no_fill_resp.status_code == 400
+    assert "fill_failure_reason" in bad_no_fill_resp.json()["detail"]
+
+    filled_resp = client.patch(
+        f"/api/paper-trades/{trade_id}/fill",
+        json={
+            "manual_opened_at": "2026-06-24T18:01:00Z",
+            "manual_submitted_at": "2026-06-24T18:02:00Z",
+            "manual_filled_at": "2026-06-24T18:02:30Z",
+            "intended_size": 25.0,
+            "filled_size": 24.5,
+            "actual_fill_price": 0.69,
+            "fill_status": "filled",
+        },
+    )
+    assert filled_resp.status_code == 200
+    filled = filled_resp.json()
+    assert filled["manual_opened_at"] == "2026-06-24T18:01:00Z"
+    assert filled["manual_submitted_at"] == "2026-06-24T18:02:00Z"
+    assert filled["manual_filled_at"] == "2026-06-24T18:02:30Z"
+    assert filled["intended_size"] == pytest.approx(25.0)
+    assert filled["filled_size"] == pytest.approx(24.5)
+    assert filled["actual_fill_price"] == pytest.approx(0.69)
+    assert filled["fill_status"] == "filled"
+    assert filled["fill_failure_reason"] is None
+
+    summary_resp = client.get("/api/paper-trades/summary")
+    assert summary_resp.status_code == 200
+    assert summary_resp.json()["paper_bankroll"] == pytest.approx(975.0)
+
+
+def test_paper_trade_links_to_signal_history_and_quote_snapshot(
+    client: TestClient,
+) -> None:
+    db = app.dependency_overrides[get_db]()
+    ensure_signal_history_table(db)
+    ensure_signal_quote_snapshots_table(db)
+    signal_recorded_at = "2026-06-24T18:10:00+00:00"
+    quote_snapshot_id = "quote-snapshot-for-paper-trade"
+    db.execute(
+        """
+        INSERT INTO signal_history (
+            market_id, bracket, recorded_at, p_model, p_final, p_market,
+            tweets_so_far, direction, edge, is_actionable
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            "linked-market",
+            "40-65",
+            signal_recorded_at,
+            0.62,
+            0.64,
+            0.50,
+            42,
+            "YES",
+            0.14,
+            True,
+        ],
+    )
+    db.execute(
+        """
+        INSERT INTO signal_quote_snapshots (
+            id, market_id, bracket, token_id, side, signal_recorded_at,
+            best_bid, best_ask, spread, slippage, bid_levels_json,
+            ask_levels_json, status, missing_reason
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            quote_snapshot_id,
+            "linked-market",
+            "40-65",
+            "token-yes",
+            "YES",
+            signal_recorded_at,
+            0.49,
+            0.51,
+            0.02,
+            0.01,
+            '[{"price":0.49,"size":100.0}]',
+            '[{"price":0.51,"size":90.0}]',
+            "ok",
+            None,
+        ],
+    )
+
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "linked-market",
+            "bracket": "40-65",
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 10.0,
+            "p_model": 0.62,
+            "p_final": 0.64,
+            "p_market": 0.5,
+            "kelly": 0.08,
+            "signal_recorded_at": signal_recorded_at,
+            "quote_snapshot_id": quote_snapshot_id,
+        },
+    )
+    assert create_resp.status_code == 200
+    created = create_resp.json()
+    assert created["signal_recorded_at"].startswith("2026-06-24T18:10:00")
+    assert created["quote_snapshot_id"] == quote_snapshot_id
+
+    row = db.execute(
+        """
+        SELECT history.p_final, history.edge, quote.status, quote.best_bid, quote.best_ask
+        FROM paper_trades AS trade
+        LEFT JOIN signal_history AS history
+          ON history.market_id = trade.market_id
+         AND history.bracket = trade.bracket
+         AND history.recorded_at = trade.signal_recorded_at
+        LEFT JOIN signal_quote_snapshots AS quote
+          ON quote.id = trade.quote_snapshot_id
+        WHERE trade.id = ?
+        """,
+        [created["id"]],
+    ).fetchone()
+    assert row is not None
+    assert row[0] == pytest.approx(0.64)
+    assert row[1] == pytest.approx(0.14)
+    assert row[2] == "ok"
+    assert row[3] == pytest.approx(0.49)
+    assert row[4] == pytest.approx(0.51)
 
 
 def test_paper_trade_persists_nonzero_tweets_so_far_in_db(
@@ -146,6 +352,25 @@ def test_no_paper_trade_uses_no_entry_price_for_pnl(client: TestClient) -> None:
     summary_resp = client.get("/api/paper-trades/summary")
     assert summary_resp.status_code == 200
     assert summary_resp.json()["paper_bankroll"] == pytest.approx(1025.0)
+
+
+def test_paper_summary_reports_bankroll_reconciliation_delta(
+    client: TestClient,
+) -> None:
+    db = app.dependency_overrides[get_db]()
+    db.execute(
+        "UPDATE paper_config SET value = ? WHERE key = ?",
+        ["777.0", "paper_bankroll"],
+    )
+
+    summary_resp = client.get("/api/paper-trades/summary")
+
+    assert summary_resp.status_code == 200
+    summary = summary_resp.json()
+    assert summary["paper_bankroll"] == pytest.approx(777.0)
+    assert summary["expected_bankroll"] == pytest.approx(1000.0)
+    assert summary["bankroll_delta"] == pytest.approx(-223.0)
+    assert summary["bankroll_reconciled"] is False
 
 
 def test_paper_summary_reports_expired_open_and_duplicate_groups(
@@ -345,7 +570,9 @@ def test_delete_open_paper_trade_returns_stake_to_bankroll(client: TestClient) -
     assert client.get("/api/paper-trades").json() == []
 
 
-def test_delete_resolved_paper_trade_keeps_bankroll_unchanged(client: TestClient) -> None:
+def test_delete_resolved_paper_trade_rolls_back_realized_pnl(
+    client: TestClient,
+) -> None:
     create_resp = client.post(
         "/api/paper-trades",
         json={
@@ -374,7 +601,12 @@ def test_delete_resolved_paper_trade_keeps_bankroll_unchanged(client: TestClient
     assert delete_resp.status_code == 200
     assert delete_resp.json() == {"deleted": True, "trade_id": trade_id}
     after_delete = client.get("/api/paper-trades/summary").json()
-    assert after_delete["paper_bankroll"] == pytest.approx(1100.0)
+    assert after_delete["paper_bankroll"] == pytest.approx(1000.0)
+    assert after_delete["total_pnl"] == pytest.approx(0.0)
+    assert after_delete["open_stakes"] == pytest.approx(0.0)
+    assert after_delete["expected_bankroll"] == pytest.approx(1000.0)
+    assert after_delete["bankroll_delta"] == pytest.approx(0.0)
+    assert after_delete["bankroll_reconciled"] is True
     assert after_delete["resolved_count"] == 0
     assert client.get("/api/paper-trades").json() == []
 
@@ -853,6 +1085,79 @@ def test_auto_resolve_propagates_actual_bracket_to_period_losses(
     resolved_by_id = {trade["id"]: trade for trade in resolved_resp.json()}
     assert resolved_by_id[winner_id]["actual_bracket"] == "140-159"
     assert resolved_by_id[loser_id]["actual_bracket"] == "140-159"
+
+
+def test_auto_resolve_uses_event_actual_when_all_local_trades_lose(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    period_label = "May 22 - May 29, 2026"
+    event_slug = "elon-musk-of-tweets-may-22-may-29"
+    trade_ids: list[str] = []
+
+    for market_id, bracket in [
+        ("local-loser-160-179", "160-179"),
+        ("local-loser-220-239", "220-239"),
+    ]:
+        create_resp = client.post(
+            "/api/paper-trades",
+            json={
+                "market_id": market_id,
+                "event_slug": event_slug,
+                "bracket": bracket,
+                "period_label": period_label,
+                "direction": "YES",
+                "entry_price": 0.4,
+                "size": 25.0,
+                "p_model": 0.2,
+                "p_market": 0.4,
+                "kelly": None,
+            },
+        )
+        assert create_resp.status_code == 200
+        assert create_resp.json()["event_slug"] == event_slug
+        trade_ids.append(create_resp.json()["id"])
+
+    async def fake_fetch_market_by_id(market_id: str) -> PolymarketMarket | None:
+        return PolymarketMarket(
+            id=market_id,
+            question=f"Will Elon Musk post {market_id} times?",
+            yes_price=0.01,
+            no_price=0.99,
+            volume=1000.0,
+            volume_24h=50.0,
+            close_date="2026-05-29T16:00:00Z",
+            slug=event_slug,
+            resolved=True,
+            winner="NO",
+        )
+
+    async def fake_fetch_event_actual_bracket(slug: str) -> str | None:
+        assert slug == event_slug
+        return "180-199"
+
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_market_by_id",
+        fake_fetch_market_by_id,
+    )
+    monkeypatch.setattr(
+        "backend.routes.paper_trades.fetch_event_actual_bracket",
+        fake_fetch_event_actual_bracket,
+    )
+
+    auto_resp = client.post("/api/paper-trades/auto-resolve")
+
+    assert auto_resp.status_code == 200
+    payload = auto_resp.json()
+    assert payload["resolved_count"] == 2
+    assert payload["skipped_count"] == 0
+
+    resolved_resp = client.get("/api/paper-trades", params={"status": "resolved"})
+    assert resolved_resp.status_code == 200
+    resolved_by_id = {trade["id"]: trade for trade in resolved_resp.json()}
+    for trade_id in trade_ids:
+        assert resolved_by_id[trade_id]["resolved_yes"] is False
+        assert resolved_by_id[trade_id]["actual_bracket"] == "180-199"
 
 
 def test_auto_resolve_skips_period_label_inside_grace_window(
