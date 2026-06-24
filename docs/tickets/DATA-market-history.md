@@ -1,8 +1,9 @@
 # Тикеты: подтянуть историю рынков Полимаркета (DATA-06/07/08 + reuse #69)
 
-> Historical ticket snapshot. Use `AI_CONTEXT.md`, current `STATE.md`, and Task
-> Master for live priority. Do not hand-edit `.taskmaster/tasks/tasks.json`;
-> current workflow uses the Task Master CLI when task state must change.
+> Historical ticket snapshot. Use Linear plus current `AI_CONTEXT.md` and
+> `STATE.md` for live priority/status. Task Master references and `tm` commands
+> below are retained only as historical context; do not revive `.taskmaster`
+> routing from this file.
 
 **Цель блока:** собрать историю tweet-count рынков Маска (метаданные брэкетов + что рынок думал о вероятности во времени + исход), сложить в файлы и таблицу `markets`, чтобы видеть устройство рынков и динамику p_market. Read-only, движок не трогаем.
 
@@ -119,4 +120,5 @@ tm set-status --id=75 --status=done
 # Historical Ticket Snapshot
 
 > Historical snapshot generated before the 2026-06-05 AI context cleanup. Use
-> `AI_CONTEXT.md`, current `STATE.md`, and Task Master for live priority.
+> Linear plus current `AI_CONTEXT.md` and `STATE.md` for live priority/status.
+> Task Master references in this file are historical labels only.

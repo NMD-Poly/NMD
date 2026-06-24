@@ -1,10 +1,10 @@
 # Дорожная карта: незакрытые тикеты (Task Master, 11 открытых)
 
 > Historical ticket snapshot from 2026-06-01. Use `AI_CONTEXT.md`, current
-> `STATE.md`, and Task Master for live priority. As of the 2026-06-07 docs/code
-> sync, `#78 BT-06` and `#70 ALPHA-02` are completed local evidence steps with
-> `NO-ALPHA`; the current profitability-first order is
-> `#79 CALIB-04 decision → #71 SCHED-01 → #72 GONOGO-01`.
+> `STATE.md`, and Linear for live priority/status. Task Master references below
+> are historical labels only. As of the 2026-06-07 docs/code sync, `#78 BT-06`
+> and `#70 ALPHA-02` are completed local evidence steps with `NO-ALPHA`; use
+> current Linear/AI context for the live profitability-first order.
 
 Сгенерировано 2026-06-01. Все таски со статусом ≠ `done` из `tasks.json`, сгруппированы по порядку выполнения (зависимости + логика: сначала корректность, потом ревалидация, потом автоматизация, потом гейты, потом деплой).
 

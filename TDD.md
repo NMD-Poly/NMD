@@ -35,7 +35,10 @@ A code bug can break the app. A calibration bug can lose money. Tests must cover
 Current baseline from local verification:
 
 - Backtest fixture runs on 67 market scenarios; model prior calibration uses 58 clean `HISTORICAL_WINDOWS`.
-- Current fitted live prior sanity check: `alpha=6.4137`, `beta=4.5933`, `E[lambda]=1.3963`.
+- Current fitted live prior sanity check: `alpha=6.3464`, `beta=4.5443`,
+  `E[lambda]=1.3966`, `reference_date=2026-06-21`. Older
+  `6.4137 / 4.5933` values are the historical 2026-06-05 fit, not the current
+  live-prior snapshot.
 - Latest BT-06 headline: correction `1.000`, normalized per-bracket Brier remains the primary historical signal. Current CLOB fixture has midpoint history only, so trade count, win rate, and PnL are `INSUFFICIENT_EXECUTION_DATA` until explicit historical bid/ask or live-paper fills exist.
 - Latest ALPHA-02 headline: `p_final` does not beat `p_market`; final verdict `NO-ALPHA`.
 - Latest policy-grid headline: train=40 / validation=13 / OOS=14, but executable policy/PnL validation is `INSUFFICIENT_EXECUTION_DATA` because midpoint-only CLOB rows are not executable bid/ask quotes.

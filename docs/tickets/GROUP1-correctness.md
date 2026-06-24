@@ -1,9 +1,11 @@
 # Группа 1 — Корректность: тикеты (#80, #61, #79)
 
-> Historical ticket snapshot. Use `AI_CONTEXT.md`, current `STATE.md`, and Task
-> Master for live priority. Current verified facts: live XTracker correction is
-> `1.0`, the fitted prior is `alpha=6.4137 beta=4.5933`, BT-06/ALPHA-02 local
-> evidence is `NO-ALPHA`, and CALIB-04 remains a Gemini/math decision.
+> Historical ticket snapshot. Use Linear plus current `AI_CONTEXT.md` and
+> `STATE.md` for live priority/status; old Task Master references below are
+> preserved only as historical labels. Current verified facts moved on after
+> this snapshot: live XTracker correction is `1.0`, the current fitted prior is
+> in `AI_CONTEXT.md`, BT-06/ALPHA-02 local evidence is `NO-ALPHA`, and CALIB-04
+> remains a Gemini/math decision.
 
 Порядок: **#80 → #61 (быстрая проверка) → #79 (Gemini)**. Делать до Группы 2 — иначе alpha-тест/backtest считаются на неверных данных.
 
@@ -96,5 +98,5 @@ tm set-status --id=61 --status=done
 # Historical Ticket Snapshot
 
 > Historical snapshot generated before the 2026-06-05 AI context cleanup. Use
-> `AI_CONTEXT.md`, `STATE.md`, and Task Master for current priority. This file is
-> retained for ticket/audit history.
+> Linear plus current `AI_CONTEXT.md` and `STATE.md` for live priority/status.
+> Task Master references in this file are historical labels only.
