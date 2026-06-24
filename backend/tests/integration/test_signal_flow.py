@@ -7,6 +7,9 @@ mocked at the http layer so the test is hermetic.
 
 from __future__ import annotations
 
+import json
+import os
+import time
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -19,6 +22,23 @@ from backend.engine.anomaly import AdamsGapResult
 from backend.engine.tweet_count import TweetCountResult
 from backend.main import app
 from backend.routes import count_signals
+
+
+def _set_process_timezone(tz_name: str) -> str | None:
+    previous_tz = os.environ.get("TZ")
+    os.environ["TZ"] = tz_name
+    if hasattr(time, "tzset"):
+        time.tzset()
+    return previous_tz
+
+
+def _restore_process_timezone(previous_tz: str | None) -> None:
+    if previous_tz is None:
+        os.environ.pop("TZ", None)
+    else:
+        os.environ["TZ"] = previous_tz
+    if hasattr(time, "tzset"):
+        time.tzset()
 
 
 @pytest.fixture
@@ -186,6 +206,8 @@ class TestCountSignalsMissingMarketPrice:
         assert body["p_market"] is None
         assert body["edge"] is None
         assert body["direction"] == "NONE"
+        assert body["execution_mode"] == "paper_only"
+        assert body["sizing_mode"] == "simulation"
         assert body["kelly_fraction"] == 0.0
         assert body["recommended_size"] == 0.0
         assert body["size_final"] == 0.0
@@ -259,6 +281,7 @@ class TestCountSignalsQualityGuards:
         assert "degraded_count" in body["blocked_reasons"]
         assert "missing_window_bounds" in body["blocked_reasons"]
         assert body["is_actionable"] is False
+        assert body["ev_threshold"] is None
         assert body["size_final"] == 0.0
 
     def test_closed_market_status_blocks_action_but_keeps_xtracker_count(self, client):
@@ -795,6 +818,226 @@ class TestCountSignalsXtrackerCorrection:
 
 
 class TestSignalHistory:
+    def test_count_signal_logs_quote_snapshot_with_book_levels(
+        self,
+        monkeypatch,
+        tmp_path,
+    ):
+        db_path = tmp_path / "signal_quote_snapshot.duckdb"
+        monkeypatch.setenv("DUCKDB_PATH", str(db_path))
+        count_signals._COUNT_CACHE.clear()
+        client = TestClient(app)
+        now = datetime.now(timezone.utc)
+        book_timestamp = int(now.timestamp())
+
+        payload = {
+            "market_id": "quote-snapshot-market",
+            "question": "Will Elon Musk post 50-60 tweets from May 30 to Jun 3, 2026?",
+            "close_date": (now + timedelta(hours=96)).isoformat(),
+            "start_date": (now - timedelta(hours=24)).isoformat(),
+            "p_market": 0.50,
+            "bankroll": 1000,
+            "slug": "quote-snapshot-market",
+            "token_id": "token-yes",
+            "volume_24h": 50000,
+        }
+        book = OrderBook(
+            token_id="token-yes",
+            bids=[BookLevel(price=0.49, size=100.0), BookLevel(price=0.48, size=50.0)],
+            asks=[BookLevel(price=0.51, size=80.0), BookLevel(price=0.52, size=60.0)],
+            market="condition-1",
+            timestamp=str(book_timestamp),
+            hash="book-hash",
+            min_order_size="1",
+            tick_size="0.01",
+            last_trade_price=0.50,
+        )
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch("backend.routes.count_signals.fetch_book", return_value=book),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=TweetCountResult(
+                    tweets_so_far=54,
+                    hours_elapsed=24.0,
+                    hours_remaining=96.0,
+                    effective_elapsed=120.0,
+                    effective_remaining=0.0,
+                    rate_per_hour=1.0,
+                    expected_total=146.0,
+                    p_model=0.65,
+                    ci_low=80.0,
+                    ci_high=160.0,
+                    model_alpha=10.0,
+                    model_beta=10.0,
+                ),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["signal_recorded_at"] is not None
+        assert body["quote_snapshot_id"] is not None
+
+        db_dependency = get_db()
+        conn = next(db_dependency)
+        try:
+            row = conn.execute(
+                """
+                SELECT id, market_id, bracket, token_id, side, status, missing_reason,
+                       best_bid, best_ask, spread, quote_age_ms,
+                       bid_levels_json, ask_levels_json
+                FROM signal_quote_snapshots
+                WHERE market_id = ?
+                """,
+                ["quote-snapshot-market"],
+            ).fetchone()
+        finally:
+            db_dependency.close()
+
+        assert row is not None
+        assert row[0] == body["quote_snapshot_id"]
+        assert row[1] == "quote-snapshot-market"
+        assert row[2] == "50-60"
+        assert row[3] == "token-yes"
+        assert row[4] == "YES"
+        assert row[5] == "ok"
+        assert row[6] is None
+        assert row[7] == pytest.approx(0.49)
+        assert row[8] == pytest.approx(0.51)
+        assert row[9] == pytest.approx(0.02)
+        assert row[10] is not None and row[10] >= 0
+        assert json.loads(row[11])[0] == {"price": 0.49, "size": 100.0}
+        assert json.loads(row[12])[0] == {"price": 0.51, "size": 80.0}
+
+    def test_count_signal_logs_quote_snapshot_missing_book_status(
+        self,
+        monkeypatch,
+        tmp_path,
+    ):
+        db_path = tmp_path / "signal_quote_snapshot_missing.duckdb"
+        monkeypatch.setenv("DUCKDB_PATH", str(db_path))
+        count_signals._COUNT_CACHE.clear()
+        client = TestClient(app)
+        now = datetime.now(timezone.utc)
+
+        payload = {
+            "market_id": "quote-snapshot-empty-market",
+            "question": "Will Elon Musk post 50-60 tweets from May 30 to Jun 3, 2026?",
+            "close_date": (now + timedelta(hours=96)).isoformat(),
+            "start_date": (now - timedelta(hours=24)).isoformat(),
+            "p_market": 0.50,
+            "bankroll": 1000,
+            "slug": "quote-snapshot-empty-market",
+            "token_id": "token-yes",
+            "volume_24h": 50000,
+        }
+        empty_book = OrderBook(token_id="token-yes", bids=[], asks=[])
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch("backend.routes.count_signals.fetch_book", return_value=empty_book),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=TweetCountResult(
+                    tweets_so_far=54,
+                    hours_elapsed=24.0,
+                    hours_remaining=96.0,
+                    effective_elapsed=120.0,
+                    effective_remaining=0.0,
+                    rate_per_hour=1.0,
+                    expected_total=146.0,
+                    p_model=0.65,
+                    ci_low=80.0,
+                    ci_high=160.0,
+                    model_alpha=10.0,
+                    model_beta=10.0,
+                ),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+
+        db_dependency = get_db()
+        conn = next(db_dependency)
+        try:
+            row = conn.execute(
+                """
+                SELECT status, missing_reason, best_bid, best_ask,
+                       bid_levels_json, ask_levels_json
+                FROM signal_quote_snapshots
+                WHERE market_id = ?
+                """,
+                ["quote-snapshot-empty-market"],
+            ).fetchone()
+        finally:
+            db_dependency.close()
+
+        assert row is not None
+        assert row[0] == "missing"
+        assert row[1] == "book_empty"
+        assert row[2] is None
+        assert row[3] is None
+        assert row[4] == "[]"
+        assert row[5] == "[]"
+
+    def test_count_signal_logs_history_timestamps_as_utc_wall_time(
+        self,
+        monkeypatch,
+        tmp_path,
+    ):
+        previous_tz = _set_process_timezone("Europe/Riga")
+        try:
+            db_path = tmp_path / "signal_history_utc.duckdb"
+            monkeypatch.setenv("DUCKDB_PATH", str(db_path))
+            count_signals._COUNT_CACHE.clear()
+            client = TestClient(app)
+            now = datetime.now(timezone.utc)
+
+            payload = {
+                "market_id": "history-utc-market",
+                "question": "Will Elon Musk post 10-20 tweets from June 1 to June 8, 2026?",
+                "close_date": (now + timedelta(days=4)).isoformat(),
+                "start_date": (now - timedelta(days=3)).isoformat(),
+                "p_market": 0.5,
+                "bankroll": 1000,
+                "slug": "history-utc-market",
+            }
+
+            with patch("backend.routes.count_signals.fetch_tweet_count", return_value=10):
+                resp = client.post("/api/count-signals", json=payload)
+
+            assert resp.status_code == 200
+
+            db_dependency = get_db()
+            conn = next(db_dependency)
+            try:
+                ensure_signal_history_table(conn)
+                row = conn.execute(
+                    """
+                    SELECT recorded_at, quote_recorded_at
+                    FROM signal_history
+                    WHERE market_id = ? AND bracket = ?
+                    """,
+                    ["history-utc-market", "10-20"],
+                ).fetchone()
+            finally:
+                db_dependency.close()
+        finally:
+            _restore_process_timezone(previous_tz)
+
+        assert row is not None
+        recorded_at, quote_recorded_at = row
+        assert recorded_at.tzinfo is not None
+        recorded_at_utc = recorded_at.astimezone(timezone.utc)
+        now_utc = datetime.now(timezone.utc)
+        assert now_utc - timedelta(minutes=1) <= recorded_at_utc
+        assert recorded_at_utc <= now_utc + timedelta(seconds=5)
+        assert quote_recorded_at == recorded_at
+
     def test_count_signal_logs_history_with_dedup(
         self,
         monkeypatch,

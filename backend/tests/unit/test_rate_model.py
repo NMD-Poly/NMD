@@ -3,7 +3,13 @@ import math
 from datetime import date
 
 import pytest
-from backend.engine.rate_model import GammaPoissonModel, default_model, DEFAULT_ALPHA, DEFAULT_BETA
+from backend.engine.rate_model import (
+    GammaPoissonModel,
+    RateObservation,
+    default_model,
+    DEFAULT_ALPHA,
+    DEFAULT_BETA,
+)
 
 
 class TestDefaults:
@@ -212,3 +218,31 @@ class TestRecencyWeightedFit:
         )
         assert m.alpha == DEFAULT_ALPHA
         assert m.beta == DEFAULT_BETA
+
+    def test_interval_count_variance_enters_weighted_moments(self):
+        observations = [
+            (
+                RateObservation(mean_count=100.0, count_variance=36.0, hours=100.0),
+                date(2026, 5, 1),
+            ),
+            (
+                RateObservation(mean_count=100.0, count_variance=36.0, hours=100.0),
+                date(2026, 5, 2),
+            ),
+            (
+                RateObservation(mean_count=100.0, count_variance=36.0, hours=100.0),
+                date(2026, 5, 3),
+            ),
+        ]
+
+        model = GammaPoissonModel.fit_recency_weighted_observations(
+            observations,
+            reference_date=date(2026, 5, 4),
+            tau_days=45.0,
+        )
+
+        expected_mean = 1.0
+        expected_variance = 36.0 / (100.0**2)
+        assert model.prior_mean_rate == pytest.approx(expected_mean, rel=1e-4)
+        assert model.alpha == pytest.approx(expected_mean**2 / expected_variance, rel=1e-4)
+        assert model.beta == pytest.approx(expected_mean / expected_variance, rel=1e-4)

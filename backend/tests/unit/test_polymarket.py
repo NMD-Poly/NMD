@@ -51,6 +51,55 @@ def test_parse_market_reads_resolution_fields() -> None:
     assert market.is_tradable is False
 
 
+def test_parse_market_prefers_event_slug_from_market_payload() -> None:
+    market = _parse_market(
+        {
+            "conditionId": "0x123",
+            "question": "Will Elon Musk post 180-199 tweets from May 22 to May 29, 2026?",
+            "outcomePrices": '["1", "0"]',
+            "volume": "1000",
+            "endDate": "2026-05-29T16:00:00Z",
+            "slug": "elon-musk-of-tweets-may-22-may-29-180-199",
+            "events": [
+                {
+                    "slug": "elon-musk-of-tweets-may-22-may-29",
+                }
+            ],
+        }
+    )
+
+    assert market is not None
+    assert market.slug == "elon-musk-of-tweets-may-22-may-29"
+    assert market.polymarket_url == (
+        "https://polymarket.com/event/elon-musk-of-tweets-may-22-may-29"
+    )
+
+
+@pytest.mark.parametrize(
+    "outcome_prices",
+    [
+        None,
+        "",
+        "not-json",
+        '["0.5"]',
+        '["1.2", "-0.2"]',
+    ],
+)
+def test_parse_market_rejects_missing_or_invalid_outcome_prices(
+    outcome_prices: object,
+) -> None:
+    market = _parse_market(
+        {
+            "conditionId": "0xinvalid-price",
+            "question": "Will Elon Musk post 40-65 times?",
+            "outcomePrices": outcome_prices,
+            "endDate": "2026-05-09T16:00:00Z",
+        }
+    )
+
+    assert market is None
+
+
 def test_fetch_market_by_id_falls_back_to_closed_markets(
     monkeypatch,
 ) -> None:
@@ -348,6 +397,8 @@ def test_gamma_discovery_uses_series_fallback_when_tag_search_is_sparse(
 def test_fetch_musk_markets_adds_open_xtracker_slugs_even_when_series_has_weeklies(
     monkeypatch,
 ) -> None:
+    calls: list[tuple[str, dict | None]] = []
+
     def market_payload(condition_id: str, question: str, end_date: str) -> dict:
         return {
             "conditionId": condition_id,
@@ -380,6 +431,8 @@ def test_fetch_musk_markets_adds_open_xtracker_slugs_even_when_series_has_weekli
             return None
 
         async def get(self, url: str, params: dict | None = None) -> FakeResponse:
+            calls.append((url, params))
+
             if "xtracker.polymarket.com" in url:
                 return FakeResponse(
                     [
@@ -461,3 +514,62 @@ def test_fetch_musk_markets_adds_open_xtracker_slugs_even_when_series_has_weekli
         "elon-musk-of-tweets-june-13-june-15",
         "elon-musk-of-tweets-june-9-june-16",
     }
+
+
+def test_musk_discovery_raises_when_all_sources_are_unavailable(monkeypatch) -> None:
+    class FakeAsyncClient:
+        def __init__(self, timeout: float) -> None:
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def get(self, url: str, params: dict | None = None):
+            raise polymarket.httpx.ConnectTimeout("vpn disabled")
+
+    monkeypatch.setattr(polymarket.httpx, "AsyncClient", FakeAsyncClient)
+
+    with pytest.raises(polymarket.MarketDiscoveryUnavailable) as exc_info:
+        asyncio.run(polymarket.fetch_markets(limit=200, musk_only=True))
+
+    message = str(exc_info.value)
+    assert "Gamma series" in message
+    assert "Gamma tag" in message
+    assert "XTracker" in message
+    assert "ConnectTimeout: vpn disabled" in message
+
+
+def test_musk_discovery_returns_empty_when_sources_successfully_find_no_markets(
+    monkeypatch,
+) -> None:
+    class FakeResponse:
+        def __init__(self, payload: object) -> None:
+            self.payload = payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> object:
+            return self.payload
+
+    class FakeAsyncClient:
+        def __init__(self, timeout: float) -> None:
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb) -> None:
+            return None
+
+        async def get(self, url: str, params: dict | None = None) -> FakeResponse:
+            if "xtracker.polymarket.com" in url:
+                return FakeResponse({"success": True, "data": []})
+            return FakeResponse([])
+
+    monkeypatch.setattr(polymarket.httpx, "AsyncClient", FakeAsyncClient)
+
+    assert asyncio.run(polymarket.fetch_markets(limit=200, musk_only=True)) == []

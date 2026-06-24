@@ -89,6 +89,36 @@ def _negbin_cdf(k_max: int, r: float, p: float) -> float:
 # ── Model ────────────────────────────────────────────────────────────────────
 
 @dataclass
+class RateObservation:
+    """Observed count window represented as rate moments.
+
+    ``count_variance`` captures measurement uncertainty. Exact count windows use
+    zero variance; interval-censored brackets should pass the count variance
+    implied by their censoring model.
+    """
+
+    mean_count: float
+    count_variance: float
+    hours: float
+
+    def __post_init__(self) -> None:
+        if self.mean_count < 0:
+            raise ValueError("mean_count must be non-negative")
+        if self.count_variance < 0:
+            raise ValueError("count_variance must be non-negative")
+        if self.hours <= 0:
+            raise ValueError("hours must be positive")
+
+    @property
+    def mean_rate(self) -> float:
+        return self.mean_count / self.hours
+
+    @property
+    def rate_variance(self) -> float:
+        return self.count_variance / (self.hours**2)
+
+
+@dataclass
 class GammaPoissonModel:
     """Gamma prior on Poisson rate λ (tweets per effective-hour).
 
@@ -204,6 +234,41 @@ class GammaPoissonModel:
         return cls(alpha=round(alpha, 4), beta=round(beta, 4))
 
     @classmethod
+    def fit_observations(
+        cls,
+        observations: list[RateObservation],
+    ) -> "GammaPoissonModel":
+        """Fit Gamma prior from exact or interval-censored count observations.
+
+        Moment formulas:
+          μ_i = E[count_i] / hours_i
+          s_i² = Var[count_i] / hours_i²
+          m = Σ μ_i / n
+          v = Σ(s_i² + μ_i²) / n - m²
+          α₀ = m² / v
+          β₀ = m / v
+        """
+        valid = [observation for observation in observations if observation.hours > 0]
+        if len(valid) < 3:
+            return cls(DEFAULT_ALPHA, DEFAULT_BETA)
+
+        mean_r = sum(observation.mean_rate for observation in valid) / len(valid)
+        if mean_r <= 0:
+            return cls(DEFAULT_ALPHA, DEFAULT_BETA)
+
+        second_moment = sum(
+            observation.rate_variance + observation.mean_rate**2
+            for observation in valid
+        ) / len(valid)
+        var_r = second_moment - mean_r**2
+        if var_r <= 1e-9:
+            return cls(DEFAULT_ALPHA, DEFAULT_BETA)
+
+        alpha = (mean_r**2) / var_r
+        beta = mean_r / var_r
+        return cls(alpha=round(alpha, 4), beta=round(beta, 4))
+
+    @classmethod
     def fit_recency_weighted(
         cls,
         windows_with_dates: list[tuple[int, float, date]],
@@ -227,27 +292,61 @@ class GammaPoissonModel:
         if tau_days <= 0:
             raise ValueError("tau_days must be > 0")
 
-        weighted_rates: list[tuple[float, float]] = []
-        for count, hours, window_end in windows_with_dates:
-            if hours <= 0 or count < 0 or window_end > reference_date:
+        observations = [
+            (RateObservation(mean_count=count, count_variance=0.0, hours=hours), window_end)
+            for count, hours, window_end in windows_with_dates
+            if hours > 0 and count >= 0
+        ]
+        return cls.fit_recency_weighted_observations(
+            observations,
+            reference_date=reference_date,
+            tau_days=tau_days,
+        )
+
+    @classmethod
+    def fit_recency_weighted_observations(
+        cls,
+        observations_with_dates: list[tuple[RateObservation, date]],
+        reference_date: date,
+        tau_days: float = DEFAULT_RECENCY_TAU_DAYS,
+    ) -> "GammaPoissonModel":
+        """Fit Gamma prior with recency weighting and measurement variance.
+
+        This is the interval-censored generalization of ``fit_recency_weighted``:
+        exact counts have zero measurement variance, while resolved bracket
+        observations contribute their within-bracket variance to the second
+        moment.
+        """
+        if tau_days <= 0:
+            raise ValueError("tau_days must be > 0")
+
+        weighted_observations: list[tuple[RateObservation, float]] = []
+        for observation, window_end in observations_with_dates:
+            if window_end > reference_date:
                 continue
-            rate = count / hours
             delta_days = (reference_date - window_end).days
             weight = math.exp(-math.log(2.0) * delta_days / tau_days)
-            weighted_rates.append((rate, weight))
+            weighted_observations.append((observation, weight))
 
-        if len(weighted_rates) < 3:
+        if len(weighted_observations) < 3:
             return cls(DEFAULT_ALPHA, DEFAULT_BETA)
 
-        sum_w = sum(weight for _, weight in weighted_rates)
+        sum_w = sum(weight for _, weight in weighted_observations)
         if sum_w <= 0:
             return cls(DEFAULT_ALPHA, DEFAULT_BETA)
 
-        mean_r = sum(weight * rate for rate, weight in weighted_rates) / sum_w
+        mean_r = sum(
+            weight * observation.mean_rate
+            for observation, weight in weighted_observations
+        ) / sum_w
         if mean_r <= 0:
             return cls(DEFAULT_ALPHA, DEFAULT_BETA)
 
-        var_r = sum(weight * (rate - mean_r) ** 2 for rate, weight in weighted_rates) / sum_w
+        second_moment = sum(
+            weight * (observation.rate_variance + observation.mean_rate**2)
+            for observation, weight in weighted_observations
+        ) / sum_w
+        var_r = second_moment - mean_r**2
         if var_r <= 1e-9:
             return cls(DEFAULT_ALPHA, DEFAULT_BETA)
 

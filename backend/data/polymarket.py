@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -33,6 +34,10 @@ MUSK_KEYWORDS = [
     "elon", "musk", "tesla", "spacex", "doge", "dogecoin",
     "twitter", "grok", "neuralink", "xai",
 ]
+
+
+class MarketDiscoveryUnavailable(RuntimeError):
+    """Raised when every Musk tweet-count discovery source is unreachable."""
 
 
 @dataclass
@@ -64,6 +69,27 @@ class PolymarketMarket:
     winner: str | None = None
 
 
+@dataclass
+class _MarketDiscoveryResult:
+    markets: list[PolymarketMarket]
+    failures: list[str]
+    successful_sources: int = 0
+
+
+@dataclass
+class _SlugDiscoveryResult:
+    slugs: list[str]
+    failures: list[str]
+    successful_sources: int = 0
+
+
+def _exception_summary(exc: Exception) -> str:
+    message = str(exc).strip()
+    if message:
+        return f"{type(exc).__name__}: {message}"
+    return type(exc).__name__
+
+
 def _parse_bool(raw: object, *, default: bool = False) -> bool:
     if isinstance(raw, str):
         value = raw.strip().lower()
@@ -90,17 +116,21 @@ def _parse_optional_bool(raw: object) -> bool | None:
     return bool(raw)
 
 
-def _parse_outcome_prices(raw: object) -> tuple[float, float]:
+def _parse_outcome_prices(raw: object) -> tuple[float, float] | None:
     try:
         if isinstance(raw, str):
             prices = json.loads(raw)
         else:
             prices = raw
+        if not isinstance(prices, list | tuple) or len(prices) < 2:
+            return None
         yes = float(prices[0])
         no = float(prices[1])
+        if not 0.0 <= yes <= 1.0 or not 0.0 <= no <= 1.0:
+            return None
         return yes, no
-    except Exception:
-        return 0.5, 0.5
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return None
 
 
 def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket | None:
@@ -110,7 +140,11 @@ def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket 
     if not condition_id or not question:
         return None
 
-    yes_price, no_price = _parse_outcome_prices(raw.get("outcomePrices"))
+    prices = _parse_outcome_prices(raw.get("outcomePrices"))
+    if prices is None:
+        logger.warning("Skipping market %s with invalid outcomePrices", condition_id)
+        return None
+    yes_price, no_price = prices
 
     volume_raw = raw.get("volume") or raw.get("usdcVolume") or 0
     try:
@@ -128,7 +162,16 @@ def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket 
     # Date-only strings compare incorrectly against now_iso (datetime string).
     close_date = raw.get("endDate") or raw.get("endDateIso") or ""
 
-    slug = raw.get("slug") or event_slug or None
+    raw_event_slug: str | None = event_slug
+    if raw_event_slug is None:
+        events = raw.get("events")
+        if isinstance(events, list) and events:
+            first_event = events[0]
+            if isinstance(first_event, dict):
+                event_slug_raw = first_event.get("slug")
+                raw_event_slug = str(event_slug_raw) if event_slug_raw else None
+
+    slug = raw_event_slug or raw.get("slug") or None
 
     clob_ids_raw = raw.get("clobTokenIds") or []
     if isinstance(clob_ids_raw, str):
@@ -140,7 +183,7 @@ def _parse_market(raw: dict, event_slug: str | None = None) -> PolymarketMarket 
     token_id = clob_ids[0] if clob_ids else None
 
     # Prefer event slug for the URL (produces the clean /event/ URL)
-    url_slug = event_slug or slug
+    url_slug = raw_event_slug or slug
     polymarket_url = f"https://polymarket.com/event/{url_slug}" if url_slug else None
 
     last_trade_raw = raw.get("lastTradePrice")
@@ -248,6 +291,19 @@ def _slug_from_market_link(link: str) -> str | None:
         return None
 
 
+def _normalize_bracket_label(question: str) -> str | None:
+    """Extract a tweet-count bracket label from a Gamma market question."""
+    range_match = re.search(r"(\d+)\s*[\u2013\-]\s*(\d+)", question)
+    if range_match is not None:
+        return f"{range_match.group(1)}-{range_match.group(2)}"
+
+    plus_match = re.search(r"(\d+)\s*(?:\+|or more)", question, re.IGNORECASE)
+    if plus_match is not None:
+        return f"{plus_match.group(1)}+"
+
+    return None
+
+
 def _tracking_is_open(tracking: dict, now: datetime) -> bool:
     """Return whether an XTracker tracking can still map to an open event."""
     end_raw = (
@@ -260,7 +316,7 @@ def _tracking_is_open(tracking: dict, now: datetime) -> bool:
     return end_dt is None or end_dt > now
 
 
-async def _fetch_musk_slugs_from_xtracker() -> list[str]:
+async def _fetch_musk_slugs_from_xtracker_with_diagnostics() -> _SlugDiscoveryResult:
     """Return current/future event slugs for @elonmusk from XTracker trackings."""
     now = datetime.now(timezone.utc)
     url = f"{XTRACKER_API}/users/elonmusk/trackings"
@@ -282,10 +338,20 @@ async def _fetch_musk_slugs_from_xtracker() -> list[str]:
                 if slug and slug not in seen:
                     seen.add(slug)
                     slugs.append(slug)
-            return slugs
+            return _SlugDiscoveryResult(slugs=slugs, failures=[], successful_sources=1)
     except Exception as exc:
-        logger.warning("XTracker trackings fetch failed: %s", exc)
-        return []
+        summary = _exception_summary(exc)
+        logger.warning("XTracker trackings fetch failed: %s", summary)
+        return _SlugDiscoveryResult(
+            slugs=[],
+            failures=[f"XTracker: {summary}"],
+            successful_sources=0,
+        )
+
+
+async def _fetch_musk_slugs_from_xtracker() -> list[str]:
+    result = await _fetch_musk_slugs_from_xtracker_with_diagnostics()
+    return result.slugs
 
 
 async def _fetch_event_markets(slug: str) -> list[PolymarketMarket]:
@@ -310,6 +376,15 @@ async def _fetch_event_markets(slug: str) -> list[PolymarketMarket]:
         except Exception as exc:
             logger.warning("Failed to fetch event %s: %s", slug, exc)
             return []
+
+
+async def fetch_event_actual_bracket(slug: str) -> str | None:
+    """Return the winning tweet-count bracket for a resolved Gamma event."""
+    markets = await _fetch_event_markets(slug)
+    for market in markets:
+        if market.winner == "YES" or market.yes_price >= 0.95:
+            return _normalize_bracket_label(market.question)
+    return None
 
 
 def _is_tweet_count_market(question: str) -> bool:
@@ -372,7 +447,7 @@ def _markets_from_events(
     return out
 
 
-async def _fetch_musk_markets_from_gamma() -> list[PolymarketMarket]:
+async def _fetch_musk_markets_from_gamma_with_diagnostics() -> _MarketDiscoveryResult:
     """Discover Musk tweet-count markets via Gamma /events."""
     now = datetime.now(timezone.utc)
     series_params = {
@@ -380,14 +455,19 @@ async def _fetch_musk_markets_from_gamma() -> list[PolymarketMarket]:
         "series_slug": ELON_TWEETS_SERIES_SLUG,
         "limit": 200,
     }
+    failures: list[str] = []
+    successful_sources = 0
 
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
         try:
             resp = await client.get(f"{GAMMA_API}/events", params=series_params)
             resp.raise_for_status()
             series_events: list[dict] = resp.json()
+            successful_sources += 1
         except Exception as exc:
-            logger.warning("Gamma series search failed: %s", exc)
+            summary = _exception_summary(exc)
+            logger.warning("Gamma series search failed: %s", summary)
+            failures.append(f"Gamma series: {summary}")
             series_events = []
 
     seen: set[str] = set()
@@ -404,12 +484,24 @@ async def _fetch_musk_markets_from_gamma() -> list[PolymarketMarket]:
                 resp = await client.get(f"{GAMMA_API}/events", params=tag_params)
                 resp.raise_for_status()
                 tag_events: list[dict] = resp.json()
+                successful_sources += 1
                 out.extend(_markets_from_events(tag_events, now=now, seen=seen))
             except Exception as exc:
-                logger.warning("Gamma events tag search failed: %s", exc)
+                summary = _exception_summary(exc)
+                logger.warning("Gamma events tag search failed: %s", summary)
+                failures.append(f"Gamma tag: {summary}")
 
     logger.info("Gamma search found %d open tweet-count markets", len(out))
-    return out
+    return _MarketDiscoveryResult(
+        markets=out,
+        failures=failures,
+        successful_sources=successful_sources,
+    )
+
+
+async def _fetch_musk_markets_from_gamma() -> list[PolymarketMarket]:
+    result = await _fetch_musk_markets_from_gamma_with_diagnostics()
+    return result.markets
 
 
 async def fetch_musk_markets() -> list[PolymarketMarket]:
@@ -423,13 +515,15 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
     now = datetime.now(timezone.utc)
 
     # Primary: Gamma tag search
-    gamma_markets = await _fetch_musk_markets_from_gamma()
+    gamma_result = await _fetch_musk_markets_from_gamma_with_diagnostics()
+    gamma_markets = gamma_result.markets
 
     # Supplemental: XTracker slugs (best-effort, may be geo-blocked).
     # Gamma series currently covers weekly events; XTracker is needed for
     # overlapping short-window and monthly slug discovery. The helper filters
     # historical trackings before we fetch event payloads.
-    xtracker_slugs = await _fetch_musk_slugs_from_xtracker()
+    xtracker_result = await _fetch_musk_slugs_from_xtracker_with_diagnostics()
+    xtracker_slugs = xtracker_result.slugs
 
     seen: set[str] = {m.id for m in gamma_markets}
     all_markets: list[PolymarketMarket] = list(gamma_markets)
@@ -454,6 +548,15 @@ async def fetch_musk_markets() -> list[PolymarketMarket]:
                 all_markets.append(m)
 
     if not all_markets:
+        failures = gamma_result.failures + xtracker_result.failures
+        if (
+            failures
+            and gamma_result.successful_sources == 0
+            and xtracker_result.successful_sources == 0
+        ):
+            raise MarketDiscoveryUnavailable(
+                "Musk market discovery unavailable: " + "; ".join(failures)
+            )
         logger.warning("No open Musk tweet-count markets found via Gamma or XTracker")
 
     # Sort: soonest closing first (highest urgency for trading)

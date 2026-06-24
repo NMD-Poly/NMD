@@ -12,9 +12,12 @@ Flow:
 """
 from __future__ import annotations
 
+import json
 import logging
+import math
 import re
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -22,11 +25,15 @@ from dateutil import parser as dateparser
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
-from backend.data.clob import fetch_book
+from backend.data.clob import BookLevel, OrderBook, fetch_book
 from backend.data.historical_rates import load_model
 from backend.data.xtracker_count import apply_count_correction, fetch_tweet_count
 from backend.engine.anomaly import VolumePoint, adams_gap
-from backend.db import ensure_signal_history_table, get_db
+from backend.db import (
+    ensure_signal_history_table,
+    ensure_signal_quote_snapshots_table,
+    get_db,
+)
 from backend.engine.ev import compute_ev, horizon_label, kelly_safety_for_horizon
 from backend.engine.fees import apply_fees
 from backend.engine.gamma_reduction import gamma_factor, reduce_size
@@ -214,6 +221,8 @@ class CountSignalResponse(BaseModel):
     model_beta: float             # posterior β
     p_model: float
     p_final: float
+    execution_mode: str = "paper_only"
+    sizing_mode: str = "simulation"
     p_market: float | None
     edge: float | None
     direction: str
@@ -241,6 +250,8 @@ class CountSignalResponse(BaseModel):
     is_actionable: bool = False
     tradeability: dict[str, bool]
     microstructure: MicrostructureBlock | None = None
+    signal_recorded_at: str | None = None
+    quote_snapshot_id: str | None = None
 
 
 class SignalHistoryRecord(BaseModel):
@@ -251,6 +262,31 @@ class SignalHistoryRecord(BaseModel):
     tweets_so_far: int
 
 
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.astimezone(timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _book_levels_json(levels: list[BookLevel], *, limit: int = 5) -> str:
+    return json.dumps(
+        [{"price": level.price, "size": level.size} for level in levels[:limit]],
+        separators=(",", ":"),
+    )
+
+
+def _book_timestamp_to_utc(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        numeric = float(value)
+    except ValueError:
+        return None
+    if numeric > 10_000_000_000:
+        numeric = numeric / 1000.0
+    return datetime.fromtimestamp(numeric, timezone.utc)
+
+
 def _log_signal_history(
     *,
     market_id: str,
@@ -259,6 +295,29 @@ def _log_signal_history(
     p_final: float,
     p_market: float | None,
     tweets_so_far: int,
+    direction: str,
+    edge: float | None,
+    fee: float | None,
+    net_edge: float | None,
+    ev_roi: float | None,
+    ev_roi_net: float | None,
+    ev_threshold: float | None,
+    kelly_fraction: float | None,
+    recommended_size: float | None,
+    size_final: float | None,
+    is_actionable: bool,
+    blocked_reasons: list[str],
+    best_bid: float | None,
+    best_ask: float | None,
+    spread: float | None,
+    slippage: float | None,
+    volume_24h: float | None,
+    count_quality: str,
+    window_status: str,
+    hours_remaining: float,
+    effective_elapsed: float,
+    effective_remaining: float,
+    recorded_at: datetime | None = None,
 ) -> None:
     global _SIGNAL_HISTORY_LOG_COUNT
 
@@ -268,7 +327,7 @@ def _log_signal_history(
         db_dependency = get_db()
         conn = next(db_dependency)
         ensure_signal_history_table(conn)
-        now = datetime.now()
+        now = _as_utc(recorded_at or datetime.now(timezone.utc))
         last = conn.execute(
             """
             SELECT recorded_at, COALESCE(p_final, p_model)
@@ -282,9 +341,7 @@ def _log_signal_history(
 
         should_insert = True
         if last is not None:
-            last_recorded_at = last[0]
-            if last_recorded_at.tzinfo is not None:
-                last_recorded_at = last_recorded_at.astimezone().replace(tzinfo=None)
+            last_recorded_at = _as_utc(last[0])
             last_p_signal = float(last[1])
             recent_duplicate = now - last_recorded_at <= _SIGNAL_HISTORY_DEDUP_WINDOW
             model_changed = abs(p_final - last_p_signal) > 0.005
@@ -294,10 +351,48 @@ def _log_signal_history(
             conn.execute(
                 """
                 INSERT INTO signal_history
-                    (market_id, bracket, recorded_at, p_model, p_final, p_market, tweets_so_far)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (
+                        market_id, bracket, recorded_at, p_model, p_final, p_market, tweets_so_far,
+                        direction, edge, fee, net_edge, ev_roi, ev_roi_net, ev_threshold,
+                        kelly_fraction, recommended_size, size_final, is_actionable,
+                        blocked_reasons, best_bid, best_ask, spread, slippage, volume_24h,
+                        count_quality, window_status, hours_remaining, effective_elapsed,
+                        effective_remaining, quote_recorded_at
+                    )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                [market_id, bracket, now, p_model, p_final, p_market, tweets_so_far],
+                [
+                    market_id,
+                    bracket,
+                    now,
+                    p_model,
+                    p_final,
+                    p_market,
+                    tweets_so_far,
+                    direction,
+                    edge,
+                    fee,
+                    net_edge,
+                    ev_roi,
+                    ev_roi_net,
+                    ev_threshold,
+                    kelly_fraction,
+                    recommended_size,
+                    size_final,
+                    is_actionable,
+                    json.dumps(blocked_reasons, separators=(",", ":")),
+                    best_bid,
+                    best_ask,
+                    spread,
+                    slippage,
+                    volume_24h,
+                    count_quality,
+                    window_status,
+                    hours_remaining,
+                    effective_elapsed,
+                    effective_remaining,
+                    now,
+                ],
             )
 
         _SIGNAL_HISTORY_LOG_COUNT += 1
@@ -308,6 +403,78 @@ def _log_signal_history(
             )
     except Exception:
         logger.exception("Failed to log signal history")
+    finally:
+        if db_dependency is not None:
+            db_dependency.close()
+
+
+def _log_signal_quote_snapshot(
+    *,
+    quote_snapshot_id: str,
+    market_id: str,
+    bracket: str,
+    token_id: str | None,
+    side: str,
+    signal_recorded_at: datetime,
+    book: OrderBook | None,
+    slippage: float | None,
+    missing_reason: str | None,
+) -> None:
+    db_dependency = None
+    try:
+        db_dependency = get_db()
+        conn = next(db_dependency)
+        ensure_signal_quote_snapshots_table(conn)
+
+        status = "ok"
+        if book is None or book.is_empty or missing_reason is not None:
+            status = "missing"
+
+        book_timestamp = _book_timestamp_to_utc(book.timestamp if book else None)
+        quote_age_ms = None
+        if book_timestamp is not None:
+            quote_age_ms = max(
+                0,
+                int((_as_utc(signal_recorded_at) - book_timestamp).total_seconds() * 1000),
+            )
+
+        best_bid = book.best_bid.price if book and book.best_bid else None
+        best_ask = book.best_ask.price if book and book.best_ask else None
+        spread = None
+        if best_bid is not None and best_ask is not None:
+            spread = max(0.0, best_ask - best_bid)
+
+        conn.execute(
+            """
+            INSERT INTO signal_quote_snapshots (
+                id, market_id, bracket, token_id, side, signal_recorded_at,
+                book_timestamp, quote_age_ms, best_bid, best_ask, spread,
+                slippage, bid_levels_json, ask_levels_json, status,
+                missing_reason
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                quote_snapshot_id,
+                market_id,
+                bracket,
+                token_id,
+                side,
+                _as_utc(signal_recorded_at),
+                book_timestamp,
+                quote_age_ms,
+                best_bid,
+                best_ask,
+                spread,
+                slippage,
+                _book_levels_json(book.bids) if book else "[]",
+                _book_levels_json(book.asks) if book else "[]",
+                status,
+                missing_reason,
+            ],
+        )
+    except Exception:
+        logger.exception("Failed to log signal quote snapshot")
     finally:
         if db_dependency is not None:
             db_dependency.close()
@@ -351,6 +518,12 @@ def _tradeability_status(
 def _append_reason(reasons: list[str], reason: str, condition: bool) -> None:
     if condition and reason not in reasons:
         reasons.append(reason)
+
+
+def _json_safe_float(value: float | None) -> float | None:
+    if value is None or not math.isfinite(value):
+        return None
+    return value
 
 
 @router.post("/count-signals", response_model=CountSignalResponse)
@@ -454,6 +627,7 @@ async def get_count_signal(
         volume_24h=body.volume_24h,
     )
     microstructure: MicrostructureBlock | None = None
+    book: OrderBook | None = None
     book_fetch_failed = False
     book_empty = False
 
@@ -507,6 +681,7 @@ async def get_count_signal(
     p_market: float | None = None
     edge: float | None = None
     direction = "NONE"
+    raw_direction = "NONE"
     fee: float | None = None
     net_edge: float | None = None
     ev_roi: float | None = None
@@ -629,21 +804,76 @@ async def get_count_signal(
     rounded_p_model = round(p_model, 4)
     rounded_p_final = round(p_final, 4)
     rounded_p_market = round(p_market, 4) if p_market is not None else None
+    response_ev_threshold = _json_safe_float(ev_threshold)
     is_actionable = direction in ("YES", "NO") and not blocked_reasons
+    history_best_bid = microstructure.best_bid if microstructure else body.best_bid
+    history_best_ask = microstructure.best_ask if microstructure else body.best_ask
+    history_spread = microstructure.spread if microstructure else None
+    if history_spread is None and history_best_bid is not None and history_best_ask is not None:
+        history_spread = max(0.0, history_best_ask - history_best_bid)
+    history_slippage = microstructure.slippage if microstructure else None
+    signal_recorded_at: datetime | None = None
+    quote_snapshot_id: str | None = None
     if (
         window_status == WINDOW_LIVE
         and rounded_p_market is not None
         and count_quality == "ok"
         and market_is_tradable
     ):
+        signal_recorded_at = datetime.now(timezone.utc)
+        quote_snapshot_id = str(uuid.uuid4())
+        bracket_label = _format_bracket(body.question, bracket_min, bracket_max)
+        missing_quote_reason = None
+        if not body.token_id:
+            missing_quote_reason = "missing_token_id"
+        elif book_fetch_failed:
+            missing_quote_reason = "book_unavailable"
+        elif book_empty:
+            missing_quote_reason = "book_empty"
+
         background_tasks.add_task(
             _log_signal_history,
             market_id=body.market_id,
-            bracket=_format_bracket(body.question, bracket_min, bracket_max),
+            bracket=bracket_label,
             p_model=rounded_p_model,
             p_final=rounded_p_final,
             p_market=rounded_p_market,
             tweets_so_far=count_result.tweets_so_far,
+            direction=direction,
+            edge=edge,
+            fee=fee,
+            net_edge=net_edge,
+            ev_roi=ev_roi,
+            ev_roi_net=ev_roi_net,
+            ev_threshold=response_ev_threshold,
+            kelly_fraction=kelly_fraction,
+            recommended_size=recommended_size,
+            size_final=size_final,
+            is_actionable=is_actionable,
+            blocked_reasons=blocked_reasons,
+            best_bid=history_best_bid,
+            best_ask=history_best_ask,
+            spread=history_spread,
+            slippage=history_slippage,
+            volume_24h=body.volume_24h,
+            count_quality=count_quality,
+            window_status=window_status,
+            hours_remaining=count_result.hours_remaining,
+            effective_elapsed=count_result.effective_elapsed,
+            effective_remaining=count_result.effective_remaining,
+            recorded_at=signal_recorded_at,
+        )
+        background_tasks.add_task(
+            _log_signal_quote_snapshot,
+            quote_snapshot_id=quote_snapshot_id,
+            market_id=body.market_id,
+            bracket=bracket_label,
+            token_id=body.token_id,
+            side=raw_direction,
+            signal_recorded_at=signal_recorded_at,
+            book=book,
+            slippage=history_slippage,
+            missing_reason=missing_quote_reason,
         )
 
     return CountSignalResponse(
@@ -666,6 +896,8 @@ async def get_count_signal(
         model_beta=count_result.model_beta,
         p_model=rounded_p_model,
         p_final=rounded_p_final,
+        execution_mode="paper_only",
+        sizing_mode="simulation",
         p_market=rounded_p_market,
         edge=edge,
         direction=direction,
@@ -673,7 +905,7 @@ async def get_count_signal(
         net_edge=net_edge,
         ev_roi=ev_roi,
         ev_roi_net=ev_roi_net,
-        ev_threshold=ev_threshold,
+        ev_threshold=response_ev_threshold,
         kelly_fraction=kelly_fraction,
         recommended_size=recommended_size,
         size_final=size_final,
@@ -693,6 +925,8 @@ async def get_count_signal(
         is_actionable=is_actionable,
         tradeability=tradeability,
         microstructure=microstructure,
+        signal_recorded_at=signal_recorded_at.isoformat() if signal_recorded_at else None,
+        quote_snapshot_id=quote_snapshot_id,
     )
 
 
@@ -719,7 +953,7 @@ def get_signal_history(
     ).fetchall()
     return [
         SignalHistoryRecord(
-            recorded_at=row[0].isoformat() if hasattr(row[0], "isoformat") else str(row[0]),
+            recorded_at=_as_utc(row[0]).isoformat() if isinstance(row[0], datetime) else str(row[0]),
             p_model=float(row[1]),
             p_final=float(row[2]),
             p_market=float(row[3]) if row[3] is not None else None,

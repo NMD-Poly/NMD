@@ -1,14 +1,15 @@
 """Historical Musk tweet-count windows for Bayesian prior calibration.
 
 The production prior is fitted from the independent subset of
-``CALIBRATION_WINDOWS``. ``HISTORICAL_WINDOWS`` remains the tuple view consumed
-by ``GammaPoissonModel.fit()``.
+``CALIBRATION_WINDOWS``. ``HISTORICAL_WINDOWS`` remains the legacy midpoint
+tuple view consumed by old tests and compatibility helpers; live calibration
+uses interval-aware rate observations.
 
 Count semantics matter:
 - ``exact`` rows are observed counts from a reviewed count source.
 - ``interval_censored`` rows are resolved market brackets. They expose only
-  ``count_min``/``count_max``; the midpoint is a representative point estimate
-  for the current method-of-moments fit, not an exact observed count.
+  ``count_min``/``count_max``; live fitting treats bounded brackets as discrete
+  uniform count intervals, not as exact midpoint counts.
 
 Overlapping candidates are retained as excluded metadata so future audits can
 see what was deliberately left out of the prior.
@@ -24,6 +25,7 @@ from typing import Literal, Sequence
 import duckdb
 
 from backend.db import get_db
+from backend.engine.rate_model import RateObservation
 
 if not logging.getLogger().handlers:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(message)s")
@@ -90,7 +92,7 @@ class HistoricalWindow:
 
     @property
     def representative_count(self) -> int:
-        """Point estimate passed to the current method-of-moments fit."""
+        """Legacy midpoint point estimate kept for compatibility views."""
         if self.count_semantics == SEM_EXACT:
             return self.count_min
         if self.count_max is None:
@@ -103,6 +105,27 @@ class HistoricalWindow:
 
     def as_fit_tuple(self) -> tuple[int, float]:
         return self.representative_count, self.hours
+
+    def as_rate_observation(self) -> RateObservation:
+        """Return count moments for exact or bounded interval-censored data."""
+        if self.count_semantics == SEM_EXACT:
+            return RateObservation(
+                mean_count=float(self.count_min),
+                count_variance=0.0,
+                hours=self.hours,
+            )
+
+        if self.count_max is None:
+            raise ValueError(f"{self.label} open-ended intervals have no finite count variance")
+
+        count_values = self.count_max - self.count_min + 1
+        count_mean = (self.count_min + self.count_max) / 2.0
+        count_variance = (count_values**2 - 1) / 12.0
+        return RateObservation(
+            mean_count=count_mean,
+            count_variance=count_variance,
+            hours=self.hours,
+        )
 
 
 def _d(value: str) -> date:
@@ -381,6 +404,12 @@ HISTORICAL_WINDOWS_WITH_DATES: list[tuple[int, float, date]] = [
 ]
 
 
+HISTORICAL_OBSERVATIONS_WITH_DATES: list[tuple[RateObservation, date]] = [
+    (window.as_rate_observation(), window.end)
+    for window in included_historical_windows()
+]
+
+
 RESOLVED_MARKETS: list[dict[str, int | bool | str]] = []
 
 
@@ -631,11 +660,15 @@ def load_model(reference_date: date | None = None, tau_days: float = 45.0):
         raise ValueError(f"Included historical calibration windows overlap: {labels}")
 
     historical_mix = _source_mix(included_historical_windows())
-    calibration_windows_with_dates = HISTORICAL_WINDOWS_WITH_DATES
-    used_windows = [window for window in calibration_windows_with_dates if window[2] <= reference_date and window[1] > 0]
-    skipped_lookahead = len(calibration_windows_with_dates) - len(used_windows)
-    model = GammaPoissonModel.fit_recency_weighted(
-        calibration_windows_with_dates,
+    calibration_observations_with_dates = HISTORICAL_OBSERVATIONS_WITH_DATES
+    used_windows = [
+        observation
+        for observation, window_end in calibration_observations_with_dates
+        if window_end <= reference_date and observation.hours > 0
+    ]
+    skipped_lookahead = len(calibration_observations_with_dates) - len(used_windows)
+    model = GammaPoissonModel.fit_recency_weighted_observations(
+        calibration_observations_with_dates,
         reference_date=reference_date,
         tau_days=tau_days,
     )
@@ -647,7 +680,7 @@ def load_model(reference_date: date | None = None, tau_days: float = 45.0):
     )
     logger.info(
         "Live calibration windows are excluded from prior fit; historical-only dated windows=%d",
-        len(calibration_windows_with_dates),
+        len(calibration_observations_with_dates),
     )
     logger.info(
         "GammaPoissonModel recency-weighted fit: α=%.3f β=%.3f E[λ]=%.3f tweets/hr  (n=%d, ref=%s, τ=%.1f, lookahead_skipped=%d)",

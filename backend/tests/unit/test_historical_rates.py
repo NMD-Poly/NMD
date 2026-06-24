@@ -8,6 +8,7 @@ from datetime import date
 from backend.data.historical_rates import (
     CALIBRATION_WINDOWS,
     HISTORICAL_WINDOWS,
+    HISTORICAL_OBSERVATIONS_WITH_DATES,
     HISTORICAL_WINDOWS_WITH_DATES,
     RESOLVED_MARKETS,
     SEM_INTERVAL,
@@ -132,6 +133,21 @@ def test_interval_censored_windows_use_midpoint_representative() -> None:
     assert window.as_fit_tuple() == (102, 48.0)
 
 
+def test_interval_censored_windows_expose_discrete_uniform_count_moments() -> None:
+    window = next(
+        item
+        for item in CALIBRATION_WINDOWS
+        if item.count_semantics == SEM_INTERVAL
+        and item.start.isoformat() == "2026-01-19"
+    )
+
+    observation = window.as_rate_observation()
+
+    assert observation.mean_count == pytest.approx(102.0)
+    assert observation.count_variance == pytest.approx(((114 - 90 + 1) ** 2 - 1) / 12)
+    assert observation.hours == 48.0
+
+
 def test_clean_historical_prior_parameters() -> None:
     model = GammaPoissonModel.fit(HISTORICAL_WINDOWS)
 
@@ -220,8 +236,8 @@ def test_load_model_uses_recency_weighted_fit() -> None:
     reference_date = date(2026, 5, 30)
     tau_days = 45.0
 
-    expected = GammaPoissonModel.fit_recency_weighted(
-        HISTORICAL_WINDOWS_WITH_DATES,
+    expected = GammaPoissonModel.fit_recency_weighted_observations(
+        HISTORICAL_OBSERVATIONS_WITH_DATES,
         reference_date=reference_date,
         tau_days=tau_days,
     )
