@@ -573,3 +573,70 @@ def test_musk_discovery_returns_empty_when_sources_successfully_find_no_markets(
     monkeypatch.setattr(polymarket.httpx, "AsyncClient", FakeAsyncClient)
 
     assert asyncio.run(polymarket.fetch_markets(limit=200, musk_only=True)) == []
+
+
+def test_fetch_markets_musk_only_keeps_complete_event_groups_when_limited(
+    monkeypatch,
+) -> None:
+    def market(
+        condition_id: str,
+        slug: str,
+        question: str,
+        close_date: str,
+    ) -> polymarket.PolymarketMarket:
+        return polymarket.PolymarketMarket(
+            id=condition_id,
+            question=question,
+            yes_price=0.5,
+            no_price=0.5,
+            volume=100.0,
+            volume_24h=10.0,
+            close_date=close_date,
+            slug=slug,
+        )
+
+    async def fake_fetch_musk_markets() -> list[polymarket.PolymarketMarket]:
+        return [
+            market(
+                "0xevent-a-0",
+                "elon-musk-of-tweets-june-20-june-22",
+                "Will Elon Musk post 0-19 tweets from June 20 to June 22, 2999?",
+                "2999-06-22T16:00:00Z",
+            ),
+            market(
+                "0xevent-a-1",
+                "elon-musk-of-tweets-june-20-june-22",
+                "Will Elon Musk post 20-39 tweets from June 20 to June 22, 2999?",
+                "2999-06-22T16:00:00Z",
+            ),
+            market(
+                "0xevent-b-0",
+                "elon-musk-of-tweets-june-23-june-30",
+                "Will Elon Musk post 0-19 tweets from June 23 to June 30, 2999?",
+                "2999-06-30T16:00:00Z",
+            ),
+            market(
+                "0xevent-b-1",
+                "elon-musk-of-tweets-june-23-june-30",
+                "Will Elon Musk post 20-39 tweets from June 23 to June 30, 2999?",
+                "2999-06-30T16:00:00Z",
+            ),
+            market(
+                "0xevent-b-2",
+                "elon-musk-of-tweets-june-23-june-30",
+                "Will Elon Musk post 40-59 tweets from June 23 to June 30, 2999?",
+                "2999-06-30T16:00:00Z",
+            ),
+        ]
+
+    monkeypatch.setattr(polymarket, "fetch_musk_markets", fake_fetch_musk_markets)
+
+    markets = asyncio.run(polymarket.fetch_markets(limit=4, musk_only=True))
+
+    assert [m.id for m in markets] == [
+        "0xevent-a-0",
+        "0xevent-a-1",
+        "0xevent-b-0",
+        "0xevent-b-1",
+        "0xevent-b-2",
+    ]

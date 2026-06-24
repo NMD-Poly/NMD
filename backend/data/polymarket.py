@@ -579,7 +579,7 @@ async def fetch_markets(
         markets = await fetch_musk_markets()
         if keyword:
             markets = [m for m in markets if keyword.lower() in m.question.lower()]
-        return markets[:limit]
+        return _limit_complete_event_groups(markets, limit=limit)
 
     fetch_limit = min(limit, 100)
     params: dict = {
@@ -617,6 +617,28 @@ async def fetch_markets(
 
     logger.info("Fetched %d active markets from Polymarket", len(markets))
     return markets[:limit]
+
+
+def _limit_complete_event_groups(
+    markets: list[PolymarketMarket],
+    *,
+    limit: int,
+) -> list[PolymarketMarket]:
+    """Limit Musk market rows without splitting event-slug bracket groups."""
+    if len(markets) <= limit:
+        return markets
+
+    grouped: dict[tuple[str, str], list[PolymarketMarket]] = {}
+    for market in markets:
+        key = ("slug", market.slug) if market.slug else ("id", market.id)
+        grouped.setdefault(key, []).append(market)
+
+    limited: list[PolymarketMarket] = []
+    for group in grouped.values():
+        limited.extend(group)
+        if len(limited) >= limit:
+            break
+    return limited
 
 
 async def fetch_market_by_id(market_id: str) -> PolymarketMarket | None:

@@ -73,6 +73,11 @@
   `total_trades=57`, `resolved_trades=53`, `complete_execution_count=0`,
   `execution_completeness=0.0`, missing source/quote/fill metadata on all 57
   rows, `idealized_pnl=207.88`, `execution_net_pnl=null`.
+- ✅ **TEE-28 event grouping API**: `GET /api/markets?musk_only=true` now keeps
+  event-slug bracket groups complete when applying `limit`. The row count may
+  exceed the numeric limit to finish the group that crosses the cutoff. Latest
+  local smoke check: default response `62` rows / `3` slugs, `limit=500`
+  response `88` rows / `4` slugs, `0` partial default groups vs `limit=500`.
 - 🤖 **AI workflow**: Gemini Gem "Polymarket Manager" формирует Codex-тикеты; Codex реализует, валидирует, обновляет контекст и делает task commit после зелёной проверки, если тикет разрешает.
 - Ветка разработки: `feature/accuracy-improvements`
 

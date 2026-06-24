@@ -38,7 +38,15 @@ def _to_response(m) -> MarketResponse:
 
 @router.get("/markets", response_model=list[MarketResponse])
 async def list_markets(
-    limit: int = Query(50, ge=1, le=500),
+    limit: int = Query(
+        50,
+        ge=1,
+        le=500,
+        description=(
+            "Maximum market rows. For musk_only=true, the final event group is "
+            "kept complete, so the response may exceed this value."
+        ),
+    ),
     musk_only: bool = Query(False),
     q: str | None = Query(None, description="Keyword filter on market question"),
 ):
