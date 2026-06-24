@@ -1,126 +1,126 @@
 ---
 name: commit
-description: "Auto-commit using Conventional Commits standard. TRIGGER: automatically after every logical work block (new feature, bugfix, refactor, docs update, end of session). No questions to Maksym."
+description: "Prepare focused task commits using Conventional Commits for the Polymarket Prediction System. Use after a validated coherent work block when the ticket or user explicitly allows committing; never push, amend, rebase, reset, stash, or stage broad/unrelated changes unless explicitly asked."
 ---
 
-# Commit — Polymarket Prediction System
+# Commit - Polymarket Prediction System
 
-Auto-commit after completing a work block. Uses **Conventional Commits** format.
+Prepare a focused task commit after completing and validating a coherent work
+block. Use Conventional Commits format and preserve unrelated worktree changes.
 
 ## When to trigger
 
-- Finished a new feature or module
-- Fixed a bug
-- Refactored existing code (no behaviour change)
-- Updated docs, STATE.md, CONTEXT.md, or agent files
-- Added or updated tests
-- End of a working session (if there are changes)
+Use this skill only when all are true:
 
-**No questions.** Never ask "should I commit?", "push?", "what message?" — just do it.
+- The work block is complete and validation has passed.
+- The Gemini/Codex ticket or user explicitly allows a commit.
+- The files for this task can be separated from unrelated worktree changes.
+- No secrets, private credentials, raw `.env` values, or generated cache files
+  are included.
 
----
+Do not use this skill just because a session is ending. Do not push or create a
+pull request unless Maksym explicitly asks for that action.
 
-## Conventional Commits format
+If the worktree contains unrelated overlapping edits, stop before staging and
+report the exact files that prevent safe isolation.
 
-```
+## Conventional Commits Format
+
+```text
 <type>(<scope>): <short description>
 ```
 
-### Types
+Types:
 
 | Type | When to use | Example |
 |------|-------------|---------|
 | `feat` | New feature or capability | `feat(engine): add Kelly fraction cap validation` |
 | `fix` | Bug fix | `fix(gamma): correct token_id JSON parsing` |
-| `refactor` | Code restructuring, no behaviour change | `refactor(rate_model): extract NegBin CDF helper` |
-| `perf` | Performance improvement | `perf(xtracker): replace serial fetch with asyncio.gather` |
-| `test` | Adding or updating tests | `test(kelly): add edge case for P_market=0.99` |
-| `docs` | Documentation, STATE.md, CONTEXT.md, REQ.md | `docs: update STATE.md backlog after BT-01 run` |
-| `chore` | Dependencies, config, .env.example, CI | `chore: add httpx to requirements.txt` |
-| `data` | Changes to historical_rates.py or data pipeline | `data: add 5 resolved markets to historical_rates` |
+| `refactor` | Code restructuring, no behavior change | `refactor(rate-model): extract negbin cdf helper` |
+| `perf` | Performance improvement | `perf(xtracker): fetch slugs concurrently` |
+| `test` | Adding or updating tests | `test(kelly): cover p_market boundary` |
+| `docs` | Documentation and context files | `docs(workflow): define agent branch policy` |
+| `chore` | Tooling, config, non-runtime maintenance | `chore(agents): align commit skill with repo policy` |
+| `data` | Historical rates or data-pipeline artifacts | `data(history): add resolved market window` |
 
-### Scope (optional but recommended)
+Short description rules:
 
-Use the module or layer name: `engine`, `gamma`, `xtracker`, `rate-model`, `frontend`, `kelly`, `edge`, `backtest`, `api`, `db`
-
-### Short description rules
-
-- Imperative mood — "add", "fix", "update" (not "added", "fixes", "updating")
-- No capital letter at start
-- No period at end
-- Max 72 characters
-
-### Full example messages
-
-```
-feat(xtracker): add parallel slug fetch with asyncio.gather
-fix(gamma): parse clobTokenIds as JSON string not list
-refactor(kelly): extract fractional cap into separate function
-perf(api): cache count-signals response with 30s TTL
-test(edge): add boundary tests for |edge| < 0.05 threshold
-docs: update STATE.md — BT-01 complete, Brier score 0.17
-data: add 3 resolved musk bracket markets to historical_rates
-chore: bump anthropic SDK to 0.97.0
-```
-
----
+- Use imperative mood: `add`, `fix`, `update`, not `added` or `fixes`.
+- Start lowercase.
+- Do not end with a period.
+- Keep it under 72 characters when practical.
 
 ## Workflow
 
-### Step 1: Check status
+### Step 1: Check Status
 
 ```bash
 git status
 ```
 
-If no changes — exit. Nothing to commit.
+If no task-owned changes exist, exit. Nothing should be committed.
 
-### Step 2: Stage files
+### Step 2: Review The Exact Diff
+
+```bash
+git diff -- <task-owned files>
+git diff --cached
+```
+
+Confirm the diff contains only the current task. If a file mixes unrelated
+changes with task changes, stage hunks carefully or stop and report that safe
+isolation is not possible.
+
+### Step 3: Stage Specific Files
 
 ```bash
 git add <specific files>
 ```
 
-**IMPORTANT:**
-- Do NOT use `git add .` or `git add -A`
-- Stage only the specific changed files
+Important:
 
-**Never commit:**
-- `.env` — contains ANTHROPIC_API_KEY and other live secrets
-- `tmp/` — temporary work files
-- `__pycache__/`, `*.pyc`, `.DS_Store`
-- `frontend/node_modules/`
-- `data/raw/` — raw market data, gitignored
+- Do not use `git add .` or `git add -A`.
+- Stage only the specific files or hunks for the task.
+- Prefer hunk staging when a file contains unrelated changes.
 
-### Step 3: Commit
+Never commit:
+
+- `.env` or any file containing live secrets.
+- `tmp/` temporary files.
+- `.scratch/` one-off investigation artifacts unless the task explicitly asks.
+- `__pycache__/`, `*.pyc`, `.DS_Store`.
+- `frontend/node_modules/`.
+- `data/raw/` raw market data.
+- Generated build outputs or caches.
+
+### Step 4: Re-check The Staged Diff
+
+```bash
+git diff --cached --stat
+git diff --cached
+```
+
+Do not continue if the staged diff includes unrelated edits, secrets, broad
+formatting churn, or files outside the task scope.
+
+### Step 5: Commit
 
 ```bash
 git commit -m "<type>(<scope>): <description>"
 ```
 
-### Step 4: Push
+### Step 6: Stop Before Remote Actions
 
-```bash
-git push
-```
-
-If push fails — report reason and suggest resolution. Don't crash silently.
-
-### Step 5: Backup .env
-
-```bash
-PROJECT_NAME=$(basename "$PWD")
-BACKUP_DIR="$HOME/Library/Mobile Documents/com~apple~CloudDocs/backups/$PROJECT_NAME"
-mkdir -p "$BACKUP_DIR"
-cp .env "$BACKUP_DIR/.env" 2>/dev/null && echo ".env backed up to iCloud" || echo "No .env found, skipping backup"
-```
-
----
+Do not push, create a PR, amend, rebase, reset, stash, or delete files unless
+Maksym explicitly asks. Report the commit hash and validation status.
 
 ## Checklist
 
-- [ ] `git status` — changes exist
-- [ ] `git add` specific files only (not .env, not tmp/, not node_modules/)
-- [ ] `git commit -m` with Conventional Commits format
-- [ ] `git push`
-- [ ] `.env` backed up to iCloud (if .env exists)
+- [ ] `git status` confirms task-owned changes exist.
+- [ ] The ticket or user explicitly allows a commit.
+- [ ] Validation passed.
+- [ ] Only specific task files or hunks were staged.
+- [ ] The staged diff contains only task-owned changes.
+- [ ] The commit message follows Conventional Commits.
+- [ ] No push, PR, amend, rebase, reset, stash, or delete action was performed
+      unless explicitly requested.
