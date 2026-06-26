@@ -407,6 +407,125 @@ def test_incomplete_quote_coverage_does_not_satisfy_evidence_lock(
     )
 
 
+def test_pre_instrumentation_quote_gaps_are_reported_but_not_unexplained(
+    client: TestClient,
+) -> None:
+    db = app.dependency_overrides[get_db]()
+    now = datetime.now(timezone.utc)
+    ensure_signal_history_table(db)
+    ensure_signal_quote_snapshots_table(db)
+    legacy_recorded_at = now - timedelta(hours=2)
+    instrumented_recorded_at = now - timedelta(hours=1)
+    db.execute(
+        """
+        INSERT INTO signal_history (
+            market_id, bracket, recorded_at, p_model, p_market,
+            tweets_so_far, is_actionable
+        )
+        VALUES
+          ('legacy-m1', '40-65', ?, 0.6, 0.4, 12, TRUE),
+          ('instrumented-m1', '40-65', ?, 0.6, 0.4, 12, TRUE)
+        """,
+        [legacy_recorded_at, instrumented_recorded_at],
+    )
+    db.execute(
+        """
+        INSERT INTO signal_quote_snapshots (
+            id, market_id, bracket, signal_recorded_at,
+            bid_levels_json, ask_levels_json, status
+        )
+        VALUES ('snap-instrumented', 'instrumented-m1', '40-65', ?, '[]', '[]', 'ok')
+        """,
+        [instrumented_recorded_at],
+    )
+
+    resp = client.get("/api/admin/trading-readiness")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["evidence"]["quote_snapshots_missing_unexplained"] == 0
+    assert body["evidence"]["quote_snapshots_legacy_uninstrumented"] == 1
+
+
+def test_post_instrumentation_quote_gaps_remain_unexplained(
+    client: TestClient,
+) -> None:
+    db = app.dependency_overrides[get_db]()
+    now = datetime.now(timezone.utc)
+    ensure_signal_history_table(db)
+    ensure_signal_quote_snapshots_table(db)
+    first_quote_at = now - timedelta(hours=1)
+    missing_quote_at = now
+    db.execute(
+        """
+        INSERT INTO signal_quote_snapshots (
+            id, market_id, bracket, signal_recorded_at,
+            bid_levels_json, ask_levels_json, status
+        )
+        VALUES ('snap-seed', 'seed-m1', '40-65', ?, '[]', '[]', 'ok')
+        """,
+        [first_quote_at],
+    )
+    db.execute(
+        """
+        INSERT INTO signal_history (
+            market_id, bracket, recorded_at, p_model, p_market,
+            tweets_so_far, is_actionable
+        )
+        VALUES ('instrumented-gap', '40-65', ?, 0.6, 0.4, 12, TRUE)
+        """,
+        [missing_quote_at],
+    )
+
+    resp = client.get("/api/admin/trading-readiness")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["evidence"]["quote_snapshots_missing_unexplained"] == 1
+    assert body["evidence"]["quote_snapshots_legacy_uninstrumented"] == 0
+
+
+def test_instrumentation_gap_reason_does_not_clear_quote_gap(
+    client: TestClient,
+) -> None:
+    db = app.dependency_overrides[get_db]()
+    now = datetime.now(timezone.utc)
+    ensure_signal_history_table(db)
+    ensure_signal_quote_snapshots_table(db)
+    db.execute(
+        """
+        INSERT INTO signal_history (
+            market_id, bracket, recorded_at, p_model, p_market,
+            tweets_so_far, is_actionable
+        )
+        VALUES ('instrumentation-gap', '40-65', ?, 0.6, 0.4, 12, TRUE)
+        """,
+        [now],
+    )
+    db.execute(
+        """
+        INSERT INTO signal_quote_snapshots (
+            id, market_id, bracket, signal_recorded_at,
+            bid_levels_json, ask_levels_json, status, missing_reason
+        )
+        VALUES (
+            'snap-instrumentation-gap', 'instrumentation-gap', '40-65',
+            ?, '[]', '[]', 'missing', 'instrumentation_gap'
+        )
+        """,
+        [now],
+    )
+
+    resp = client.get("/api/admin/trading-readiness")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["evidence"]["quote_snapshots_missing_unexplained"] == 1
+    assert body["evidence"]["quote_snapshots_missing_by_reason"] == {
+        "instrumentation_gap": 1
+    }
+
+
 def test_local_locks_and_external_approvals_allow_only_manual_test_status(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

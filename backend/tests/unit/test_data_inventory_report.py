@@ -213,6 +213,7 @@ def test_build_report_flags_bid_ask_and_paper_evidence_gaps(tmp_path: Path) -> N
     assert "Historical execution/PnL replay remains blocked" in report
     assert "Resolved paper trades: **2** / target **50**" in report
     assert "Quote snapshots: **2** total, **1** ok, **1** missing" in report
+    assert "Quote missing reasons: `book_unavailable=1`" in report
     assert "Quote snapshots with explicit bid/ask: **1/2**" in report
     assert "Forward evidence status: **INSUFFICIENT_FORWARD_EVIDENCE**" in report
     assert "Scheduler runs: **0**" in report

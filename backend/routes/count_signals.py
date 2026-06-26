@@ -828,6 +828,8 @@ async def get_count_signal(
             missing_quote_reason = "missing_token_id"
         elif book_fetch_failed:
             missing_quote_reason = "book_unavailable"
+        elif book is None:
+            missing_quote_reason = "book_unavailable"
         elif book_empty:
             missing_quote_reason = "book_empty"
 

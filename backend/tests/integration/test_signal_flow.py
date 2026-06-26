@@ -984,6 +984,72 @@ class TestSignalHistory:
         assert row[4] == "[]"
         assert row[5] == "[]"
 
+    def test_count_signal_logs_quote_snapshot_none_book_as_unavailable(
+        self,
+        monkeypatch,
+        tmp_path,
+    ):
+        db_path = tmp_path / "signal_quote_snapshot_none_book.duckdb"
+        monkeypatch.setenv("DUCKDB_PATH", str(db_path))
+        count_signals._COUNT_CACHE.clear()
+        client = TestClient(app)
+        now = datetime.now(timezone.utc)
+
+        payload = {
+            "market_id": "quote-snapshot-none-book-market",
+            "question": "Will Elon Musk post 50-60 tweets from May 30 to Jun 3, 2026?",
+            "close_date": (now + timedelta(hours=96)).isoformat(),
+            "start_date": (now - timedelta(hours=24)).isoformat(),
+            "p_market": 0.50,
+            "bankroll": 1000,
+            "slug": "quote-snapshot-none-book-market",
+            "token_id": "token-yes",
+            "volume_24h": 50000,
+        }
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch("backend.routes.count_signals.fetch_book", return_value=None),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=TweetCountResult(
+                    tweets_so_far=54,
+                    hours_elapsed=24.0,
+                    hours_remaining=96.0,
+                    effective_elapsed=120.0,
+                    effective_remaining=0.0,
+                    rate_per_hour=1.0,
+                    expected_total=146.0,
+                    p_model=0.65,
+                    ci_low=80.0,
+                    ci_high=160.0,
+                    model_alpha=10.0,
+                    model_beta=10.0,
+                ),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+
+        db_dependency = get_db()
+        conn = next(db_dependency)
+        try:
+            row = conn.execute(
+                """
+                SELECT status, missing_reason
+                FROM signal_quote_snapshots
+                WHERE market_id = ?
+                """,
+                ["quote-snapshot-none-book-market"],
+            ).fetchone()
+        finally:
+            db_dependency.close()
+
+        assert row is not None
+        assert row[0] == "missing"
+        assert row[1] == "book_unavailable"
+
     def test_count_signal_logs_history_timestamps_as_utc_wall_time(
         self,
         monkeypatch,

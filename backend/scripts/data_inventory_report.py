@@ -81,6 +81,7 @@ class DuckDBProfile:
     quote_snapshots_total: int = 0
     quote_snapshots_ok: int = 0
     quote_snapshots_missing: int = 0
+    quote_snapshots_missing_reasons: tuple[tuple[str, int], ...] = ()
     quote_snapshots_with_bid_ask: int = 0
     paper_trades_total: int = 0
     paper_trades_resolved: int = 0
@@ -288,6 +289,7 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
                 with_slippage = _count_where(conn, "signal_history", "slippage IS NOT NULL")
 
         quote_total = quote_ok = quote_missing = quote_with_bid_ask = 0
+        quote_missing_reasons: tuple[tuple[str, int], ...] = ()
         if "signal_quote_snapshots" in tables:
             quote_cols = _columns(conn, "signal_quote_snapshots")
             quote_total = _count(conn, "signal_quote_snapshots")
@@ -297,6 +299,20 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
                     conn,
                     "signal_quote_snapshots",
                     "status <> 'ok'",
+                )
+            if {"status", "missing_reason"} <= quote_cols:
+                quote_missing_reasons = tuple(
+                    (str(reason), int(count or 0))
+                    for reason, count in conn.execute(
+                        """
+                        SELECT COALESCE(NULLIF(missing_reason, ''), '<empty>') AS reason,
+                               COUNT(*)
+                        FROM signal_quote_snapshots
+                        WHERE status <> 'ok'
+                        GROUP BY reason
+                        ORDER BY COUNT(*) DESC, reason
+                        """
+                    ).fetchall()
                 )
             if {"best_bid", "best_ask"} <= quote_cols:
                 quote_with_bid_ask = _count_where(
@@ -341,6 +357,7 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
             quote_snapshots_total=quote_total,
             quote_snapshots_ok=quote_ok,
             quote_snapshots_missing=quote_missing,
+            quote_snapshots_missing_reasons=quote_missing_reasons,
             quote_snapshots_with_bid_ask=quote_with_bid_ask,
             paper_trades_total=paper_total,
             paper_trades_resolved=paper_resolved,
@@ -522,6 +539,12 @@ def build_report(
         f"**{duckdb_profile.quote_snapshots_ok}** ok, "
         f"**{duckdb_profile.quote_snapshots_missing}** missing"
     )
+    if duckdb_profile.quote_snapshots_missing_reasons:
+        reasons = ", ".join(
+            f"{reason}={count}"
+            for reason, count in duckdb_profile.quote_snapshots_missing_reasons
+        )
+        lines.append(f"- Quote missing reasons: `{reasons}`")
     lines.append(
         f"- Quote snapshots with explicit bid/ask: "
         f"**{duckdb_profile.quote_snapshots_with_bid_ask}/"

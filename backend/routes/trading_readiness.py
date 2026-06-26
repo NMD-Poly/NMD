@@ -176,32 +176,99 @@ def _scheduler_fresh(db: duckdb.DuckDBPyConnection, max_age_minutes: int = 30) -
     return (datetime.now(timezone.utc) - latest).total_seconds() <= max_age_minutes * 60
 
 
-def _actionable_quote_unexplained_gaps(db: duckdb.DuckDBPyConnection) -> int:
+_ACCEPTABLE_MISSING_QUOTE_REASONS = (
+    "book_empty",
+    "book_unavailable",
+    "market_closed",
+    "market_inactive",
+    "missing_token_id",
+    "not_tradable",
+    "orders_closed",
+)
+_ACCEPTABLE_MISSING_QUOTE_REASONS_SQL = ", ".join(
+    f"'{reason}'" for reason in _ACCEPTABLE_MISSING_QUOTE_REASONS
+)
+_ACCEPTABLE_QUOTE_EVIDENCE_SQL = f"""
+(
+    quote.status = 'ok'
+    OR (
+        quote.missing_reason IN ({_ACCEPTABLE_MISSING_QUOTE_REASONS_SQL})
+    )
+)
+"""
+
+
+def _quote_snapshot_gap_profile(db: duckdb.DuckDBPyConnection) -> dict[str, object]:
     try:
-        row = db.execute(
-            """
-            SELECT COUNT(*)
-            FROM signal_history AS history
-            WHERE history.is_actionable IS TRUE
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM signal_quote_snapshots AS quote
-                  WHERE quote.market_id = history.market_id
-                    AND quote.bracket = history.bracket
-                    AND quote.signal_recorded_at = history.recorded_at
-                    AND (
-                        quote.status = 'ok'
-                        OR (
-                            quote.missing_reason IS NOT NULL
-                            AND quote.missing_reason <> ''
-                        )
-                    )
-              )
-            """
+        first_quote_row = db.execute(
+            "SELECT MIN(signal_recorded_at) FROM signal_quote_snapshots"
         ).fetchone()
     except duckdb.Error:
-        return _count_where(db, "signal_history", "is_actionable IS TRUE")
-    return int(row[0] or 0)
+        actionable = _count_where(db, "signal_history", "is_actionable IS TRUE")
+        return {
+            "missing_unexplained": actionable,
+            "legacy_uninstrumented": 0,
+            "missing_by_reason": {},
+        }
+
+    first_quote_at = _as_utc(first_quote_row[0]) if first_quote_row else None
+    if first_quote_at is None:
+        actionable = _count_where(db, "signal_history", "is_actionable IS TRUE")
+        return {
+            "missing_unexplained": actionable,
+            "legacy_uninstrumented": 0,
+            "missing_by_reason": {},
+        }
+
+    try:
+        gap_row = db.execute(
+            f"""
+            WITH gaps AS (
+                SELECT history.recorded_at
+                FROM signal_history AS history
+                WHERE history.is_actionable IS TRUE
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM signal_quote_snapshots AS quote
+                      WHERE quote.market_id = history.market_id
+                        AND quote.bracket = history.bracket
+                        AND quote.signal_recorded_at = history.recorded_at
+                        AND {_ACCEPTABLE_QUOTE_EVIDENCE_SQL}
+                  )
+            )
+            SELECT
+                SUM(CASE WHEN recorded_at < ? THEN 1 ELSE 0 END) AS legacy_uninstrumented,
+                SUM(CASE WHEN recorded_at >= ? THEN 1 ELSE 0 END) AS missing_unexplained
+            FROM gaps
+            """,
+            [first_quote_at, first_quote_at],
+        ).fetchone()
+    except duckdb.Error:
+        actionable = _count_where(db, "signal_history", "is_actionable IS TRUE")
+        return {
+            "missing_unexplained": actionable,
+            "legacy_uninstrumented": 0,
+            "missing_by_reason": {},
+        }
+
+    try:
+        reason_rows = db.execute(
+            """
+            SELECT COALESCE(NULLIF(missing_reason, ''), '<empty>') AS reason, COUNT(*)
+            FROM signal_quote_snapshots
+            WHERE status <> 'ok'
+            GROUP BY reason
+            ORDER BY COUNT(*) DESC, reason
+            """
+        ).fetchall()
+    except duckdb.Error:
+        reason_rows = []
+
+    return {
+        "missing_unexplained": int((gap_row[1] if gap_row else 0) or 0),
+        "legacy_uninstrumented": int((gap_row[0] if gap_row else 0) or 0),
+        "missing_by_reason": {str(reason): int(count or 0) for reason, count in reason_rows},
+    }
 
 
 def _load_dry_run_journal_rows(db: duckdb.DuckDBPyConnection) -> list[dict[str, object]]:
@@ -233,7 +300,8 @@ def _load_gate_inputs(db: duckdb.DuckDBPyConnection) -> tuple[ReadinessInputs, d
     paper_trade_count = _count_table(db, "paper_trades")
     resolved_paper_trade_count = _count_where(db, "paper_trades", "status = 'resolved'")
     quote_total = _count_table(db, "signal_quote_snapshots")
-    quote_missing_unexplained = _actionable_quote_unexplained_gaps(db)
+    quote_gap_profile = _quote_snapshot_gap_profile(db)
+    quote_missing_unexplained = int(quote_gap_profile["missing_unexplained"])
     scheduler_fresh = _scheduler_fresh(db)
     collection_hours = float(scheduler_profile["continuous_collection_hours"])
     max_gap_minutes = scheduler_profile["max_gap_minutes"]
@@ -265,6 +333,10 @@ def _load_gate_inputs(db: duckdb.DuckDBPyConnection) -> tuple[ReadinessInputs, d
         "resolved_paper_trades": resolved_paper_trade_count,
         "quote_snapshots_total": quote_total,
         "quote_snapshots_missing_unexplained": quote_missing_unexplained,
+        "quote_snapshots_legacy_uninstrumented": quote_gap_profile[
+            "legacy_uninstrumented"
+        ],
+        "quote_snapshots_missing_by_reason": quote_gap_profile["missing_by_reason"],
         "scheduler_fresh": scheduler_fresh,
         "scheduler_run_count": scheduler_profile["run_count"],
         "scheduler_max_gap_minutes": (
