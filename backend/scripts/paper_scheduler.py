@@ -42,6 +42,7 @@ class SignalLike(Protocol):
 MarketProvider = Callable[[], Awaitable[list[PolymarketMarket]]]
 SignalProvider = Callable[[PolymarketMarket], Awaitable[SignalLike]]
 PaperTradeWriter = Callable[[dict], Awaitable[None]]
+DryRunJournalWriter = Callable[[dict], Awaitable[None]]
 AutoResolver = Callable[[], Awaitable[None]]
 ExistingOpenProvider = Callable[[], Awaitable[set[tuple[str, str]]]]
 
@@ -234,6 +235,14 @@ class SchedulerBackendClient:
         )
         response.raise_for_status()
 
+    async def record_manual_execution_journal(self, payload: dict) -> None:
+        response = await self._client.post(
+            self._url("manual-execution-journal"),
+            json=payload,
+            headers=self._headers,
+        )
+        response.raise_for_status()
+
     async def auto_resolve(self) -> None:
         response = await self._client.post(
             self._url("paper-trades/auto-resolve"),
@@ -388,12 +397,65 @@ def _paper_payload(market: PolymarketMarket, signal: SignalLike, candidate: Sche
     return payload
 
 
+def _journal_payload(
+    market: PolymarketMarket,
+    signal: SignalLike,
+    candidate: SchedulerCandidate,
+    *,
+    bankroll: float,
+) -> dict:
+    signal_time = getattr(signal, "signal_recorded_at", None) or datetime.now(
+        timezone.utc
+    ).isoformat()
+    quote_snapshot_id = getattr(signal, "quote_snapshot_id", None)
+    intended_price = _entry_price(signal)
+    missing_data_reasons = []
+    if not getattr(signal, "signal_recorded_at", None):
+        missing_data_reasons.append("signal_recorded_at_missing")
+    if not quote_snapshot_id:
+        missing_data_reasons.append("quote_snapshot_id_missing")
+    if intended_price is None:
+        missing_data_reasons.append("intended_price_missing")
+
+    return {
+        "mode": "dry_run",
+        "market_id": candidate.market_id,
+        "bracket": _bracket_label(signal),
+        "direction": candidate.direction,
+        "signal_time": signal_time,
+        "p_final": candidate.p_final,
+        "p_market": candidate.p_market,
+        "edge": (
+            candidate.p_final - candidate.p_market
+            if candidate.direction == "YES"
+            else candidate.p_market - candidate.p_final
+        ),
+        "quote_snapshot_id": quote_snapshot_id or "",
+        "opened_at": signal_time,
+        "submitted_at": signal_time,
+        "simulated_filled_at": signal_time,
+        "latency_seconds": 0.0,
+        "intended_price": intended_price,
+        "fill_price": intended_price,
+        "slippage": 0.0,
+        "bankroll": bankroll,
+        "per_trade_cap": candidate.size,
+        "exposure_cap": candidate.size,
+        "loss_limit_status": "paper_only",
+        "decision_reason": "actionable_signal",
+        "blockers": json.dumps(list(signal.blocked_reasons), separators=(",", ":")),
+        "missing_data_reasons": json.dumps(missing_data_reasons, separators=(",", ":")),
+    }
+
+
 async def run_paper_scheduler_cycle(
     *,
     dry_run: bool = True,
+    bankroll: float = 1000.0,
     market_provider: MarketProvider = _default_market_provider,
     signal_provider: SignalProvider | None = None,
     paper_trade_writer: PaperTradeWriter = _noop_writer,
+    dry_run_journal_writer: DryRunJournalWriter = _noop_writer,
     auto_resolver: AutoResolver = _noop_resolver,
     existing_open_provider: ExistingOpenProvider | None = None,
 ) -> SchedulerCycleResult:
@@ -437,6 +499,10 @@ async def run_paper_scheduler_cycle(
                 continue
             paper_trades_written += 1
             existing_open.add(trade_key)
+        else:
+            await dry_run_journal_writer(
+                _journal_payload(market, signal, candidate, bankroll=bankroll)
+            )
 
     if not dry_run:
         try:
@@ -472,9 +538,11 @@ async def run_backend_paper_scheduler_cycle(
 
     result = await run_paper_scheduler_cycle(
         dry_run=dry_run,
+        bankroll=bankroll,
         market_provider=market_provider,
         signal_provider=signal_provider,
         paper_trade_writer=api.create_paper_trade,
+        dry_run_journal_writer=api.record_manual_execution_journal,
         auto_resolver=api.auto_resolve,
         existing_open_provider=api.fetch_open_trade_keys,
     )

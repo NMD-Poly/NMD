@@ -169,6 +169,47 @@ def test_completed_dry_run_journal_rows_count_toward_process_lock(
     assert body["locks"]["process"]["observed"]["dry_run_rehearsals"] == 5
 
 
+def test_manual_execution_journal_endpoint_records_process_evidence(
+    client: TestClient,
+) -> None:
+    payload = {
+        "mode": "dry_run",
+        "market_id": "m1",
+        "bracket": "40-65",
+        "direction": "YES",
+        "signal_time": "2026-06-26T18:50:00+00:00",
+        "p_final": 0.65,
+        "p_market": 0.5,
+        "edge": 0.15,
+        "quote_snapshot_id": "quote-process-1",
+        "opened_at": "2026-06-26T18:50:00+00:00",
+        "submitted_at": "2026-06-26T18:50:00+00:00",
+        "simulated_filled_at": "2026-06-26T18:50:00+00:00",
+        "latency_seconds": 0.0,
+        "intended_price": 0.5,
+        "fill_price": 0.5,
+        "slippage": 0.0,
+        "bankroll": 777.0,
+        "per_trade_cap": 20.0,
+        "exposure_cap": 20.0,
+        "loss_limit_status": "paper_only",
+        "decision_reason": "actionable_signal",
+        "blockers": "[]",
+        "missing_data_reasons": "[]",
+    }
+
+    post_resp = client.post("/api/manual-execution-journal", json=payload)
+
+    assert post_resp.status_code == 200
+    assert post_resp.json()["status"] == "recorded"
+
+    readiness_resp = client.get("/api/admin/trading-readiness")
+    assert readiness_resp.status_code == 200
+    body = readiness_resp.json()
+    assert body["evidence"]["dry_run_rehearsals"] == 1
+    assert body["evidence"]["dry_run_journal_completeness"] == 1.0
+
+
 def _insert_continuous_scheduler_runs(
     db: duckdb.DuckDBPyConnection,
     now: datetime,

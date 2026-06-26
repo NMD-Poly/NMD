@@ -81,6 +81,7 @@ async def test_paper_scheduler_refuses_auto_execution_mode(monkeypatch: pytest.M
 @pytest.mark.asyncio
 async def test_paper_scheduler_dry_run_collects_candidates_without_writing() -> None:
     writes: list[dict] = []
+    journal_entries: list[dict] = []
 
     async def markets():
         return [_market("m1")]
@@ -99,22 +100,55 @@ async def test_paper_scheduler_dry_run_collects_candidates_without_writing() -> 
             kelly_fraction=0.03,
             tweets_so_far=10,
             blocked_reasons=[],
+            signal_recorded_at="2026-06-26T18:45:00+00:00",
+            quote_snapshot_id="quote-dry-run-1",
         )
 
     async def writer(payload):
         writes.append(payload)
+
+    async def journal_writer(payload):
+        journal_entries.append(payload)
 
     result = await run_paper_scheduler_cycle(
         dry_run=True,
         market_provider=markets,
         signal_provider=signal,
         paper_trade_writer=writer,
+        dry_run_journal_writer=journal_writer,
     )
 
     assert result.actionable == 1
     assert result.paper_trades_written == 0
     assert writes == []
     assert result.candidates[0].evidence["execution_mode"] == "paper_only"
+    assert journal_entries == [
+        {
+            "mode": "dry_run",
+            "market_id": "m1",
+            "bracket": "40-65",
+            "direction": "YES",
+            "signal_time": "2026-06-26T18:45:00+00:00",
+            "p_final": 0.65,
+            "p_market": 0.5,
+            "edge": 0.15000000000000002,
+            "quote_snapshot_id": "quote-dry-run-1",
+            "opened_at": "2026-06-26T18:45:00+00:00",
+            "submitted_at": "2026-06-26T18:45:00+00:00",
+            "simulated_filled_at": "2026-06-26T18:45:00+00:00",
+            "latency_seconds": 0.0,
+            "intended_price": 0.5,
+            "fill_price": 0.5,
+            "slippage": 0.0,
+            "bankroll": 1000.0,
+            "per_trade_cap": 25.0,
+            "exposure_cap": 25.0,
+            "loss_limit_status": "paper_only",
+            "decision_reason": "actionable_signal",
+            "blockers": "[]",
+            "missing_data_reasons": "[]",
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -312,6 +346,100 @@ async def test_backend_scheduler_cycle_uses_backend_api_boundary() -> None:
         "/api/count-signals",
         "/api/paper-trades",
         "/api/paper-trades/auto-resolve",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_backend_scheduler_dry_run_records_manual_execution_journal() -> None:
+    requests: list[httpx.Request] = []
+    journal_payloads: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        assert request.headers["authorization"] == "Bearer scheduler-key"
+        if request.method == "GET" and request.url.path == "/api/markets":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "m1",
+                        "question": "Will Elon Musk post 40-65 tweets from June 1 to June 8, 2026?",
+                        "yes_price": 0.5,
+                        "no_price": 0.5,
+                        "volume": 1000.0,
+                        "volume_24h": 1000.0,
+                        "close_date": "2026-06-08T16:00:00Z",
+                        "start_date": "2026-06-01T16:00:00Z",
+                        "slug": "event-slug",
+                        "token_id": "token-yes",
+                        "polymarket_url": "https://polymarket.com/event/event-slug",
+                        "active": True,
+                        "closed": False,
+                        "accepting_orders": True,
+                        "is_tradable": True,
+                    }
+                ],
+            )
+        if request.method == "GET" and request.url.path == "/api/paper-trades":
+            assert request.url.params["status"] == "open"
+            return httpx.Response(200, json=[])
+        if request.method == "POST" and request.url.path == "/api/count-signals":
+            payload = __import__("json").loads(request.content)
+            return httpx.Response(
+                200,
+                json={
+                    "market_id": "m1",
+                    "question": payload["question"],
+                    "p_model": 0.7,
+                    "p_final": 0.65,
+                    "p_market": 0.5,
+                    "direction": "YES",
+                    "is_actionable": True,
+                    "size_final": 20.0,
+                    "recommended_size": 25.0,
+                    "kelly_fraction": 0.02,
+                    "tweets_so_far": 8,
+                    "blocked_reasons": [],
+                    "count_quality": "ok",
+                    "window_status": "live",
+                    "tradeability": {"book_ok": True},
+                    "bracket_min": 40,
+                    "bracket_max": 65,
+                    "execution_mode": "paper_only",
+                    "sizing_mode": "simulation",
+                    "signal_recorded_at": "2026-06-26T18:50:00+00:00",
+                    "quote_snapshot_id": "quote-backend-dry-run",
+                },
+            )
+        if request.method == "POST" and request.url.path == "/api/manual-execution-journal":
+            journal_payloads.append(__import__("json").loads(request.content))
+            return httpx.Response(200, json={"status": "recorded", "id": "journal-1"})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as http_client:
+        api = SchedulerBackendClient(
+            base_url="http://backend.test/api",
+            api_key="scheduler-key",
+            http_client=http_client,
+        )
+        result = await run_backend_paper_scheduler_cycle(
+            api,
+            dry_run=True,
+            bankroll=777.0,
+        )
+
+    assert result.actionable == 1
+    assert result.paper_trades_written == 0
+    assert journal_payloads[0]["mode"] == "dry_run"
+    assert journal_payloads[0]["market_id"] == "m1"
+    assert journal_payloads[0]["quote_snapshot_id"] == "quote-backend-dry-run"
+    assert journal_payloads[0]["bankroll"] == 777.0
+    assert [request.url.path for request in requests] == [
+        "/api/markets",
+        "/api/paper-trades",
+        "/api/count-signals",
+        "/api/manual-execution-journal",
     ]
 
 

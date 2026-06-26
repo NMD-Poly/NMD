@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from backend.db import (
     ensure_backup_runs_table,
+    ensure_manual_execution_journal_table,
     ensure_scheduler_runs_table,
     ensure_signal_history_table,
     get_db,
@@ -45,6 +46,38 @@ class SchedulerRunRecord(BaseModel):
     status: str
     id: str
     recorded_at: str
+
+
+class ManualExecutionJournalCreate(BaseModel):
+    mode: str = "dry_run"
+    market_id: str
+    bracket: str
+    direction: str
+    signal_time: str
+    p_final: float
+    p_market: float
+    edge: float
+    quote_snapshot_id: str
+    opened_at: str
+    submitted_at: str
+    simulated_filled_at: str
+    latency_seconds: float
+    intended_price: float
+    fill_price: float
+    slippage: float
+    bankroll: float
+    per_trade_cap: float
+    exposure_cap: float
+    loss_limit_status: str
+    decision_reason: str
+    blockers: str = "[]"
+    missing_data_reasons: str = "[]"
+
+
+class ManualExecutionJournalRecord(BaseModel):
+    status: str
+    id: str
+    created_at: str
 
 
 def _as_utc(value: object) -> datetime | None:
@@ -158,6 +191,60 @@ def record_scheduler_run(
         status="recorded",
         id=run_id,
         recorded_at=recorded_at.isoformat(),
+    )
+
+
+@router.post("/manual-execution-journal", response_model=ManualExecutionJournalRecord)
+def record_manual_execution_journal(
+    body: ManualExecutionJournalCreate,
+    db: duckdb.DuckDBPyConnection = Depends(get_db),
+) -> ManualExecutionJournalRecord:
+    ensure_manual_execution_journal_table(db)
+    journal_id = str(uuid.uuid4())
+    created_at = datetime.now(timezone.utc)
+    db.execute(
+        """
+        INSERT INTO manual_execution_journal (
+            id, created_at, mode, market_id, bracket, direction, signal_time,
+            p_final, p_market, edge, quote_snapshot_id, opened_at, submitted_at,
+            simulated_filled_at, latency_seconds, intended_price, fill_price,
+            slippage, bankroll, per_trade_cap, exposure_cap, loss_limit_status,
+            decision_reason, blockers, missing_data_reasons
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            journal_id,
+            created_at,
+            body.mode,
+            body.market_id,
+            body.bracket,
+            body.direction,
+            body.signal_time,
+            body.p_final,
+            body.p_market,
+            body.edge,
+            body.quote_snapshot_id,
+            body.opened_at,
+            body.submitted_at,
+            body.simulated_filled_at,
+            body.latency_seconds,
+            body.intended_price,
+            body.fill_price,
+            body.slippage,
+            body.bankroll,
+            body.per_trade_cap,
+            body.exposure_cap,
+            body.loss_limit_status,
+            body.decision_reason,
+            body.blockers,
+            body.missing_data_reasons,
+        ],
+    )
+    return ManualExecutionJournalRecord(
+        status="recorded",
+        id=journal_id,
+        created_at=created_at.isoformat(),
     )
 
 
