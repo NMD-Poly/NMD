@@ -12,7 +12,7 @@ export interface Market {
   token_id: string | null;
   polymarket_url: string | null;
   last_trade_price: number | null;
-  start_date: string | null;  // event startTime — actual period start (e.g. 12pm ET)
+  start_date: string | null; // event startTime — actual period start (e.g. 12pm ET)
   fee_rate: number | null;
   fee_exponent: number | null;
   best_bid: number | null;
@@ -112,7 +112,7 @@ export interface CountSignal {
   net_edge: number | null;
   ev_roi: number | null;
   ev_roi_net: number | null;
-  ev_threshold: number | null;  // null means infinity (< 6h markets — don't trade)
+  ev_threshold: number | null; // null means infinity (< 6h markets — don't trade)
   kelly_fraction: number | null;
   recommended_size: number | null;
   size_final: number | null;
@@ -121,7 +121,12 @@ export interface CountSignal {
   horizon_label: string;
   polymarket_url: string | null;
   slug: string | null;
-  count_source: 'xtracker_posts' | 'xtracker_tracking_stats' | 'fallback' | 'prior' | 'market_status';
+  count_source:
+    | 'xtracker_posts'
+    | 'xtracker_tracking_stats'
+    | 'fallback'
+    | 'prior'
+    | 'market_status';
   count_quality: 'ok' | 'degraded';
   degrade_reason: string | null;
   window_status: 'not_started' | 'live' | 'closed';
@@ -292,7 +297,7 @@ export class PolymarketAPI {
     marketId: string,
     tweetId?: string,
     bankroll?: number,
-    useLlm?: boolean,
+    useLlm?: boolean
   ): Promise<Estimate> {
     const response = await this.client.post('/estimates', {
       market_id: marketId,
@@ -313,7 +318,7 @@ export class PolymarketAPI {
       market_id?: string;
       market_slug?: string;
       initial_horizon_hours?: number;
-    },
+    }
   ): Promise<Signal> {
     const response = await this.client.post('/signals', {
       p_model,
@@ -389,6 +394,11 @@ export class PolymarketAPI {
 
   async post<T = unknown>(url: string, data?: unknown): Promise<T> {
     const response = await this.client.post<T>(url, data);
+    return response.data;
+  }
+
+  async patch<T = unknown>(url: string, data?: unknown): Promise<T> {
+    const response = await this.client.patch<T>(url, data);
     return response.data;
   }
 

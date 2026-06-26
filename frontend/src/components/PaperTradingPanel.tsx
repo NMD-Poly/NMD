@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, PaperTradeSummary } from '../api/client';
 import { formatProbabilityPrice } from '../utils/formatters';
@@ -41,12 +41,37 @@ interface PaperTrade {
   fill_failure_reason?: string | null;
 }
 
+interface PaperTradeFillUpdate {
+  manual_opened_at?: string | null;
+  manual_submitted_at?: string | null;
+  manual_filled_at?: string | null;
+  intended_size?: number | null;
+  filled_size?: number | null;
+  actual_fill_price?: number | null;
+  fill_status?: PaperTradeFillStatus;
+  fill_failure_reason?: string | null;
+}
+
 interface AutoResolveResult {
   resolved_count: number;
   skipped_count: number;
   voided_count: number;
   results: unknown[];
   debug?: unknown[];
+}
+
+type FillActionTone = 'neutral' | 'good' | 'bad';
+type FillModalMode = 'filled' | 'no_fill';
+
+type FillActionInput = Pick<
+  PaperTrade,
+  'fill_status' | 'actual_fill_price' | 'filled_size' | 'manual_filled_at' | 'fill_failure_reason'
+>;
+
+interface FillActionState {
+  actionRequired: boolean;
+  label: string;
+  tone: FillActionTone;
 }
 
 function money(value: number): string {
@@ -84,6 +109,39 @@ function fillEvidenceLabel(trade: PaperTrade): string {
   if (trade.fill_status === 'submitted') return 'SUBMITTED';
   if (trade.fill_status === 'opened') return 'OPENED';
   return 'PENDING';
+}
+
+export function fillActionState(trade: FillActionInput): FillActionState {
+  const status = trade.fill_status ?? 'pending';
+  const hasFilledEvidence =
+    status === 'filled' &&
+    trade.actual_fill_price !== null &&
+    trade.actual_fill_price !== undefined &&
+    trade.filled_size !== null &&
+    trade.filled_size !== undefined &&
+    Boolean(trade.manual_filled_at);
+  if (hasFilledEvidence) {
+    return {
+      actionRequired: false,
+      label: 'Fill captured',
+      tone: 'good',
+    };
+  }
+
+  const hasNoFillEvidence = status === 'no_fill' && Boolean(trade.fill_failure_reason?.trim());
+  if (hasNoFillEvidence) {
+    return {
+      actionRequired: false,
+      label: 'No-fill captured',
+      tone: 'neutral',
+    };
+  }
+
+  return {
+    actionRequired: true,
+    label: 'Needs fill/no-fill',
+    tone: 'bad',
+  };
 }
 
 function formatCreated(value: string): string {
@@ -161,8 +219,7 @@ type PaperDeskTradeInput = Pick<
   | 'resolved_yes'
 >;
 
-type DecisionNotesInput = ExecutionTradeInput &
-  Pick<PaperTrade, 'status' | 'resolved_yes' | 'pnl'>;
+type DecisionNotesInput = ExecutionTradeInput & Pick<PaperTrade, 'status' | 'resolved_yes' | 'pnl'>;
 
 export function resultLabel(trade: PaperTradeResultInput): { label: string; className: string } {
   if (trade.resolved_yes === null) {
@@ -174,7 +231,10 @@ export function resultLabel(trade: PaperTradeResultInput): { label: string; clas
   return { label: 'LOSS', className: 'text-danger' };
 }
 
-export function actualBracketDisplay(trade: ActualBracketInput): { label: string; className: string } {
+export function actualBracketDisplay(trade: ActualBracketInput): {
+  label: string;
+  className: string;
+} {
   if (!trade.actual_bracket) {
     return { label: '—', className: 'text-gray-500' };
   }
@@ -231,16 +291,16 @@ export function paperDeskStats<T extends PaperDeskTradeInput>(trades: T[]): Pape
     openExposure: openTrades.reduce((sum, trade) => sum + trade.size, 0),
     openShares: openTrades.reduce(
       (sum, trade) => sum + (trade.entry_price > 0 ? trade.size / trade.entry_price : 0),
-      0,
+      0
     ),
     openMaxPayout: openTrades.reduce(
       (sum, trade) => sum + (trade.entry_price > 0 ? trade.size / trade.entry_price : 0),
-      0,
+      0
     ),
     openMaxProfit: openTrades.reduce(
       (sum, trade) =>
         sum + (trade.entry_price > 0 ? trade.size / trade.entry_price - trade.size : 0),
-      0,
+      0
     ),
     averageBrier: average(brierScores),
     brierSamples: brierScores.length,
@@ -312,6 +372,10 @@ async function deletePaperTrade(id: string): Promise<{ deleted: boolean; trade_i
   return api.delete<{ deleted: boolean; trade_id: string }>(`/paper-trades/${id}`);
 }
 
+async function updatePaperTradeFill(id: string, update: PaperTradeFillUpdate): Promise<PaperTrade> {
+  return api.patch<PaperTrade>(`/paper-trades/${id}/fill`, update);
+}
+
 async function autoResolvePaperTrades(): Promise<AutoResolveResult> {
   return api.post<AutoResolveResult>('/paper-trades/auto-resolve');
 }
@@ -323,6 +387,10 @@ export function PaperTradingPanel() {
   const [autoResult, setAutoResult] = useState<AutoResolveResult | null>(null);
   const [showAutoDebug, setShowAutoDebug] = useState(false);
   const [activeView, setActiveView] = useState<PaperDeskView>('overview');
+  const [fillTarget, setFillTarget] = useState<{
+    trade: PaperTrade;
+    mode: FillModalMode;
+  } | null>(null);
   const tradesQuery = useQuery({
     queryKey: ['paper-trades'],
     queryFn: getPaperTrades,
@@ -352,6 +420,14 @@ export function PaperTradingPanel() {
     mutationFn: (id: string) => deletePaperTrade(id),
     onSuccess: invalidatePaperQueries,
   });
+  const fillMutation = useMutation({
+    mutationFn: ({ id, update }: { id: string; update: PaperTradeFillUpdate }) =>
+      updatePaperTradeFill(id, update),
+    onSuccess: async () => {
+      setFillTarget(null);
+      await invalidatePaperQueries();
+    },
+  });
   const autoResolveMutation = useMutation({
     mutationFn: autoResolvePaperTrades,
     onError: (err) => console.error('Auto-resolve failed:', err),
@@ -373,9 +449,9 @@ export function PaperTradingPanel() {
   const recentTrades = useMemo(
     () =>
       [...trades].sort(
-        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
       ),
-    [trades],
+    [trades]
   );
 
   function handleResolve(trade: PaperTrade) {
@@ -386,7 +462,7 @@ export function PaperTradingPanel() {
     if (!resolveTarget) return;
     resolveMutation.mutate(
       { id: resolveTarget.id, resolvedYes },
-      { onSuccess: () => setResolveTarget(null) },
+      { onSuccess: () => setResolveTarget(null) }
     );
   }
 
@@ -398,6 +474,11 @@ export function PaperTradingPanel() {
   function handleDelete(trade: PaperTrade) {
     if (!window.confirm('Delete this paper trade?')) return;
     deleteMutation.mutate(trade.id);
+  }
+
+  function submitFillEvidence(update: PaperTradeFillUpdate) {
+    if (!fillTarget) return;
+    fillMutation.mutate({ id: fillTarget.trade.id, update });
   }
 
   return (
@@ -559,9 +640,12 @@ export function PaperTradingPanel() {
                   openTrades={openTrades}
                   resolvedTrades={resolvedTrades}
                   resolvingId={resolveMutation.variables?.id ?? null}
+                  fillUpdatingId={fillMutation.variables?.id ?? null}
                   unresolvingId={unresolveMutation.variables ?? null}
                   deletingId={deleteMutation.variables ?? null}
                   onResolve={handleResolve}
+                  onMarkFilled={(trade) => setFillTarget({ trade, mode: 'filled' })}
+                  onMarkNoFill={(trade) => setFillTarget({ trade, mode: 'no_fill' })}
                   onUnresolve={handleUnresolve}
                   onDelete={handleDelete}
                 />
@@ -579,6 +663,15 @@ export function PaperTradingPanel() {
           isSaving={resolveMutation.isPending}
           onResolve={submitResolve}
           onCancel={() => setResolveTarget(null)}
+        />
+      )}
+      {fillTarget && (
+        <FillEvidenceModal
+          trade={fillTarget.trade}
+          mode={fillTarget.mode}
+          isSaving={fillMutation.isPending}
+          onSubmit={submitFillEvidence}
+          onCancel={() => setFillTarget(null)}
         />
       )}
       {autoConfirmOpen && (
@@ -612,15 +705,7 @@ function pct(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
-function Metric({
-  label,
-  value,
-  className,
-}: {
-  label: string;
-  value: string;
-  className: string;
-}) {
+function Metric({ label, value, className }: { label: string; value: string; className: string }) {
   return (
     <div className="min-w-[128px] rounded-[12px] bg-slate px-3 py-2">
       <p className="font-mono text-[9px] uppercase tracking-widest text-gray-600">{label}</p>
@@ -632,9 +717,7 @@ function Metric({
 function TradeSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-gray-600">
-        {title}
-      </p>
+      <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-gray-600">{title}</p>
       {children}
     </section>
   );
@@ -761,7 +844,9 @@ function OverviewView({
             />
             <ScoreRow
               label="Avg directed edge"
-              value={stats.averageDirectedEdge === null ? '–' : signedPct(stats.averageDirectedEdge)}
+              value={
+                stats.averageDirectedEdge === null ? '–' : signedPct(stats.averageDirectedEdge)
+              }
               tone={
                 stats.averageDirectedEdge === null
                   ? 'neutral'
@@ -815,8 +900,7 @@ function ScoreRow({
   value: string;
   tone?: 'neutral' | 'good' | 'bad';
 }) {
-  const valueClass =
-    tone === 'good' ? 'text-mint' : tone === 'bad' ? 'text-danger' : 'text-white';
+  const valueClass = tone === 'good' ? 'text-mint' : tone === 'bad' ? 'text-danger' : 'text-white';
   return (
     <div className="bg-canvas px-4 py-3">
       <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-gray-600">{label}</p>
@@ -829,18 +913,24 @@ function PositionsView({
   openTrades,
   resolvedTrades,
   resolvingId,
+  fillUpdatingId,
   unresolvingId,
   deletingId,
   onResolve,
+  onMarkFilled,
+  onMarkNoFill,
   onUnresolve,
   onDelete,
 }: {
   openTrades: PaperTrade[];
   resolvedTrades: PaperTrade[];
   resolvingId: string | null;
+  fillUpdatingId: string | null;
   unresolvingId: string | null;
   deletingId: string | null;
   onResolve: (trade: PaperTrade) => void;
+  onMarkFilled: (trade: PaperTrade) => void;
+  onMarkNoFill: (trade: PaperTrade) => void;
   onUnresolve: (id: string) => void;
   onDelete: (trade: PaperTrade) => void;
 }) {
@@ -850,8 +940,11 @@ function PositionsView({
         <OpenTradesTable
           trades={openTrades}
           resolvingId={resolvingId}
+          fillUpdatingId={fillUpdatingId}
           deletingId={deletingId}
           onResolve={onResolve}
+          onMarkFilled={onMarkFilled}
+          onMarkNoFill={onMarkNoFill}
           onDelete={onDelete}
         />
       </TradeSection>
@@ -967,9 +1060,21 @@ function LogsView({
             Last auto-resolve run
           </p>
           <div className="mt-3 grid gap-2 md:grid-cols-3">
-            <Metric label="Resolved" value={String(autoResult.resolved_count)} className="text-mint" />
-            <Metric label="Skipped" value={String(autoResult.skipped_count)} className="text-white" />
-            <Metric label="Voided" value={String(autoResult.voided_count)} className="text-danger" />
+            <Metric
+              label="Resolved"
+              value={String(autoResult.resolved_count)}
+              className="text-mint"
+            />
+            <Metric
+              label="Skipped"
+              value={String(autoResult.skipped_count)}
+              className="text-white"
+            />
+            <Metric
+              label="Voided"
+              value={String(autoResult.voided_count)}
+              className="text-danger"
+            />
           </div>
         </section>
       )}
@@ -1027,7 +1132,11 @@ function TradeLogRow({ trade, compact = false }: { trade: PaperTrade; compact?: 
         </div>
         <div className="max-w-[140px]">
           <p className="text-gray-600">Fill</p>
-          <p className={trade.fill_status === 'no_fill' ? 'truncate text-danger' : 'truncate text-white'}>
+          <p
+            className={
+              trade.fill_status === 'no_fill' ? 'truncate text-danger' : 'truncate text-white'
+            }
+          >
             {fillEvidence}
           </p>
         </div>
@@ -1039,14 +1148,20 @@ function TradeLogRow({ trade, compact = false }: { trade: PaperTrade; compact?: 
 function OpenTradesTable({
   trades,
   resolvingId,
+  fillUpdatingId,
   deletingId,
   onResolve,
+  onMarkFilled,
+  onMarkNoFill,
   onDelete,
 }: {
   trades: PaperTrade[];
   resolvingId: string | null;
+  fillUpdatingId: string | null;
   deletingId: string | null;
   onResolve: (trade: PaperTrade) => void;
+  onMarkFilled: (trade: PaperTrade) => void;
+  onMarkNoFill: (trade: PaperTrade) => void;
   onDelete: (trade: PaperTrade) => void;
 }) {
   if (trades.length === 0) {
@@ -1069,52 +1184,85 @@ function OpenTradesTable({
           </tr>
         </thead>
         <tbody>
-          {trades.map((trade) => (
-            <tr key={trade.id} className="border-t border-slate-light text-gray-300">
-              <td className="px-3 py-2 text-gray-400">{trade.period_label || '—'}</td>
-              <td className="px-3 py-2">
-                <div className="text-white">{trade.bracket}</div>
-                <div className="mt-0.5 max-w-[240px] truncate text-[10px] text-gray-500">
-                  {trade.question ? trade.question.slice(0, 40) : '—'}
-                </div>
-              </td>
-              <td className="px-3 py-2">
-                <DirectionBadge direction={trade.direction} />
-              </td>
-              <td className="px-3 py-2 text-right">
-                <ExecutionCell trade={trade} />
-              </td>
-              <td className="px-3 py-2 text-right">
-                <PayoutCell trade={trade} />
-              </td>
-              <td className="px-3 py-2 text-right">
-                <SignalCell trade={trade} />
-              </td>
-              <td className="px-3 py-2 text-gray-500">{formatCreated(trade.created_at)}</td>
-              <td className="px-3 py-2 text-right">
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onResolve(trade)}
-                    disabled={resolvingId === trade.id}
-                    className="rounded-pill border border-ultraviolet px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-ultraviolet disabled:opacity-40"
-                  >
-                    {resolvingId === trade.id ? 'Saving' : 'Resolve'}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Delete paper trade"
-                    title="Delete"
-                    onClick={() => onDelete(trade)}
-                    disabled={deletingId === trade.id}
-                    className="h-6 w-6 rounded-full border border-danger/70 text-[12px] font-bold leading-none text-danger transition-colors hover:bg-danger hover:text-white disabled:opacity-40"
-                  >
-                    {deletingId === trade.id ? '...' : '✕'}
-                  </button>
-                </div>
-              </td>
-            </tr>
-          ))}
+          {trades.map((trade) => {
+            const fillState = fillActionState(trade);
+            return (
+              <tr key={trade.id} className="border-t border-slate-light text-gray-300">
+                <td className="px-3 py-2 text-gray-400">{trade.period_label || '—'}</td>
+                <td className="px-3 py-2">
+                  <div className="text-white">{trade.bracket}</div>
+                  <div className="mt-0.5 max-w-[240px] truncate text-[10px] text-gray-500">
+                    {trade.question ? trade.question.slice(0, 40) : '—'}
+                  </div>
+                </td>
+                <td className="px-3 py-2">
+                  <DirectionBadge direction={trade.direction} />
+                </td>
+                <td className="px-3 py-2 text-right">
+                  <ExecutionCell trade={trade} />
+                </td>
+                <td className="px-3 py-2 text-right">
+                  <PayoutCell trade={trade} />
+                </td>
+                <td className="px-3 py-2 text-right">
+                  <SignalCell trade={trade} />
+                </td>
+                <td className="px-3 py-2 text-gray-500">{formatCreated(trade.created_at)}</td>
+                <td className="px-3 py-2 text-right">
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {fillState.actionRequired ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onMarkFilled(trade)}
+                          disabled={fillUpdatingId === trade.id}
+                          className="rounded-pill border border-mint-dim px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-mint transition-colors hover:border-mint hover:bg-mint/10 disabled:opacity-40"
+                        >
+                          {fillUpdatingId === trade.id ? 'Saving' : 'Fill'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onMarkNoFill(trade)}
+                          disabled={fillUpdatingId === trade.id}
+                          className="rounded-pill border border-danger/60 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-danger transition-colors hover:bg-danger/10 disabled:opacity-40"
+                        >
+                          No fill
+                        </button>
+                      </>
+                    ) : (
+                      <span
+                        className={`rounded-pill border px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                          fillState.tone === 'good'
+                            ? 'border-mint-dim text-mint'
+                            : 'border-slate-light text-gray-400'
+                        }`}
+                      >
+                        {fillState.label}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onResolve(trade)}
+                      disabled={resolvingId === trade.id}
+                      className="rounded-pill border border-ultraviolet px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-ultraviolet disabled:opacity-40"
+                    >
+                      {resolvingId === trade.id ? 'Saving' : 'Resolve'}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Delete paper trade"
+                      title="Delete"
+                      onClick={() => onDelete(trade)}
+                      disabled={deletingId === trade.id}
+                      className="h-6 w-6 rounded-full border border-danger/70 text-[12px] font-bold leading-none text-danger transition-colors hover:bg-danger hover:text-white disabled:opacity-40"
+                    >
+                      {deletingId === trade.id ? '...' : '✕'}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -1184,7 +1332,9 @@ function ResolvedTradesTable({
                 <ActualBracketText trade={trade} />
               </td>
               <td className="px-3 py-2 text-right text-base leading-none">
-                <span className={`font-mono text-[10px] font-bold uppercase tracking-wider ${resultLabel(trade).className}`}>
+                <span
+                  className={`font-mono text-[10px] font-bold uppercase tracking-wider ${resultLabel(trade).className}`}
+                >
                   {resultLabel(trade).label}
                 </span>
               </td>
@@ -1274,6 +1424,189 @@ function DirectionBadge({ direction }: { direction: PaperTradeDirection }) {
     <span className={`rounded-pill px-2 py-0.5 text-[10px] font-bold ${className}`}>
       {direction}
     </span>
+  );
+}
+
+function localDateTimeValue(value?: string | null): string {
+  const date = value ? new Date(value) : new Date();
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  const offsetMs = safeDate.getTimezoneOffset() * 60_000;
+  return new Date(safeDate.getTime() - offsetMs).toISOString().slice(0, 16);
+}
+
+function localDateTimeToIso(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+}
+
+function FillEvidenceModal({
+  trade,
+  mode,
+  isSaving,
+  onSubmit,
+  onCancel,
+}: {
+  trade: PaperTrade;
+  mode: FillModalMode;
+  isSaving: boolean;
+  onSubmit: (update: PaperTradeFillUpdate) => void;
+  onCancel: () => void;
+}) {
+  const [actualFillPrice, setActualFillPrice] = useState(
+    String(trade.actual_fill_price ?? trade.entry_price)
+  );
+  const [filledSize, setFilledSize] = useState(String(trade.filled_size ?? trade.size));
+  const [submittedAt, setSubmittedAt] = useState(
+    localDateTimeValue(trade.manual_submitted_at ?? trade.created_at)
+  );
+  const [filledAt, setFilledAt] = useState(localDateTimeValue(trade.manual_filled_at));
+  const [reason, setReason] = useState(trade.fill_failure_reason ?? '');
+  const [error, setError] = useState<string | null>(null);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+
+    if (mode === 'no_fill') {
+      const trimmedReason = reason.trim();
+      if (!trimmedReason) {
+        setError('No-fill reason is required.');
+        return;
+      }
+      onSubmit({
+        fill_status: 'no_fill',
+        fill_failure_reason: trimmedReason,
+      });
+      return;
+    }
+
+    const fillPrice = Number(actualFillPrice);
+    const size = Number(filledSize);
+    if (!Number.isFinite(fillPrice) || fillPrice <= 0 || fillPrice >= 1) {
+      setError('Fill price must be between 0 and 1.');
+      return;
+    }
+    if (!Number.isFinite(size) || size <= 0) {
+      setError('Filled size must be positive.');
+      return;
+    }
+    if (!submittedAt || !filledAt) {
+      setError('Submitted and filled timestamps are required.');
+      return;
+    }
+
+    onSubmit({
+      manual_opened_at: trade.manual_opened_at ?? trade.created_at,
+      manual_submitted_at: localDateTimeToIso(submittedAt),
+      manual_filled_at: localDateTimeToIso(filledAt),
+      intended_size: trade.intended_size ?? trade.size,
+      filled_size: size,
+      actual_fill_price: fillPrice,
+      fill_status: 'filled',
+      fill_failure_reason: null,
+    });
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-md rounded-[12px] border border-slate-light bg-canvas p-4 shadow-xl"
+      >
+        <p className="font-mono text-[10px] uppercase tracking-widest text-gray-600">
+          Fill Evidence
+        </p>
+        <p className="mt-2 font-mono text-sm font-bold text-white">
+          {mode === 'filled' ? 'Mark filled' : 'Mark no fill'} · {trade.bracket}
+        </p>
+        <p className="mt-1 font-mono text-xs text-gray-500">
+          {trade.period_label || 'Unknown period'}
+        </p>
+
+        {mode === 'filled' ? (
+          <div className="mt-4 grid gap-3">
+            <label className="grid gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-gray-500">
+              Actual fill price
+              <input
+                type="number"
+                min="0.01"
+                max="0.99"
+                step="0.01"
+                value={actualFillPrice}
+                onChange={(event) => setActualFillPrice(event.target.value)}
+                disabled={isSaving}
+                className="rounded-[8px] border border-slate-light bg-slate px-3 py-2 text-xs text-white outline-none focus:border-mint"
+              />
+            </label>
+            <label className="grid gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-gray-500">
+              Filled size
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={filledSize}
+                onChange={(event) => setFilledSize(event.target.value)}
+                disabled={isSaving}
+                className="rounded-[8px] border border-slate-light bg-slate px-3 py-2 text-xs text-white outline-none focus:border-mint"
+              />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-gray-500">
+                Submitted at
+                <input
+                  type="datetime-local"
+                  value={submittedAt}
+                  onChange={(event) => setSubmittedAt(event.target.value)}
+                  disabled={isSaving}
+                  className="rounded-[8px] border border-slate-light bg-slate px-3 py-2 text-xs text-white outline-none focus:border-mint"
+                />
+              </label>
+              <label className="grid gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-gray-500">
+                Filled at
+                <input
+                  type="datetime-local"
+                  value={filledAt}
+                  onChange={(event) => setFilledAt(event.target.value)}
+                  disabled={isSaving}
+                  className="rounded-[8px] border border-slate-light bg-slate px-3 py-2 text-xs text-white outline-none focus:border-mint"
+                />
+              </label>
+            </div>
+          </div>
+        ) : (
+          <label className="mt-4 grid gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-gray-500">
+            No-fill reason
+            <textarea
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              disabled={isSaving}
+              rows={3}
+              className="resize-none rounded-[8px] border border-slate-light bg-slate px-3 py-2 text-xs normal-case tracking-normal text-white outline-none focus:border-danger"
+            />
+          </label>
+        )}
+
+        {error && <p className="mt-3 font-mono text-xs text-danger">{error}</p>}
+
+        <div className="mt-4 flex gap-2">
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="flex-1 rounded-pill bg-mint px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider text-canvas disabled:opacity-40"
+          >
+            {isSaving ? 'Saving' : 'Save'}
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={isSaving}
+            className="flex-1 rounded-pill border border-slate-light px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider text-gray-300 disabled:opacity-40"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 

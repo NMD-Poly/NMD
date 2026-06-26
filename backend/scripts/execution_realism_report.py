@@ -112,6 +112,51 @@ def _empty_slice() -> dict[str, Any]:
     }
 
 
+def _empty_fill_metadata_cohort() -> dict[str, Any]:
+    return {
+        "count": 0,
+        "evidence_count": 0,
+        "complete_fill_count": 0,
+        "explicit_no_fill_count": 0,
+        "missing_count": 0,
+        "completeness": 0.0,
+    }
+
+
+def _fill_metadata_cohort_name(trade: dict[str, Any]) -> str:
+    if trade.get("signal_recorded_at") is not None or trade.get("quote_snapshot_id"):
+        return "forward_linked"
+    return "legacy_unlinked"
+
+
+def _update_fill_metadata_cohort(
+    cohort: dict[str, Any],
+    *,
+    complete: bool,
+    explicit_no_fill: bool,
+) -> None:
+    cohort["count"] += 1
+    if complete:
+        cohort["complete_fill_count"] += 1
+    if explicit_no_fill:
+        cohort["explicit_no_fill_count"] += 1
+    if complete or explicit_no_fill:
+        cohort["evidence_count"] += 1
+    else:
+        cohort["missing_count"] += 1
+
+
+def _finalize_fill_metadata_cohorts(
+    cohorts: dict[str, dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    for cohort in cohorts.values():
+        count = int(cohort["count"])
+        cohort["completeness"] = (
+            round(float(cohort["evidence_count"]) / count, 6) if count else 0.0
+        )
+    return cohorts
+
+
 def _update_slice(bucket: dict[str, Any], *, complete: bool, pnl: float | None, won: bool | None) -> None:
     bucket["count"] += 1
     if not complete:
@@ -242,6 +287,10 @@ def build_execution_realism_report(conn: duckdb.DuckDBPyConnection) -> dict[str,
     latencies: list[float] = []
     complete_execution_count = 0
     explicit_no_fill_count = 0
+    fill_metadata_cohorts = {
+        "legacy_unlinked": _empty_fill_metadata_cohort(),
+        "forward_linked": _empty_fill_metadata_cohort(),
+    }
 
     for trade in trades:
         signal = _load_signal(conn, trade)
@@ -266,6 +315,11 @@ def build_execution_realism_report(conn: duckdb.DuckDBPyConnection) -> dict[str,
             explicit_no_fill_count += 1
         if not complete and not explicit_no_fill:
             missing["fill_metadata"] += 1
+        _update_fill_metadata_cohort(
+            fill_metadata_cohorts[_fill_metadata_cohort_name(trade)],
+            complete=complete,
+            explicit_no_fill=explicit_no_fill,
+        )
 
         submitted_at = _parse_time(trade.get("manual_submitted_at"))
         filled_at = _parse_time(manual_filled_at)
@@ -323,6 +377,10 @@ def build_execution_realism_report(conn: duckdb.DuckDBPyConnection) -> dict[str,
     execution_completeness = (
         complete_execution_count / total_trades if total_trades else 0.0
     )
+    fill_metadata_evidence_count = complete_execution_count + explicit_no_fill_count
+    fill_metadata_completeness = (
+        fill_metadata_evidence_count / total_trades if total_trades else 0.0
+    )
     complete_status = (
         total_trades > 0
         and execution_completeness >= MIN_EXECUTION_COMPLETENESS
@@ -339,6 +397,14 @@ def build_execution_realism_report(conn: duckdb.DuckDBPyConnection) -> dict[str,
         "explicit_no_fill_count": explicit_no_fill_count,
         "execution_completeness": round(execution_completeness, 6),
         "missing": missing,
+        "fill_metadata": {
+            "evidence_count": fill_metadata_evidence_count,
+            "complete_fill_count": complete_execution_count,
+            "explicit_no_fill_count": explicit_no_fill_count,
+            "missing_count": missing["fill_metadata"],
+            "completeness": round(fill_metadata_completeness, 6),
+            "cohorts": _finalize_fill_metadata_cohorts(fill_metadata_cohorts),
+        },
         "idealized_pnl": _round(sum(idealized_pnls)) if idealized_pnls else None,
         "execution_net_pnl": _round(sum(execution_pnls)) if execution_pnls else None,
         "win_rate": round(sum(1 for won in wins if won) / len(wins), 6) if wins else None,
@@ -380,6 +446,8 @@ def format_report(report: dict[str, Any], *, source: ReadOnlyDBSource | None = N
             f"Missing source links: {report['missing']['source_link']}",
             f"Missing quote snapshots: {report['missing']['quote_snapshot']}",
             f"Missing fill metadata: {report['missing']['fill_metadata']}",
+            f"Fill metadata evidence: {report['fill_metadata']['evidence_count']} "
+            f"({report['fill_metadata']['completeness']:.1%})",
             f"Idealized PnL: {report['idealized_pnl']}",
             f"Execution net PnL: {report['execution_net_pnl']}",
             f"Win rate: {report['win_rate']}",
