@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from dateutil import parser as dateparser
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
 from backend.data.clob import BookLevel, OrderBook, fetch_book
@@ -318,7 +318,7 @@ def _log_signal_history(
     effective_elapsed: float,
     effective_remaining: float,
     recorded_at: datetime | None = None,
-) -> None:
+) -> datetime | None:
     global _SIGNAL_HISTORY_LOG_COUNT
 
     conn = None
@@ -340,12 +340,16 @@ def _log_signal_history(
         ).fetchone()
 
         should_insert = True
+        durable_recorded_at = now
         if last is not None:
             last_recorded_at = _as_utc(last[0])
             last_p_signal = float(last[1])
             recent_duplicate = now - last_recorded_at <= _SIGNAL_HISTORY_DEDUP_WINDOW
             model_changed = abs(p_final - last_p_signal) > 0.005
             should_insert = (not recent_duplicate) or model_changed
+            if not should_insert:
+                # Preserve chart dedup while keeping returned source links durable.
+                durable_recorded_at = last_recorded_at
 
         if should_insert:
             conn.execute(
@@ -401,8 +405,10 @@ def _log_signal_history(
                 "DELETE FROM signal_history WHERE recorded_at < ?",
                 [now - _SIGNAL_HISTORY_RETENTION],
             )
+        return durable_recorded_at
     except Exception:
         logger.exception("Failed to log signal history")
+        return None
     finally:
         if db_dependency is not None:
             db_dependency.close()
@@ -419,7 +425,7 @@ def _log_signal_quote_snapshot(
     book: OrderBook | None,
     slippage: float | None,
     missing_reason: str | None,
-) -> None:
+) -> bool:
     db_dependency = None
     try:
         db_dependency = get_db()
@@ -473,8 +479,10 @@ def _log_signal_quote_snapshot(
                 missing_reason,
             ],
         )
+        return True
     except Exception:
         logger.exception("Failed to log signal quote snapshot")
+        return False
     finally:
         if db_dependency is not None:
             db_dependency.close()
@@ -529,7 +537,6 @@ def _json_safe_float(value: float | None) -> float | None:
 @router.post("/count-signals", response_model=CountSignalResponse)
 async def get_count_signal(
     body: CountSignalRequest,
-    background_tasks: BackgroundTasks,
 ):
     """Poisson-based trading signal for a Musk tweet-count bracket market."""
 
@@ -845,8 +852,7 @@ async def get_count_signal(
         elif book_empty:
             missing_quote_reason = "book_empty"
 
-        background_tasks.add_task(
-            _log_signal_history,
+        signal_recorded_at = _log_signal_history(
             market_id=body.market_id,
             bracket=bracket_label,
             p_model=rounded_p_model,
@@ -877,18 +883,22 @@ async def get_count_signal(
             effective_remaining=count_result.effective_remaining,
             recorded_at=signal_recorded_at,
         )
-        background_tasks.add_task(
-            _log_signal_quote_snapshot,
-            quote_snapshot_id=quote_snapshot_id,
-            market_id=body.market_id,
-            bracket=bracket_label,
-            token_id=body.token_id,
-            side=raw_direction,
-            signal_recorded_at=signal_recorded_at,
-            book=book,
-            slippage=history_slippage,
-            missing_reason=missing_quote_reason,
-        )
+        if signal_recorded_at is None:
+            quote_snapshot_id = None
+        else:
+            quote_logged = _log_signal_quote_snapshot(
+                quote_snapshot_id=quote_snapshot_id,
+                market_id=body.market_id,
+                bracket=bracket_label,
+                token_id=body.token_id,
+                side=raw_direction,
+                signal_recorded_at=signal_recorded_at,
+                book=book,
+                slippage=history_slippage,
+                missing_reason=missing_quote_reason,
+            )
+            if not quote_logged:
+                quote_snapshot_id = None
 
     return CountSignalResponse(
         market_id=body.market_id,

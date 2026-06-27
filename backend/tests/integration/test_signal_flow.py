@@ -22,6 +22,7 @@ from backend.engine.anomaly import AdamsGapResult
 from backend.engine.tweet_count import TweetCountResult
 from backend.main import app
 from backend.routes import count_signals
+from backend.scripts.evaluate_gonogo import load_samples_from_connection
 
 
 def _set_process_timezone(tz_name: str) -> str | None:
@@ -1064,6 +1065,142 @@ class TestSignalHistory:
         assert row is not None
         assert row[0] == "missing"
         assert row[1] == "missing_token_id"
+
+    def test_count_signal_dedup_returns_durable_source_link_for_paper_trade(
+        self,
+        monkeypatch,
+        tmp_path,
+    ):
+        db_path = tmp_path / "signal_history_dedup_source_link.duckdb"
+        monkeypatch.setenv("DUCKDB_PATH", str(db_path))
+        count_signals._COUNT_CACHE.clear()
+        client = TestClient(app)
+        now = datetime.now(timezone.utc)
+        payload = {
+            "market_id": "dedup-source-link-market",
+            "question": "Will Elon Musk post 50-60 tweets from May 30 to Jun 3, 2026?",
+            "close_date": (now + timedelta(hours=96)).isoformat(),
+            "start_date": (now - timedelta(hours=24)).isoformat(),
+            "p_market": 0.50,
+            "bankroll": 1000,
+            "slug": "dedup-source-link-market",
+            "token_id": "token-yes",
+            "volume_24h": 50000,
+        }
+        book = OrderBook(
+            token_id="token-yes",
+            bids=[BookLevel(price=0.49, size=500.0)],
+            asks=[BookLevel(price=0.51, size=500.0)],
+        )
+
+        def _count_result() -> TweetCountResult:
+            return TweetCountResult(
+                tweets_so_far=54,
+                hours_elapsed=24.0,
+                hours_remaining=96.0,
+                effective_elapsed=120.0,
+                effective_remaining=0.0,
+                rate_per_hour=1.0,
+                expected_total=146.0,
+                p_model=0.36,
+                ci_low=80.0,
+                ci_high=160.0,
+                model_alpha=10.0,
+                model_beta=10.0,
+            )
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch("backend.routes.count_signals.fetch_book", return_value=book),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                side_effect=lambda **_: _count_result(),
+            ),
+        ):
+            first = client.post("/api/count-signals", json=payload)
+            second = client.post("/api/count-signals", json=payload)
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+        first_body = first.json()
+        second_body = second.json()
+        assert first_body["signal_recorded_at"] is not None
+        assert second_body["signal_recorded_at"] == first_body["signal_recorded_at"]
+        assert second_body["quote_snapshot_id"] is not None
+
+        trade_resp = client.post(
+            "/api/paper-trades",
+            json={
+                "market_id": payload["market_id"],
+                "bracket": "50-60",
+                "direction": second_body["direction"],
+                "entry_price": second_body["p_market"],
+                "size": 10.0,
+                "p_model": second_body["p_model"],
+                "p_final": second_body["p_final"],
+                "p_market": second_body["p_market"],
+                "kelly": second_body["kelly_fraction"],
+                "signal_recorded_at": second_body["signal_recorded_at"],
+                "quote_snapshot_id": second_body["quote_snapshot_id"],
+                "manual_submitted_at": "2026-06-24T18:10:10Z",
+                "manual_filled_at": "2026-06-24T18:10:20Z",
+                "filled_size": 10.0,
+                "actual_fill_price": second_body["p_market"],
+                "fill_status": "filled",
+            },
+        )
+        assert trade_resp.status_code == 200, trade_resp.json()
+        trade_id = trade_resp.json()["id"]
+
+        db_dependency = get_db()
+        conn = next(db_dependency)
+        try:
+            history_rows = conn.execute(
+                """
+                SELECT recorded_at
+                FROM signal_history
+                WHERE market_id = ? AND bracket = '50-60'
+                ORDER BY recorded_at
+                """,
+                [payload["market_id"]],
+            ).fetchall()
+            assert len(history_rows) == 1
+            assert (
+                count_signals._as_utc(history_rows[0][0]).isoformat()
+                == first_body["signal_recorded_at"]
+            )
+
+            quote_row = conn.execute(
+                """
+                SELECT signal_recorded_at, status
+                FROM signal_quote_snapshots
+                WHERE id = ?
+                """,
+                [second_body["quote_snapshot_id"]],
+            ).fetchone()
+            assert quote_row is not None
+            assert (
+                count_signals._as_utc(quote_row[0]).isoformat()
+                == second_body["signal_recorded_at"]
+            )
+            assert quote_row[1] == "ok"
+
+            conn.execute(
+                """
+                UPDATE paper_trades
+                SET status = 'resolved', resolved_yes = FALSE, pnl = 20.0
+                WHERE id = ?
+                """,
+                [trade_id],
+            )
+            samples = load_samples_from_connection(conn)
+        finally:
+            db_dependency.close()
+
+        assert len(samples) == 1
+        assert samples[0].source_linked is True
+        assert samples[0].has_bid_ask_quote is True
+        assert samples[0].execution_complete is True
 
     def test_count_signal_logs_quote_snapshot_none_book_as_unavailable(
         self,
