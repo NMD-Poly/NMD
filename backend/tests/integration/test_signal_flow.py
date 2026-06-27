@@ -506,6 +506,14 @@ class TestCountSignalsNetEvGate:
         }
 
     @staticmethod
+    def _liquid_book() -> OrderBook:
+        return OrderBook(
+            token_id="token-no",
+            bids=[BookLevel(0.49, 500)],
+            asks=[BookLevel(0.51, 500)],
+        )
+
+    @staticmethod
     def _count_result(p_model: float) -> TweetCountResult:
         return TweetCountResult(
             tweets_so_far=50,
@@ -601,9 +609,11 @@ class TestCountSignalsNetEvGate:
     def test_count_signal_net_ev_above_threshold_allows_marginal_no_signal_with_size(self, client):
         count_signals._COUNT_CACHE.clear()
         payload = self._payload("large-no-edge-market", 0.50)
+        payload["token_id"] = "token-no"
 
         with (
             patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch("backend.routes.count_signals.fetch_book", return_value=self._liquid_book()),
             patch(
                 "backend.routes.count_signals.compute_bracket_probability",
                 return_value=self._count_result(0.36),
@@ -623,9 +633,11 @@ class TestCountSignalsNetEvGate:
     def test_count_signal_caps_size_final_at_10pct_bankroll(self, client):
         count_signals._COUNT_CACHE.clear()
         payload = self._payload("capped-no-market", 0.12)
+        payload["token_id"] = "token-no"
 
         with (
             patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch("backend.routes.count_signals.fetch_book", return_value=self._liquid_book()),
             patch(
                 "backend.routes.count_signals.compute_bracket_probability",
                 return_value=self._count_result(0.0),
@@ -983,6 +995,75 @@ class TestSignalHistory:
         assert row[3] is None
         assert row[4] == "[]"
         assert row[5] == "[]"
+
+    def test_count_signal_missing_token_blocks_actionability_and_records_reason(
+        self,
+        monkeypatch,
+        tmp_path,
+    ):
+        db_path = tmp_path / "signal_quote_snapshot_missing_token.duckdb"
+        monkeypatch.setenv("DUCKDB_PATH", str(db_path))
+        count_signals._COUNT_CACHE.clear()
+        client = TestClient(app)
+        now = datetime.now(timezone.utc)
+
+        payload = {
+            "market_id": "quote-snapshot-missing-token-market",
+            "question": "Will Elon Musk post 50-60 tweets from May 30 to Jun 3, 2026?",
+            "close_date": (now + timedelta(hours=96)).isoformat(),
+            "start_date": (now - timedelta(hours=24)).isoformat(),
+            "p_market": 0.50,
+            "bankroll": 1000,
+            "slug": "quote-snapshot-missing-token-market",
+            "volume_24h": 50000,
+        }
+
+        with (
+            patch("backend.routes.count_signals.fetch_tweet_count", return_value=54),
+            patch(
+                "backend.routes.count_signals.compute_bracket_probability",
+                return_value=TweetCountResult(
+                    tweets_so_far=54,
+                    hours_elapsed=24.0,
+                    hours_remaining=96.0,
+                    effective_elapsed=120.0,
+                    effective_remaining=0.0,
+                    rate_per_hour=1.0,
+                    expected_total=146.0,
+                    p_model=0.65,
+                    ci_low=80.0,
+                    ci_high=160.0,
+                    model_alpha=10.0,
+                    model_beta=10.0,
+                ),
+            ),
+        ):
+            resp = client.post("/api/count-signals", json=payload)
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["direction"] == "NONE"
+        assert body["is_actionable"] is False
+        assert body["tradeability"]["book_ok"] is False
+        assert "book_unavailable" in body["blocked_reasons"]
+
+        db_dependency = get_db()
+        conn = next(db_dependency)
+        try:
+            row = conn.execute(
+                """
+                SELECT status, missing_reason
+                FROM signal_quote_snapshots
+                WHERE market_id = ?
+                """,
+                ["quote-snapshot-missing-token-market"],
+            ).fetchone()
+        finally:
+            db_dependency.close()
+
+        assert row is not None
+        assert row[0] == "missing"
+        assert row[1] == "missing_token_id"
 
     def test_count_signal_logs_quote_snapshot_none_book_as_unavailable(
         self,

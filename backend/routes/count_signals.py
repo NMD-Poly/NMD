@@ -630,38 +630,47 @@ async def get_count_signal(
     book: OrderBook | None = None
     book_fetch_failed = False
     book_empty = False
+    book_evidence_required = (
+        market_is_tradable
+        and window_status == WINDOW_LIVE
+        and body.p_market > 0.0
+    )
 
-    if market_is_tradable and body.token_id:
-        try:
-            book = await fetch_book(body.token_id)
-        except Exception as exc:
-            logger.warning("CLOB book fetch failed for %s: %s", body.token_id, exc)
-            book = None
-            book_fetch_failed = True
+    if book_evidence_required:
+        if body.token_id:
+            try:
+                book = await fetch_book(body.token_id)
+            except Exception as exc:
+                logger.warning("CLOB book fetch failed for %s: %s", body.token_id, exc)
+                book = None
+                book_fetch_failed = True
 
-        if book is None:
-            tradeability["book_ok"] = False
-            tradeability["depth_ok"] = False
-        elif book.is_empty:
-            book_empty = True
-            tradeability["book_ok"] = False
-            tradeability["depth_ok"] = False
+            if book is None:
+                tradeability["book_ok"] = False
+                tradeability["depth_ok"] = False
+            elif book.is_empty:
+                book_empty = True
+                tradeability["book_ok"] = False
+                tradeability["depth_ok"] = False
+            else:
+                metrics = compute_metrics(book)
+                tradeability["book_ok"] = True
+                tradeability["spread_ok"] = metrics.spread <= MAX_SPREAD_ALLOWED
+                tradeability["depth_ok"] = not metrics.is_thin
+                microstructure = MicrostructureBlock(
+                    obi=metrics.obi,
+                    vamp=metrics.vamp,
+                    best_bid=metrics.best_bid,
+                    best_ask=metrics.best_ask,
+                    spread=metrics.spread,
+                    bid_size=metrics.bid_size,
+                    ask_size=metrics.ask_size,
+                    is_thin=metrics.is_thin,
+                    slippage=0.0,
+                )
         else:
-            metrics = compute_metrics(book)
-            tradeability["book_ok"] = True
-            tradeability["spread_ok"] = metrics.spread <= MAX_SPREAD_ALLOWED
-            tradeability["depth_ok"] = not metrics.is_thin
-            microstructure = MicrostructureBlock(
-                obi=metrics.obi,
-                vamp=metrics.vamp,
-                best_bid=metrics.best_bid,
-                best_ask=metrics.best_ask,
-                spread=metrics.spread,
-                bid_size=metrics.bid_size,
-                ask_size=metrics.ask_size,
-                is_thin=metrics.is_thin,
-                slippage=0.0,
-            )
+            tradeability["book_ok"] = False
+            tradeability["depth_ok"] = False
 
     count_result = compute_bracket_probability(
         tweets_so_far=tweets_so_far,
@@ -702,7 +711,10 @@ async def get_count_signal(
     _append_reason(blocked_reasons, "window_closed", window_status == WINDOW_CLOSED)
     for reason in market_status_blocks:
         _append_reason(blocked_reasons, reason, True)
-    _append_reason(blocked_reasons, "book_unavailable", book_fetch_failed or book_empty)
+    book_unavailable = book_evidence_required and (
+        not body.token_id or book_fetch_failed or book is None or book_empty
+    )
+    _append_reason(blocked_reasons, "book_unavailable", book_unavailable)
     _append_reason(blocked_reasons, "missing_price", body.p_market <= 0.0)
     _append_reason(blocked_reasons, "wide_spread", not tradeability["spread_ok"])
     _append_reason(blocked_reasons, "low_liquidity", not tradeability["liquidity_ok"])
