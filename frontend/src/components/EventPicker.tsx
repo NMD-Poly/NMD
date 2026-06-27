@@ -105,6 +105,16 @@ function detectWindowDays(markets: Market[]): number {
   return 0;
 }
 
+function hasActiveMarket(event: TweetCountEvent): boolean {
+  return event.markets.some((market) => market.active && !market.closed);
+}
+
+function compareEvents(a: TweetCountEvent, b: TweetCountEvent): number {
+  const activeRank = Number(!hasActiveMarket(a)) - Number(!hasActiveMarket(b));
+  if (activeRank !== 0) return activeRank;
+  return a.closeDate.localeCompare(b.closeDate);
+}
+
 export function groupByEvent(markets: Market[]): TweetCountEvent[] {
   const map = new Map<string, TweetCountEvent>();
   for (const m of markets) {
@@ -124,7 +134,7 @@ export function groupByEvent(markets: Market[]): TweetCountEvent[] {
     event.markets.sort((a, b) => bracketSortKey(a.question) - bracketSortKey(b.question));
     event.windowDays = detectWindowDays(event.markets);
   }
-  return [...map.values()].sort((a, b) => a.closeDate.localeCompare(b.closeDate));
+  return [...map.values()].sort(compareEvents);
 }
 
 function hoursUntil(closeDate: string): number {

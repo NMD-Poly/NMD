@@ -109,6 +109,41 @@ describe('groupByEvent', () => {
     ]);
   });
 
+  it('keeps active events before recent closed events and auto-selects active first', () => {
+    const events = groupByEvent([
+      market({
+        id: '0xclosed-less',
+        question: 'Will Elon tweet less than 40 times?',
+        close_date: '2026-06-07T16:00:00Z',
+        start_date: '2026-05-31T16:00:00Z',
+        slug: 'of-elon-musk-tweets-between-may-31-and-june-7',
+        active: false,
+        closed: true,
+        accepting_orders: false,
+        is_tradable: false,
+      }),
+      market({
+        id: '0xactive-0',
+        question: 'Will Elon Musk post 0-19 tweets from June 27 to July 4, 2026?',
+        close_date: '2026-07-04T16:00:00Z',
+        start_date: '2026-06-27T16:00:00Z',
+        slug: 'elon-musk-of-tweets-june-27-july-4',
+        active: true,
+        closed: false,
+        accepting_orders: true,
+        is_tradable: true,
+      }),
+    ]);
+
+    expect(events.map((event) => event.periodKey)).toEqual([
+      'elon-musk-of-tweets-june-27-july-4',
+      'of-elon-musk-tweets-between-may-31-and-june-7',
+    ]);
+    expect(eventToSelect('missing-event', events)?.periodKey).toBe(
+      'elon-musk-of-tweets-june-27-july-4',
+    );
+  });
+
   it('falls back to a visible tab when the active tab disappears after refetch', () => {
     const weeklyEvents = groupByEvent([
       market({
