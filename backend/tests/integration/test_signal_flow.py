@@ -223,6 +223,48 @@ class TestCountSignalsMissingMarketPrice:
 
 
 class TestCountSignalsQualityGuards:
+    @pytest.mark.parametrize(
+        ("question", "expected"),
+        [
+            ("Will Elon Musk post 240-259 tweets from Apr 28 to May 4?", (240, 259)),
+            ("Will Elon Musk post 240+ tweets from Apr 28 to May 4?", (240, None)),
+            ("Will Elon Musk post <40 tweets from Apr 28 to May 4?", (0, 39)),
+            ("Will Elon tweet between 40 and 49 times?", (40, 49)),
+            ("Will Elon tweet 90-104 times July 4-11?", (90, 104)),
+            ("Will Elon tweet less than 100 times May 2-9?", (0, 99)),
+            ("Will Elon tweet fewer than 40 posts?", (0, 39)),
+            ("Will Elon tweet more than 299 times?", (300, None)),
+            ("Will Elon tweet 600 or more times September 5-12?", (600, None)),
+            ("Will Elon tweet 300+ times?", (300, None)),
+        ],
+    )
+    def test_live_bracket_parser_supports_known_tweet_count_formats(self, question, expected):
+        assert count_signals._parse_bracket(question) == expected
+
+    def test_closed_legacy_less_than_question_returns_diagnostic_response(self, client):
+        with patch("backend.routes.count_signals.fetch_tweet_count", return_value=54):
+            resp = client.post(
+                "/api/count-signals",
+                json={
+                    "market_id": "closed-less-than-market",
+                    "question": "Will Elon tweet less than 100 times April 11-18?",
+                    "close_date": "2026-04-18T00:00:00Z",
+                    "start_date": "2026-04-11T00:00:00Z",
+                    "p_market": 0.50,
+                    "bankroll": 1000,
+                    "closed": True,
+                    "resolved": True,
+                },
+            )
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["bracket_min"] == 0
+        assert body["bracket_max"] == 99
+        assert body["window_status"] == "closed"
+        assert body["direction"] == "NONE"
+        assert "market_closed" in body["blocked_reasons"]
+
     def test_pre_start_window_uses_prior_preview_without_xtracker_or_history(self, client, monkeypatch, tmp_path):
         count_signals._COUNT_CACHE.clear()
         db_path = tmp_path / "prestart_history.duckdb"

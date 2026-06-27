@@ -59,9 +59,30 @@ WINDOW_NOT_STARTED = "not_started"
 WINDOW_LIVE = "live"
 WINDOW_CLOSED = "closed"
 
-_BRACKET_RANGE_RE = re.compile(r"post\s+(\d+)[–\-](\d+)\s+tweets", re.IGNORECASE)
-_BRACKET_OPEN_RE  = re.compile(r"post\s+(\d+)\+\s+tweets",          re.IGNORECASE)
-_BRACKET_LT_RE    = re.compile(r"post\s+<(\d+)\s+tweets",           re.IGNORECASE)
+_BRACKET_RANGE_RE = re.compile(
+    r"(?:post\s+)?(\d+)\s*[–\-]\s*(\d+)\s+(?:tweets?|times?|posts?)",
+    re.IGNORECASE,
+)
+_BRACKET_BETWEEN_RE = re.compile(
+    r"between\s+(\d+)\s+and\s+(\d+)\s*(?:tweets?|times?|posts?)?",
+    re.IGNORECASE,
+)
+_BRACKET_OPEN_RE = re.compile(
+    r"(?:post\s+)?(\d+)\+\s*(?:tweets?|times?|posts?)",
+    re.IGNORECASE,
+)
+_BRACKET_OR_MORE_RE = re.compile(
+    r"(\d+)\s+or\s+more\s*(?:tweets?|times?|posts?)?",
+    re.IGNORECASE,
+)
+_BRACKET_GT_RE = re.compile(
+    r"(?:more|over)\s+than\s+(\d+)\s*(?:tweets?|times?|posts?)?",
+    re.IGNORECASE,
+)
+_BRACKET_LT_RE = re.compile(
+    r"(?:post\s+<|(?:less|fewer)\s+than\s+)(\d+)\s*(?:tweets?|times?|posts?)?",
+    re.IGNORECASE,
+)
 _PERIOD_FROM_RE   = re.compile(r"from\s+(.+?)\s+to\s+(.+?)(?:\?|$)", re.IGNORECASE)
 _PERIOD_IN_RE     = re.compile(r"in\s+([A-Za-z]+\s+\d{4})",          re.IGNORECASE)
 
@@ -87,9 +108,18 @@ def _parse_bracket(question: str) -> tuple[int, int | None]:
     m = _BRACKET_RANGE_RE.search(question)
     if m:
         return int(m.group(1)), int(m.group(2))
+    m = _BRACKET_BETWEEN_RE.search(question)
+    if m:
+        return int(m.group(1)), int(m.group(2))
     m = _BRACKET_OPEN_RE.search(question)
     if m:
         return int(m.group(1)), None
+    m = _BRACKET_OR_MORE_RE.search(question)
+    if m:
+        return int(m.group(1)), None
+    m = _BRACKET_GT_RE.search(question)
+    if m:
+        return int(m.group(1)) + 1, None
     # "<40 tweets" → 0 to N-1
     m = _BRACKET_LT_RE.search(question)
     if m:
