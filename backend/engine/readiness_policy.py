@@ -239,13 +239,16 @@ def evaluate_readiness(inputs: ReadinessInputs) -> dict:
         blocking_reasons.append("system_lock_incomplete")
     if locks["evidence_a"]["status"] != "green":
         blocking_reasons.append("evidence_lock_a_incomplete")
+    if locks["evidence_b"]["status"] != "green":
+        blocking_reasons.append("evidence_lock_b_incomplete")
     if locks["gemini_review"]["status"] != "green":
         blocking_reasons.append("gemini_review_missing")
     if locks["maksym_approval"]["status"] != "green":
         blocking_reasons.append("maksym_approval_missing")
 
     local_locks_green = all(
-        locks[key]["status"] == "green" for key in ("process", "system", "evidence_a")
+        locks[key]["status"] == "green"
+        for key in ("process", "system", "evidence_a", "evidence_b")
     )
     review_locks_green = all(
         locks[key]["status"] == "green" for key in ("gemini_review", "maksym_approval")

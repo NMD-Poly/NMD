@@ -24,7 +24,11 @@ from backend.engine.manual_execution_journal import (
 )
 from backend.engine.readiness_policy import ReadinessInputs, evaluate_readiness
 from backend.routes import paper_trades
-from backend.scripts.evaluate_gonogo import evaluate_samples, load_samples_from_connection
+from backend.scripts.evaluate_gonogo import (
+    GoNoGoResult,
+    evaluate_samples,
+    load_samples_from_connection,
+)
 
 router = APIRouter()
 
@@ -288,7 +292,10 @@ def _load_dry_run_journal_rows(db: duckdb.DuckDBPyConnection) -> list[dict[str, 
     return [dict(zip(MANDATORY_DRY_RUN_FIELDS, row, strict=True)) for row in rows]
 
 
-def _load_gate_inputs(db: duckdb.DuckDBPyConnection) -> tuple[ReadinessInputs, dict]:
+def _load_gate_inputs(
+    db: duckdb.DuckDBPyConnection,
+    go_nogo: GoNoGoResult,
+) -> tuple[ReadinessInputs, dict]:
     ensure_signal_history_table(db)
     ensure_signal_quote_snapshots_table(db)
     ensure_scheduler_runs_table(db)
@@ -322,8 +329,8 @@ def _load_gate_inputs(db: duckdb.DuckDBPyConnection) -> tuple[ReadinessInputs, d
         actionable_signals=actionable_signals,
         paper_trades=paper_trade_count,
         resolved_paper_trades=resolved_paper_trade_count,
-        fill_metadata_completeness=0.0,
-        evidence_b_positive=False,
+        fill_metadata_completeness=float(go_nogo.execution_completeness),
+        evidence_b_positive=go_nogo.is_go,
         gemini_review_approved=_explicit_gemini_review_approval(),
         maksym_approval_approved=_explicit_live_trading_approval(),
     )
@@ -331,6 +338,8 @@ def _load_gate_inputs(db: duckdb.DuckDBPyConnection) -> tuple[ReadinessInputs, d
         "actionable_signals": actionable_signals,
         "paper_trades": paper_trade_count,
         "resolved_paper_trades": resolved_paper_trade_count,
+        "fill_metadata_completeness": go_nogo.execution_completeness,
+        "evidence_b_positive": go_nogo.is_go,
         "quote_snapshots_total": quote_total,
         "quote_snapshots_missing_unexplained": quote_missing_unexplained,
         "quote_snapshots_legacy_uninstrumented": quote_gap_profile[
@@ -360,7 +369,7 @@ def get_trading_readiness(db: duckdb.DuckDBPyConnection = Depends(get_db)) -> di
     risk_limits = _load_risk_limits()
     execution_mode = os.getenv("EXECUTION_MODE", "MANUAL").strip().upper() or "MANUAL"
     executor_available = executor.is_live_execution_available()
-    inputs, evidence = _load_gate_inputs(db)
+    inputs, evidence = _load_gate_inputs(db, go_nogo)
     gate = evaluate_readiness(inputs)
 
     return {

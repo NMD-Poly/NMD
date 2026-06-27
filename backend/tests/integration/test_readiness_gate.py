@@ -326,6 +326,63 @@ def _insert_open_paper_trades(db: duckdb.DuckDBPyConnection) -> None:
         )
 
 
+def _insert_complete_resolved_execution_evidence(
+    db: duckdb.DuckDBPyConnection,
+    now: datetime,
+    *,
+    count: int = 60,
+) -> None:
+    ensure_signal_history_table(db)
+    ensure_signal_quote_snapshots_table(db)
+    paper_trades._ensure_tables(db)
+    for index in range(count):
+        recorded_at = now - timedelta(minutes=index)
+        market_id = f"execution-m{index}"
+        quote_snapshot_id = f"execution-quote-{index}"
+        db.execute(
+            """
+            INSERT INTO signal_history (
+                market_id, bracket, recorded_at, p_model, p_final, p_market,
+                tweets_so_far, is_actionable
+            )
+            VALUES (?, '40-65', ?, 0.9, 0.9, 0.4, 12, TRUE)
+            """,
+            [market_id, recorded_at],
+        )
+        db.execute(
+            """
+            INSERT INTO signal_quote_snapshots (
+                id, market_id, bracket, signal_recorded_at, best_bid, best_ask,
+                bid_levels_json, ask_levels_json, status
+            )
+            VALUES (?, ?, '40-65', ?, 0.49, 0.51, '[]', '[]', 'ok')
+            """,
+            [quote_snapshot_id, market_id, recorded_at],
+        )
+        db.execute(
+            """
+            INSERT INTO paper_trades (
+                id, market_id, bracket, direction, entry_price, size,
+                p_model, p_final, p_market, kelly, bankroll_before,
+                status, resolved_yes, pnl, signal_recorded_at, quote_snapshot_id,
+                manual_submitted_at, manual_filled_at, filled_size,
+                actual_fill_price, fill_status
+            )
+            VALUES (?, ?, '40-65', 'YES', 0.5, 10.0, 0.9, 0.9, 0.4,
+                    0.02, 1000.0, 'resolved', TRUE, 20.0, ?, ?, ?, ?,
+                    10.0, 0.5, 'filled')
+            """,
+            [
+                f"execution-p{index}",
+                market_id,
+                recorded_at,
+                quote_snapshot_id,
+                recorded_at + timedelta(seconds=10),
+                recorded_at + timedelta(seconds=20),
+            ],
+        )
+
+
 def test_sparse_scheduler_runs_do_not_satisfy_system_lock(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -534,8 +591,7 @@ def test_local_locks_and_external_approvals_allow_only_manual_test_status(
     now = datetime.now(timezone.utc)
     _insert_continuous_scheduler_runs(db, now)
     _insert_complete_dry_run_journal(db, now)
-    _insert_actionable_signals_with_snapshots(db, now, snapshot_count=20)
-    _insert_open_paper_trades(db)
+    _insert_complete_resolved_execution_evidence(db, now)
     monkeypatch.setenv("LIVE_TRADING_APPROVED", "true")
     monkeypatch.setenv("GEMINI_READINESS_REVIEW_APPROVED", "true")
     monkeypatch.setenv("EXECUTION_MODE", "AUTO")

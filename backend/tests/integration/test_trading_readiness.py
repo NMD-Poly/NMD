@@ -6,7 +6,12 @@ import duckdb
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.db import get_db, init_db
+from backend.db import (
+    ensure_signal_history_table,
+    ensure_signal_quote_snapshots_table,
+    get_db,
+    init_db,
+)
 from backend.main import app
 from backend.routes import paper_trades
 
@@ -34,25 +39,52 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 
 def _insert_go_paper_evidence(db: duckdb.DuckDBPyConnection, count: int = 60) -> None:
+    ensure_signal_history_table(db)
+    ensure_signal_quote_snapshots_table(db)
     paper_trades._ensure_tables(db)
     for index in range(count):
+        recorded_at = f"2026-06-24T18:{index % 60:02d}:00+00:00"
+        market_id = f"market-{index}"
+        quote_snapshot_id = f"quote-{index}"
+        db.execute(
+            """
+            INSERT INTO signal_history (
+                market_id, bracket, recorded_at, p_model, p_final, p_market,
+                tweets_so_far, is_actionable
+            )
+            VALUES (?, '40-65', ?, 0.9, 0.9, 0.4, 12, TRUE)
+            """,
+            [market_id, recorded_at],
+        )
+        db.execute(
+            """
+            INSERT INTO signal_quote_snapshots (
+                id, market_id, bracket, signal_recorded_at, best_bid, best_ask,
+                bid_levels_json, ask_levels_json, status
+            )
+            VALUES (?, ?, '40-65', ?, 0.49, 0.51, '[]', '[]', 'ok')
+            """,
+            [quote_snapshot_id, market_id, recorded_at],
+        )
         db.execute(
             """
             INSERT INTO paper_trades (
                 id, market_id, bracket, direction, entry_price, size,
                 p_model, p_final, p_market, kelly, bankroll_before,
-                status, resolved_yes, pnl
+                status, resolved_yes, pnl, signal_recorded_at, quote_snapshot_id,
+                manual_submitted_at, manual_filled_at, filled_size,
+                actual_fill_price, fill_status
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 f"trade-{index}",
-                f"market-{index}",
+                market_id,
                 "40-65",
                 "YES",
                 0.5,
                 10.0,
-                0.7,
+                0.9,
                 0.9,
                 0.4,
                 0.02,
@@ -60,6 +92,13 @@ def _insert_go_paper_evidence(db: duckdb.DuckDBPyConnection, count: int = 60) ->
                 "resolved",
                 True,
                 20.0,
+                recorded_at,
+                quote_snapshot_id,
+                "2026-06-24T18:10:10Z",
+                "2026-06-24T18:10:20Z",
+                10.0,
+                0.5,
+                "filled",
             ],
         )
 
