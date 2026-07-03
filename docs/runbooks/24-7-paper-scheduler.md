@@ -80,6 +80,10 @@ Start the local paper scheduler loop only after the backend listener and
 `/health` are good. The local recovery loop below is dry-run by default: it
 records scheduler status and count-signal evidence through the backend, but it
 does not pass `--apply` and therefore does not write simulated paper trades.
+It also checks backup health after each cycle and triggers
+`/api/admin/duckdb-backup` only when `/api/scheduler-health.backup.fresh=false`
+under the 24-hour SLA. Evidence reports can still request their own read-only
+snapshot, but local backup freshness should not depend on running those reports.
 
 ```bash
 mkdir -p .scratch
@@ -88,7 +92,9 @@ screen -dmS polymarket-paper-scheduler zsh -lc '
   while true; do
     PYTHONPATH=. python3 -m backend.scripts.paper_scheduler \
       --backend-url http://127.0.0.1:8000/api \
-      --record-status
+      --record-status \
+      --refresh-backup \
+      --backup-max-age-minutes 1440
     sleep 300
   done
 '
@@ -103,10 +109,10 @@ curl -fsS \
 PYTHONPATH=. python3 -m backend.scripts.local_collector_status
 ```
 
-The key field is `scheduler.fresh=true`. To prove the loop continues to run,
-wait at least one local interval, run the same checks again, and confirm
-`scheduler.latest_run_at` advanced. Fresh `signal_history` alone is still not
-enough to claim continuous collection.
+The key fields are `scheduler.fresh=true` and `backup.fresh=true`. To prove the
+loop continues to run, wait at least one local interval, run the same checks
+again, and confirm `scheduler.latest_run_at` advanced. Fresh `signal_history`
+alone is still not enough to claim continuous collection.
 
 Timestamp note: new `signal_history`, `scheduler_runs`, and `backup_runs`
 timestamps are persisted as timezone-aware instants. Scheduler health still
@@ -337,7 +343,10 @@ If paper accounting is unreconciled, compare `paper_bankroll`,
 forward PnL statistics. Treat `stale` as a collection outage or a
 market-discovery gap until proven otherwise.
 
-For the current accounting attribution, prefer a backend-created backup:
+For the current accounting attribution, prefer a backend-created backup. With
+the local scheduler loop running as above, `/api/scheduler-health.backup` should
+already remain fresh; report-triggered snapshots are still valid ad-hoc read
+copies, not the freshness policy.
 
 ```bash
 PYTHONPATH=. python3 backend/scripts/paper_accounting_report.py \

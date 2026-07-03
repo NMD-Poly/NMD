@@ -528,6 +528,130 @@ async def test_backend_scheduler_cycle_can_record_run_status() -> None:
 
 
 @pytest.mark.asyncio
+async def test_backend_scheduler_refreshes_stale_backup_after_recording_status() -> None:
+    requests: list[httpx.Request] = []
+    recorded_runs: list[dict] = []
+    backup_calls: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        assert request.headers["authorization"] == "Bearer scheduler-key"
+        if request.method == "GET" and request.url.path == "/api/markets":
+            return httpx.Response(200, json=[])
+        if request.method == "GET" and request.url.path == "/api/paper-trades":
+            return httpx.Response(200, json=[])
+        if request.method == "POST" and request.url.path == "/api/paper-trades/auto-resolve":
+            return httpx.Response(200, json={"resolved_count": 0})
+        if request.method == "POST" and request.url.path == "/api/scheduler-runs":
+            recorded_runs.append(__import__("json").loads(request.content))
+            return httpx.Response(200, json={"status": "recorded"})
+        if request.method == "GET" and request.url.path == "/api/scheduler-health":
+            assert request.url.params["max_backup_age_minutes"] == "1440"
+            return httpx.Response(
+                200,
+                json={"backup": {"fresh": False, "latest_recorded_at": None}},
+            )
+        if request.method == "POST" and request.url.path == "/api/admin/duckdb-backup":
+            backup_calls.append({"called": True})
+            return httpx.Response(
+                200,
+                json={
+                    "status": "created",
+                    "path": ".scratch/backups/polymarket.duckdb",
+                    "size_bytes": 1024,
+                    "created_at": "2026-07-03T05:00:00+00:00",
+                },
+            )
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as http_client:
+        api = SchedulerBackendClient(
+            base_url="http://backend.test/api",
+            api_key="scheduler-key",
+            http_client=http_client,
+        )
+        result = await run_backend_paper_scheduler_cycle(
+            api,
+            dry_run=False,
+            bankroll=777.0,
+            record_status=True,
+            refresh_backup=True,
+            backup_max_age_minutes=1440,
+        )
+
+    assert result.markets_seen == 0
+    assert recorded_runs == [
+        {
+            "dry_run": False,
+            "markets_seen": 0,
+            "signals_seen": 0,
+            "actionable": 0,
+            "paper_trades_written": 0,
+            "skipped_reasons": {},
+            "errors": [],
+        }
+    ]
+    assert backup_calls == [{"called": True}]
+    assert [request.url.path for request in requests] == [
+        "/api/markets",
+        "/api/paper-trades",
+        "/api/paper-trades/auto-resolve",
+        "/api/scheduler-runs",
+        "/api/scheduler-health",
+        "/api/admin/duckdb-backup",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_backend_scheduler_skips_backup_refresh_when_backup_is_fresh() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == "/api/markets":
+            return httpx.Response(200, json=[])
+        if request.method == "GET" and request.url.path == "/api/paper-trades":
+            return httpx.Response(200, json=[])
+        if request.method == "GET" and request.url.path == "/api/scheduler-health":
+            return httpx.Response(
+                200,
+                json={
+                    "backup": {
+                        "fresh": True,
+                        "latest_recorded_at": "2026-07-03T05:00:00+00:00",
+                    }
+                },
+            )
+        if request.method == "POST" and request.url.path == "/api/admin/duckdb-backup":
+            raise AssertionError("fresh backup should not be refreshed")
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as http_client:
+        api = SchedulerBackendClient(
+            base_url="http://backend.test/api",
+            api_key="scheduler-key",
+            http_client=http_client,
+        )
+        result = await run_backend_paper_scheduler_cycle(
+            api,
+            dry_run=True,
+            bankroll=777.0,
+            record_status=False,
+            refresh_backup=True,
+            backup_max_age_minutes=1440,
+        )
+
+    assert result.markets_seen == 0
+    assert [request.url.path for request in requests] == [
+        "/api/markets",
+        "/api/paper-trades",
+        "/api/scheduler-health",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_paper_scheduler_skips_already_open_market_direction() -> None:
     writes: list[dict] = []
 

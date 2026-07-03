@@ -260,6 +260,23 @@ class SchedulerBackendClient:
         )
         response.raise_for_status()
 
+    async def scheduler_health(self, *, backup_max_age_minutes: int) -> dict:
+        response = await self._client.get(
+            self._url("scheduler-health"),
+            params={"max_backup_age_minutes": backup_max_age_minutes},
+            headers=self._headers,
+        )
+        response.raise_for_status()
+        return dict(response.json())
+
+    async def create_duckdb_backup(self) -> dict:
+        response = await self._client.post(
+            self._url("admin/duckdb-backup"),
+            headers=self._headers,
+        )
+        response.raise_for_status()
+        return dict(response.json())
+
 
 def build_count_signal_payload(market: PolymarketMarket, *, bankroll: float) -> dict:
     close_date = (
@@ -531,6 +548,8 @@ async def run_backend_paper_scheduler_cycle(
     dry_run: bool = True,
     bankroll: float = 1000.0,
     record_status: bool = False,
+    refresh_backup: bool = False,
+    backup_max_age_minutes: int = 1440,
 ) -> SchedulerCycleResult:
     async def market_provider() -> list[PolymarketMarket]:
         return await api.fetch_markets()
@@ -550,6 +569,10 @@ async def run_backend_paper_scheduler_cycle(
     )
     if record_status:
         await api.record_scheduler_run(result)
+    if refresh_backup:
+        health = await api.scheduler_health(backup_max_age_minutes=backup_max_age_minutes)
+        if not bool(dict(health.get("backup") or {}).get("fresh")):
+            await api.create_duckdb_backup()
     return result
 
 
@@ -586,6 +609,20 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Record scheduler run metadata through the backend API. Apply mode records status automatically.",
     )
+    parser.add_argument(
+        "--refresh-backup",
+        action="store_true",
+        help=(
+            "After the cycle, trigger a backend DuckDB backup only if "
+            "/scheduler-health reports backup.fresh=false."
+        ),
+    )
+    parser.add_argument(
+        "--backup-max-age-minutes",
+        type=int,
+        default=int(os.getenv("PAPER_SCHEDULER_BACKUP_MAX_AGE_MINUTES", "1440")),
+        help="Freshness SLA used by --refresh-backup. Defaults to 1440 minutes.",
+    )
     return parser.parse_args()
 
 
@@ -598,6 +635,8 @@ async def _amain() -> None:
             dry_run=not args.apply,
             bankroll=args.bankroll,
             record_status=args.apply or args.record_status,
+            refresh_backup=args.refresh_backup,
+            backup_max_age_minutes=args.backup_max_age_minutes,
         )
         print(_format_result(result))
     finally:
