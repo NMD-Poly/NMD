@@ -175,6 +175,7 @@ def ensure_signal_history_table(conn: duckdb.DuckDBPyConnection) -> None:
             recorded_at TIMESTAMPTZ NOT NULL,
             observed_at TIMESTAMPTZ,
             collected_at TIMESTAMPTZ,
+            collection_run_id TEXT,
             p_model FLOAT NOT NULL,
             p_final FLOAT,
             p_market FLOAT,
@@ -208,6 +209,7 @@ def ensure_signal_history_table(conn: duckdb.DuckDBPyConnection) -> None:
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS p_final FLOAT")
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS observed_at TIMESTAMPTZ")
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS collected_at TIMESTAMPTZ")
+    conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS collection_run_id TEXT")
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS direction TEXT")
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS edge FLOAT")
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS fee FLOAT")
@@ -250,6 +252,7 @@ def ensure_signal_quote_snapshots_table(conn: duckdb.DuckDBPyConnection) -> None
             signal_recorded_at TIMESTAMPTZ NOT NULL,
             book_timestamp TIMESTAMPTZ,
             collected_at TIMESTAMPTZ,
+            collection_run_id TEXT,
             quote_age_ms BIGINT,
             best_bid FLOAT,
             best_ask FLOAT,
@@ -274,6 +277,9 @@ def ensure_signal_quote_snapshots_table(conn: duckdb.DuckDBPyConnection) -> None
     )
     conn.execute(
         "ALTER TABLE signal_quote_snapshots ADD COLUMN IF NOT EXISTS collected_at TIMESTAMPTZ"
+    )
+    conn.execute(
+        "ALTER TABLE signal_quote_snapshots ADD COLUMN IF NOT EXISTS collection_run_id TEXT"
     )
     _ensure_timestamptz_column(
         conn,
@@ -308,6 +314,7 @@ def ensure_manual_execution_journal_table(conn: duckdb.DuckDBPyConnection) -> No
         """
         CREATE TABLE IF NOT EXISTS manual_execution_journal (
             id VARCHAR PRIMARY KEY,
+            collection_run_id TEXT,
             created_at TIMESTAMPTZ NOT NULL,
             mode TEXT NOT NULL,
             market_id TEXT NOT NULL,
@@ -336,6 +343,9 @@ def ensure_manual_execution_journal_table(conn: duckdb.DuckDBPyConnection) -> No
         """
     )
     conn.execute("ALTER TABLE manual_execution_journal ADD COLUMN IF NOT EXISTS id VARCHAR")
+    conn.execute(
+        "ALTER TABLE manual_execution_journal ADD COLUMN IF NOT EXISTS collection_run_id TEXT"
+    )
     conn.execute(
         "ALTER TABLE manual_execution_journal ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ"
     )

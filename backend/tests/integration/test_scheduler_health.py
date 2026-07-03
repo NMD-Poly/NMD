@@ -189,6 +189,31 @@ def test_scheduler_health_is_healthy_with_fresh_signal_history_and_clean_run(
     assert body["paper_accounting"]["open_stakes"] == 25.0
 
 
+def test_scheduler_run_endpoint_accepts_collection_run_id(
+    client: TestClient,
+) -> None:
+    run_resp = client.post(
+        "/api/scheduler-runs",
+        json={
+            "collection_run_id": "collection-run-1",
+            "dry_run": True,
+            "markets_seen": 1,
+            "signals_seen": 1,
+            "actionable": 0,
+            "paper_trades_written": 0,
+            "skipped_reasons": {},
+            "errors": [],
+        },
+    )
+
+    assert run_resp.status_code == 200
+    assert run_resp.json()["id"] == "collection-run-1"
+
+    db = app.dependency_overrides[get_db]()
+    row = db.execute("SELECT id FROM scheduler_runs").fetchone()
+    assert row == ("collection-run-1",)
+
+
 def test_scheduler_health_treats_existing_naive_signal_rows_as_local_time(
     client: TestClient,
 ) -> None:

@@ -508,6 +508,7 @@ async def test_backend_scheduler_cycle_can_record_run_status() -> None:
         )
 
     assert result.markets_seen == 0
+    assert recorded_runs[0].pop("collection_run_id")
     assert recorded_runs == [
         {
             "dry_run": False,
@@ -523,6 +524,114 @@ async def test_backend_scheduler_cycle_can_record_run_status() -> None:
         "/api/markets",
         "/api/paper-trades",
         "/api/paper-trades/auto-resolve",
+        "/api/scheduler-runs",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_backend_scheduler_propagates_collection_run_id_across_cycle() -> None:
+    requests: list[httpx.Request] = []
+    journal_payloads: list[dict] = []
+    recorded_runs: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.method == "GET" and request.url.path == "/api/markets":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "m1",
+                        "question": "Will Elon Musk post 40-65 tweets from June 1 to June 8, 2026?",
+                        "yes_price": 0.5,
+                        "no_price": 0.5,
+                        "volume": 1000.0,
+                        "volume_24h": 1000.0,
+                        "close_date": "2026-06-08T16:00:00Z",
+                        "start_date": "2026-06-01T16:00:00Z",
+                        "slug": "event-slug",
+                        "token_id": "token-yes",
+                        "polymarket_url": "https://polymarket.com/event/event-slug",
+                        "active": True,
+                        "closed": False,
+                        "accepting_orders": True,
+                        "is_tradable": True,
+                    }
+                ],
+            )
+        if request.method == "GET" and request.url.path == "/api/paper-trades":
+            return httpx.Response(200, json=[])
+        if request.method == "POST" and request.url.path == "/api/count-signals":
+            payload = __import__("json").loads(request.content)
+            assert payload["collection_run_id"] == "collection-run-cycle-1"
+            return httpx.Response(
+                200,
+                json={
+                    "market_id": "m1",
+                    "question": payload["question"],
+                    "collection_run_id": "collection-run-cycle-1",
+                    "p_model": 0.7,
+                    "p_final": 0.65,
+                    "p_market": 0.5,
+                    "direction": "YES",
+                    "is_actionable": True,
+                    "size_final": 20.0,
+                    "recommended_size": 25.0,
+                    "kelly_fraction": 0.02,
+                    "tweets_so_far": 8,
+                    "blocked_reasons": [],
+                    "count_quality": "ok",
+                    "window_status": "live",
+                    "tradeability": {"book_ok": True},
+                    "bracket": "40-65",
+                    "bracket_min": 40,
+                    "bracket_max": 65,
+                    "execution_mode": "paper_only",
+                    "sizing_mode": "simulation",
+                    "signal_recorded_at": "2026-06-26T18:50:00+00:00",
+                    "quote_snapshot_id": "quote-backend-dry-run",
+                },
+            )
+        if request.method == "POST" and request.url.path == "/api/manual-execution-journal":
+            payload = __import__("json").loads(request.content)
+            journal_payloads.append(payload)
+            return httpx.Response(200, json={"status": "recorded", "id": "journal-1"})
+        if request.method == "POST" and request.url.path == "/api/scheduler-runs":
+            payload = __import__("json").loads(request.content)
+            recorded_runs.append(payload)
+            return httpx.Response(
+                200,
+                json={
+                    "status": "recorded",
+                    "id": "collection-run-cycle-1",
+                    "recorded_at": "2026-06-26T18:50:01+00:00",
+                },
+            )
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as http_client:
+        api = SchedulerBackendClient(
+            base_url="http://backend.test/api",
+            api_key="scheduler-key",
+            http_client=http_client,
+        )
+        result = await run_backend_paper_scheduler_cycle(
+            api,
+            dry_run=True,
+            bankroll=777.0,
+            record_status=True,
+            collection_run_id="collection-run-cycle-1",
+        )
+
+    assert result.actionable == 1
+    assert journal_payloads[0]["collection_run_id"] == "collection-run-cycle-1"
+    assert recorded_runs[0]["collection_run_id"] == "collection-run-cycle-1"
+    assert [request.url.path for request in requests] == [
+        "/api/markets",
+        "/api/paper-trades",
+        "/api/count-signals",
+        "/api/manual-execution-journal",
         "/api/scheduler-runs",
     ]
 
@@ -581,6 +690,7 @@ async def test_backend_scheduler_refreshes_stale_backup_after_recording_status()
         )
 
     assert result.markets_seen == 0
+    assert recorded_runs[0].pop("collection_run_id")
     assert recorded_runs == [
         {
             "dry_run": False,

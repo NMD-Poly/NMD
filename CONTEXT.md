@@ -312,6 +312,7 @@ CREATE TABLE signal_history (
   recorded_at TIMESTAMPTZ,
   observed_at TIMESTAMPTZ,
   collected_at TIMESTAMPTZ,
+  collection_run_id TEXT,
   p_model FLOAT,
   p_final FLOAT,
   p_market FLOAT,
@@ -342,6 +343,7 @@ CREATE TABLE signal_quote_snapshots (
   signal_recorded_at TIMESTAMPTZ,
   book_timestamp TIMESTAMPTZ,
   collected_at TIMESTAMPTZ,
+  collection_run_id TEXT,
   quote_age_ms BIGINT,
   best_bid FLOAT,
   best_ask FLOAT,
@@ -358,7 +360,8 @@ Evidence timestamp semantics:
 - `signal_history.recorded_at` remains the durable signal-link timestamp used by paper-trade joins.
 - `signal_history.observed_at` records when the count snapshot was observed from the source or local prior path; `signal_history.collected_at` records when the backend wrote the evidence row.
 - `signal_quote_snapshots.book_timestamp` remains the upstream CLOB quote/source time when available; `signal_quote_snapshots.collected_at` records local backend collection/write time, so reports can compute source-to-collector lag.
-- Legacy rows can leave the newer timestamp fields null; do not fabricate backfills.
+- `collection_run_id` is nullable evidence linkage. Scheduler-owned cycles generate one id and store it as `scheduler_runs.id`; new signal history, quote snapshot, and manual execution journal rows created by that cycle carry the same id. Direct/UI legacy paths can remain null.
+- Legacy rows can leave the newer timestamp/run-id fields null; do not fabricate backfills.
 
 -- paper_trades: virtual positions for paper validation
 CREATE TABLE paper_trades (

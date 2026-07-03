@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import json
 import os
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Awaitable, Callable, Protocol
@@ -82,6 +83,7 @@ class SchedulerCycleResult:
 class BackendSignal:
     market_id: str
     question: str
+    collection_run_id: str | None
     bracket: str | None
     p_model: float
     p_final: float
@@ -154,6 +156,7 @@ def _signal_from_api(raw: dict) -> BackendSignal:
     return BackendSignal(
         market_id=str(raw["market_id"]),
         question=str(raw["question"]),
+        collection_run_id=str(raw["collection_run_id"]) if raw.get("collection_run_id") else None,
         bracket=str(raw["bracket"]) if raw.get("bracket") else None,
         p_model=float(raw["p_model"]),
         p_final=float(raw["p_final"]),
@@ -207,10 +210,19 @@ class SchedulerBackendClient:
         response.raise_for_status()
         return [_market_from_api(item) for item in response.json()]
 
-    async def count_signal(self, market: PolymarketMarket, *, bankroll: float) -> BackendSignal:
+    async def count_signal(
+        self,
+        market: PolymarketMarket,
+        *,
+        bankroll: float,
+        collection_run_id: str | None = None,
+    ) -> BackendSignal:
+        payload = build_count_signal_payload(market, bankroll=bankroll)
+        if collection_run_id:
+            payload["collection_run_id"] = collection_run_id
         response = await self._client.post(
             self._url("count-signals"),
-            json=build_count_signal_payload(market, bankroll=bankroll),
+            json=payload,
             headers=self._headers,
         )
         response.raise_for_status()
@@ -252,10 +264,18 @@ class SchedulerBackendClient:
         )
         response.raise_for_status()
 
-    async def record_scheduler_run(self, result: SchedulerCycleResult) -> None:
+    async def record_scheduler_run(
+        self,
+        result: SchedulerCycleResult,
+        *,
+        collection_run_id: str | None = None,
+    ) -> None:
+        payload = _result_payload(result)
+        if collection_run_id:
+            payload["collection_run_id"] = collection_run_id
         response = await self._client.post(
             self._url("scheduler-runs"),
-            json=_result_payload(result),
+            json=payload,
             headers=self._headers,
         )
         response.raise_for_status()
@@ -422,6 +442,7 @@ def _journal_payload(
     candidate: SchedulerCandidate,
     *,
     bankroll: float,
+    collection_run_id: str | None = None,
 ) -> dict:
     signal_time = getattr(signal, "signal_recorded_at", None) or datetime.now(
         timezone.utc
@@ -436,7 +457,7 @@ def _journal_payload(
     if intended_price is None:
         missing_data_reasons.append("intended_price_missing")
 
-    return {
+    payload = {
         "mode": "dry_run",
         "market_id": candidate.market_id,
         "bracket": _bracket_label(signal),
@@ -465,6 +486,10 @@ def _journal_payload(
         "blockers": json.dumps(list(signal.blocked_reasons), separators=(",", ":")),
         "missing_data_reasons": json.dumps(missing_data_reasons, separators=(",", ":")),
     }
+    signal_collection_run_id = getattr(signal, "collection_run_id", None)
+    if collection_run_id or signal_collection_run_id:
+        payload["collection_run_id"] = collection_run_id or signal_collection_run_id
+    return payload
 
 
 async def run_paper_scheduler_cycle(
@@ -477,6 +502,7 @@ async def run_paper_scheduler_cycle(
     dry_run_journal_writer: DryRunJournalWriter = _noop_writer,
     auto_resolver: AutoResolver = _noop_resolver,
     existing_open_provider: ExistingOpenProvider | None = None,
+    collection_run_id: str | None = None,
 ) -> SchedulerCycleResult:
     _assert_paper_execution_mode()
     if signal_provider is None:
@@ -520,7 +546,13 @@ async def run_paper_scheduler_cycle(
             existing_open.add(trade_key)
         else:
             await dry_run_journal_writer(
-                _journal_payload(market, signal, candidate, bankroll=bankroll)
+                _journal_payload(
+                    market,
+                    signal,
+                    candidate,
+                    bankroll=bankroll,
+                    collection_run_id=collection_run_id,
+                )
             )
 
     if not dry_run:
@@ -550,12 +582,19 @@ async def run_backend_paper_scheduler_cycle(
     record_status: bool = False,
     refresh_backup: bool = False,
     backup_max_age_minutes: int = 1440,
+    collection_run_id: str | None = None,
 ) -> SchedulerCycleResult:
+    effective_collection_run_id = collection_run_id or str(uuid.uuid4())
+
     async def market_provider() -> list[PolymarketMarket]:
         return await api.fetch_markets()
 
     async def signal_provider(market: PolymarketMarket) -> BackendSignal:
-        return await api.count_signal(market, bankroll=bankroll)
+        return await api.count_signal(
+            market,
+            bankroll=bankroll,
+            collection_run_id=effective_collection_run_id,
+        )
 
     result = await run_paper_scheduler_cycle(
         dry_run=dry_run,
@@ -566,9 +605,13 @@ async def run_backend_paper_scheduler_cycle(
         dry_run_journal_writer=api.record_manual_execution_journal,
         auto_resolver=api.auto_resolve,
         existing_open_provider=api.fetch_open_trade_keys,
+        collection_run_id=effective_collection_run_id,
     )
     if record_status:
-        await api.record_scheduler_run(result)
+        await api.record_scheduler_run(
+            result,
+            collection_run_id=effective_collection_run_id,
+        )
     if refresh_backup:
         health = await api.scheduler_health(backup_max_age_minutes=backup_max_age_minutes)
         if not bool(dict(health.get("backup") or {}).get("fresh")):
@@ -623,6 +666,11 @@ def _parse_args() -> argparse.Namespace:
         default=int(os.getenv("PAPER_SCHEDULER_BACKUP_MAX_AGE_MINUTES", "1440")),
         help="Freshness SLA used by --refresh-backup. Defaults to 1440 minutes.",
     )
+    parser.add_argument(
+        "--collection-run-id",
+        default=None,
+        help="Optional explicit collection run id. Defaults to a generated UUID per cycle.",
+    )
     return parser.parse_args()
 
 
@@ -637,6 +685,7 @@ async def _amain() -> None:
             record_status=args.apply or args.record_status,
             refresh_backup=args.refresh_backup,
             backup_max_age_minutes=args.backup_max_age_minutes,
+            collection_run_id=args.collection_run_id,
         )
         print(_format_result(result))
     finally:

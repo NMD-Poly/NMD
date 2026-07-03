@@ -33,6 +33,7 @@ class SchedulerRunError(BaseModel):
 
 
 class SchedulerRunCreate(BaseModel):
+    collection_run_id: str | None = None
     dry_run: bool
     markets_seen: int
     signals_seen: int
@@ -49,6 +50,7 @@ class SchedulerRunRecord(BaseModel):
 
 
 class ManualExecutionJournalCreate(BaseModel):
+    collection_run_id: str | None = None
     mode: str = "dry_run"
     market_id: str
     bracket: str
@@ -165,7 +167,7 @@ def record_scheduler_run(
     db: duckdb.DuckDBPyConnection = Depends(get_db),
 ) -> SchedulerRunRecord:
     ensure_scheduler_runs_table(db)
-    run_id = str(uuid.uuid4())
+    run_id = body.collection_run_id or str(uuid.uuid4())
     recorded_at = datetime.now(timezone.utc)
     db.execute(
         """
@@ -205,16 +207,17 @@ def record_manual_execution_journal(
     db.execute(
         """
         INSERT INTO manual_execution_journal (
-            id, created_at, mode, market_id, bracket, direction, signal_time,
+            id, collection_run_id, created_at, mode, market_id, bracket, direction, signal_time,
             p_final, p_market, edge, quote_snapshot_id, opened_at, submitted_at,
             simulated_filled_at, latency_seconds, intended_price, fill_price,
             slippage, bankroll, per_trade_cap, exposure_cap, loss_limit_status,
             decision_reason, blockers, missing_data_reasons
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         [
             journal_id,
+            body.collection_run_id,
             created_at,
             body.mode,
             body.market_id,

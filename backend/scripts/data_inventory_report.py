@@ -79,6 +79,7 @@ class DuckDBProfile:
     signal_history_with_spread: int = 0
     signal_history_with_slippage: int = 0
     signal_history_with_observed_collected: int = 0
+    signal_history_with_collection_run_id: int = 0
     quote_snapshots_total: int = 0
     quote_snapshots_ok: int = 0
     quote_snapshots_missing: int = 0
@@ -86,6 +87,10 @@ class DuckDBProfile:
     quote_snapshots_with_bid_ask: int = 0
     quote_snapshots_with_collected_at: int = 0
     quote_snapshot_max_source_to_collector_lag_seconds: float | None = None
+    quote_snapshots_with_collection_run_id: int = 0
+    manual_journal_rows: int = 0
+    manual_journal_with_collection_run_id: int = 0
+    collection_run_group_count: int = 0
     paper_trades_total: int = 0
     paper_trades_resolved: int = 0
     paper_trades_open: int = 0
@@ -281,6 +286,8 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
 
         signal_rows = signal_markets = actionable = top_of_book = with_spread = with_slippage = 0
         signal_observed_collected = 0
+        signal_with_collection_run_id = 0
+        collection_run_ids: set[str] = set()
         if "signal_history" in tables:
             signal_cols = _columns(conn, "signal_history")
             signal_rows = _count(conn, "signal_history")
@@ -309,9 +316,26 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
                     "signal_history",
                     "observed_at IS NOT NULL AND collected_at IS NOT NULL",
                 )
+            if "collection_run_id" in signal_cols:
+                signal_with_collection_run_id = _count_where(
+                    conn,
+                    "signal_history",
+                    "collection_run_id IS NOT NULL",
+                )
+                collection_run_ids.update(
+                    str(row[0])
+                    for row in conn.execute(
+                        """
+                        SELECT DISTINCT collection_run_id
+                        FROM signal_history
+                        WHERE collection_run_id IS NOT NULL
+                        """
+                    ).fetchall()
+                )
 
         quote_total = quote_ok = quote_missing = quote_with_bid_ask = 0
         quote_with_collected_at = 0
+        quote_with_collection_run_id = 0
         quote_lags: list[float] = []
         quote_missing_reasons: tuple[tuple[str, int], ...] = ()
         if "signal_quote_snapshots" in tables:
@@ -364,6 +388,43 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
                     if observed is None or collected is None:
                         continue
                     quote_lags.append(max(0.0, (collected - observed).total_seconds()))
+            if "collection_run_id" in quote_cols:
+                quote_with_collection_run_id = _count_where(
+                    conn,
+                    "signal_quote_snapshots",
+                    "collection_run_id IS NOT NULL",
+                )
+                collection_run_ids.update(
+                    str(row[0])
+                    for row in conn.execute(
+                        """
+                        SELECT DISTINCT collection_run_id
+                        FROM signal_quote_snapshots
+                        WHERE collection_run_id IS NOT NULL
+                        """
+                    ).fetchall()
+                )
+
+        manual_journal_rows = manual_journal_with_collection_run_id = 0
+        if "manual_execution_journal" in tables:
+            manual_cols = _columns(conn, "manual_execution_journal")
+            manual_journal_rows = _count(conn, "manual_execution_journal")
+            if "collection_run_id" in manual_cols:
+                manual_journal_with_collection_run_id = _count_where(
+                    conn,
+                    "manual_execution_journal",
+                    "collection_run_id IS NOT NULL",
+                )
+                collection_run_ids.update(
+                    str(row[0])
+                    for row in conn.execute(
+                        """
+                        SELECT DISTINCT collection_run_id
+                        FROM manual_execution_journal
+                        WHERE collection_run_id IS NOT NULL
+                        """
+                    ).fetchall()
+                )
 
         paper_total = paper_resolved = paper_open = 0
         paper_pnl = 0.0
@@ -399,6 +460,7 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
             signal_history_with_spread=with_spread,
             signal_history_with_slippage=with_slippage,
             signal_history_with_observed_collected=signal_observed_collected,
+            signal_history_with_collection_run_id=signal_with_collection_run_id,
             quote_snapshots_total=quote_total,
             quote_snapshots_ok=quote_ok,
             quote_snapshots_missing=quote_missing,
@@ -408,6 +470,10 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
             quote_snapshot_max_source_to_collector_lag_seconds=(
                 max(quote_lags) if quote_lags else None
             ),
+            quote_snapshots_with_collection_run_id=quote_with_collection_run_id,
+            manual_journal_rows=manual_journal_rows,
+            manual_journal_with_collection_run_id=manual_journal_with_collection_run_id,
+            collection_run_group_count=len(collection_run_ids),
             paper_trades_total=paper_total,
             paper_trades_resolved=paper_resolved,
             paper_trades_open=paper_open,
@@ -614,6 +680,18 @@ def build_report(
             "- Quote source-to-collector lag: max "
             f"**{duckdb_profile.quote_snapshot_max_source_to_collector_lag_seconds:.1f}s**"
         )
+    lines.append(
+        "- Collection run coverage: signal "
+        f"**{duckdb_profile.signal_history_with_collection_run_id}/"
+        f"{duckdb_profile.signal_history_rows}**, quote "
+        f"**{duckdb_profile.quote_snapshots_with_collection_run_id}/"
+        f"{duckdb_profile.quote_snapshots_total}**, journal "
+        f"**{duckdb_profile.manual_journal_with_collection_run_id}/"
+        f"{duckdb_profile.manual_journal_rows}**"
+    )
+    lines.append(
+        f"- Collection run groups: **{duckdb_profile.collection_run_group_count}** linked ids"
+    )
     lines.append(
         f"- Paper trades: **{duckdb_profile.paper_trades_total}** total, "
         f"**{duckdb_profile.paper_trades_open}** open"

@@ -161,6 +161,7 @@ def _parse_period_start(question: str, close_dt: datetime) -> datetime:
 
 class CountSignalRequest(BaseModel):
     """Market data passed from frontend — avoids re-fetching from Gamma."""
+    collection_run_id: str | None = None
     market_id: str
     question: str
     close_date: str           # ISO string, e.g. "2026-05-09T16:00:00Z"
@@ -234,6 +235,7 @@ class CountSignalRequest(BaseModel):
 class CountSignalResponse(BaseModel):
     market_id: str
     question: str
+    collection_run_id: str | None = None
     bracket: str
     bracket_min: int
     bracket_max: int | None
@@ -349,6 +351,7 @@ def _log_signal_history(
     effective_elapsed: float,
     effective_remaining: float,
     observed_at: datetime | None = None,
+    collection_run_id: str | None = None,
     recorded_at: datetime | None = None,
 ) -> datetime | None:
     global _SIGNAL_HISTORY_LOG_COUNT
@@ -391,14 +394,14 @@ def _log_signal_history(
                 INSERT INTO signal_history
                     (
                         market_id, bracket, recorded_at, p_model, p_final, p_market, tweets_so_far,
-                        observed_at, collected_at, direction, edge, fee, net_edge, ev_roi,
-                        ev_roi_net, ev_threshold, kelly_fraction, recommended_size,
+                        observed_at, collected_at, collection_run_id, direction, edge, fee, net_edge,
+                        ev_roi, ev_roi_net, ev_threshold, kelly_fraction, recommended_size,
                         size_final, is_actionable, blocked_reasons, best_bid, best_ask,
                         spread, slippage, volume_24h,
                         count_quality, window_status, hours_remaining, effective_elapsed,
                         effective_remaining, quote_recorded_at
                     )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     market_id,
@@ -410,6 +413,7 @@ def _log_signal_history(
                     tweets_so_far,
                     signal_observed_at,
                     collected_at,
+                    collection_run_id,
                     direction,
                     edge,
                     fee,
@@ -462,6 +466,7 @@ def _log_signal_quote_snapshot(
     book: OrderBook | None,
     slippage: float | None,
     missing_reason: str | None,
+    collection_run_id: str | None = None,
 ) -> bool:
     db_dependency = None
     try:
@@ -492,11 +497,12 @@ def _log_signal_quote_snapshot(
             """
             INSERT INTO signal_quote_snapshots (
                 id, market_id, bracket, token_id, side, signal_recorded_at,
-                book_timestamp, collected_at, quote_age_ms, best_bid, best_ask, spread,
+                book_timestamp, collected_at, collection_run_id, quote_age_ms,
+                best_bid, best_ask, spread,
                 slippage, bid_levels_json, ask_levels_json, status,
                 missing_reason
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 quote_snapshot_id,
@@ -507,6 +513,7 @@ def _log_signal_quote_snapshot(
                 _as_utc(signal_recorded_at),
                 book_timestamp,
                 collected_at,
+                collection_run_id,
                 quote_age_ms,
                 best_bid,
                 best_ask,
@@ -923,6 +930,7 @@ async def get_count_signal(
             effective_elapsed=count_result.effective_elapsed,
             effective_remaining=count_result.effective_remaining,
             observed_at=count_observed_at,
+            collection_run_id=body.collection_run_id,
             recorded_at=signal_recorded_at,
         )
         if signal_recorded_at is None:
@@ -938,6 +946,7 @@ async def get_count_signal(
                 book=book,
                 slippage=history_slippage,
                 missing_reason=missing_quote_reason,
+                collection_run_id=body.collection_run_id,
             )
             if not quote_logged:
                 quote_snapshot_id = None
@@ -945,6 +954,7 @@ async def get_count_signal(
     return CountSignalResponse(
         market_id=body.market_id,
         question=body.question,
+        collection_run_id=body.collection_run_id,
         bracket=bracket_label,
         bracket_min=bracket_min,
         bracket_max=bracket_max,

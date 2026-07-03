@@ -6,6 +6,7 @@ import pytest
 from backend.db import (
     _DEFAULT_DB,
     close_db,
+    ensure_manual_execution_journal_table,
     ensure_signal_history_table,
     ensure_signal_quote_snapshots_table,
     get_db,
@@ -91,7 +92,14 @@ def test_evidence_tables_include_observed_and_collected_timestamp_columns() -> N
             for row in db.execute("PRAGMA table_info('signal_quote_snapshots')").fetchall()
         }
 
-        assert {"observed_at", "collected_at"} <= signal_columns
-        assert "collected_at" in quote_columns
+        assert {"observed_at", "collected_at", "collection_run_id"} <= signal_columns
+        assert {"collected_at", "collection_run_id"} <= quote_columns
+
+        ensure_manual_execution_journal_table(db)
+        journal_columns = {
+            row[1]
+            for row in db.execute("PRAGMA table_info('manual_execution_journal')").fetchall()
+        }
+        assert "collection_run_id" in journal_columns
     finally:
         db.close()

@@ -897,6 +897,7 @@ class TestSignalHistory:
             "slug": "quote-snapshot-market",
             "token_id": "token-yes",
             "volume_24h": 50000,
+            "collection_run_id": "collection-run-quote-1",
         }
         book = OrderBook(
             token_id="token-yes",
@@ -945,7 +946,8 @@ class TestSignalHistory:
                 """
                 SELECT id, market_id, bracket, token_id, side, status, missing_reason,
                        best_bid, best_ask, spread, quote_age_ms,
-                       bid_levels_json, ask_levels_json, book_timestamp, collected_at
+                       bid_levels_json, ask_levels_json, book_timestamp, collected_at,
+                       collection_run_id
                 FROM signal_quote_snapshots
                 WHERE market_id = ?
                 """,
@@ -953,7 +955,7 @@ class TestSignalHistory:
             ).fetchone()
             history_row = conn.execute(
                 """
-                SELECT observed_at, collected_at
+                SELECT observed_at, collected_at, collection_run_id
                 FROM signal_history
                 WHERE market_id = ? AND bracket = ?
                 """,
@@ -978,6 +980,7 @@ class TestSignalHistory:
         assert json.loads(row[12])[0] == {"price": 0.51, "size": 80.0}
         assert row[13] is not None
         assert row[14] is not None
+        assert row[15] == "collection-run-quote-1"
         assert count_signals._as_utc(row[13]) == datetime.fromtimestamp(
             book_timestamp,
             timezone.utc,
@@ -988,6 +991,7 @@ class TestSignalHistory:
         assert history_row is not None
         assert history_row[0] is not None
         assert history_row[1] is not None
+        assert history_row[2] == "collection-run-quote-1"
         assert count_signals._as_utc(history_row[1]) >= count_signals._as_utc(history_row[0])
 
     def test_count_signal_logs_quote_snapshot_missing_book_status(

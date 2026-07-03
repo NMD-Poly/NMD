@@ -196,12 +196,20 @@ def test_manual_execution_journal_endpoint_records_process_evidence(
         "decision_reason": "actionable_signal",
         "blockers": "[]",
         "missing_data_reasons": "[]",
+        "collection_run_id": "collection-run-journal-1",
     }
 
     post_resp = client.post("/api/manual-execution-journal", json=payload)
 
     assert post_resp.status_code == 200
     assert post_resp.json()["status"] == "recorded"
+
+    db = app.dependency_overrides[get_db]()
+    row = db.execute(
+        "SELECT collection_run_id FROM manual_execution_journal WHERE market_id = ?",
+        ["m1"],
+    ).fetchone()
+    assert row == ("collection-run-journal-1",)
 
     readiness_resp = client.get("/api/admin/trading-readiness")
     assert readiness_resp.status_code == 200
