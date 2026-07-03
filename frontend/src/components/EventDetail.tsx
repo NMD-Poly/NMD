@@ -35,7 +35,7 @@ export function EventDetail({ periodLabel, markets, bankroll }: Props) {
   const [showStrongSignalAlert, setShowStrongSignalAlert] = useState(false);
   const visibleMarkets = markets;
   const isClosed = isClosedMarket(visibleMarkets[0]);
-  const signalResults = useCountSignals(isClosed ? [] : visibleMarkets, bankroll);
+  const signalResults = useCountSignals(visibleMarkets, bankroll);
   const { data: decisionSummary } = useQuery({
     queryKey: ['pnl-summary'],
     queryFn: () => api.getPnLSummary(),
