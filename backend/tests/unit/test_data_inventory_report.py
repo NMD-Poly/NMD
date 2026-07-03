@@ -8,7 +8,7 @@ from pathlib import Path
 
 import duckdb
 
-from backend.scripts.data_inventory_report import build_report
+from backend.scripts.data_inventory_report import PAPER_EVIDENCE_TARGET, build_report
 
 
 def _write_fixture_files(root: Path) -> None:
@@ -71,7 +71,7 @@ def _write_fixture_files(root: Path) -> None:
         )
 
 
-def _write_evidence_db(path: Path) -> None:
+def _write_evidence_db(path: Path, *, resolved_count: int = 2) -> None:
     conn = duckdb.connect(str(path))
     try:
         conn.execute(
@@ -145,6 +145,18 @@ def _write_evidence_db(path: Path) -> None:
                '2026-06-03 00:00:00', NULL)
             """
         )
+        for idx in range(3, resolved_count + 1):
+            conn.execute(
+                """
+                INSERT INTO paper_trades
+                  (id, direction, status, resolved_yes, pnl, p_model, p_final,
+                   p_market, created_at, actual_bracket)
+                VALUES
+                  (?, 'YES', 'resolved', TRUE, 1.0, 0.70, 0.65, 0.50,
+                   '2026-06-02 00:00:00', '0-99')
+                """,
+                [f"p-extra-{idx}"],
+            )
         conn.execute(
             """
             CREATE TABLE signal_quote_snapshots (
@@ -249,7 +261,26 @@ def test_build_report_flags_bid_ask_and_paper_evidence_gaps(tmp_path: Path) -> N
     assert "Collection run coverage: signal **1/2**, quote **1/2**, journal **1/1**" in report
     assert "Collection run groups: **1** linked ids" in report
     assert "Forward evidence status: **INSUFFICIENT_FORWARD_EVIDENCE**" in report
+    assert "resolved paper trades are below the target sample size" in report
+    assert "current local evidence is below that threshold" in report
     assert "Scheduler runs: **0**" in report
+
+
+def test_build_report_uses_met_sample_size_wording_at_forward_target(tmp_path: Path) -> None:
+    _write_fixture_files(tmp_path)
+    db_path = tmp_path / "data" / "polymarket.duckdb"
+    _write_evidence_db(db_path, resolved_count=PAPER_EVIDENCE_TARGET)
+
+    report = build_report(project_root=tmp_path, db_path=db_path)
+
+    assert (
+        f"Resolved paper trades: **{PAPER_EVIDENCE_TARGET}** / target "
+        f"**{PAPER_EVIDENCE_TARGET}**"
+    ) in report
+    assert "Forward evidence status: **READY_FOR_GONOGO_REVIEW**" in report
+    assert "resolved paper trades meet the target sample size" in report
+    assert "Go/No-Go review still must pass execution, fill, profitability, and safety gates" in report
+    assert "current local evidence is below that threshold" not in report
 
 
 def test_build_report_external_dataset_verdict_is_secondary_and_gated(

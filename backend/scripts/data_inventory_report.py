@@ -503,6 +503,29 @@ def _paper_status(resolved: int) -> str:
     return "INSUFFICIENT_FORWARD_EVIDENCE"
 
 
+def _paper_status_reason(resolved: int) -> str:
+    if resolved >= PAPER_EVIDENCE_TARGET:
+        return (
+            "resolved paper trades meet the target sample size. "
+            "Go/No-Go review still must pass execution, fill, profitability, and safety gates."
+        )
+    return "resolved paper trades are below the target sample size."
+
+
+def _paper_sample_size_gap(resolved: int) -> str:
+    if resolved >= PAPER_EVIDENCE_TARGET:
+        return (
+            "2. **Forward paper sample size**: Go/No-Go sample-size threshold is met; "
+            "keep collecting forward evidence, but current blockers are execution realism, "
+            "fill metadata, profitability, and safety gates."
+        )
+    return (
+        f"2. **Forward paper sample size**: Go/No-Go requires at least "
+        f"{PAPER_EVIDENCE_TARGET} resolved paper trades; current local evidence is below "
+        "that threshold."
+    )
+
+
 def _format_dict(mapping: dict[str, int] | None) -> str:
     if not mapping:
         return "-"
@@ -548,8 +571,8 @@ def build_report(
         "fixtures have midpoint price history but no explicit historical bid/ask/depth."
     )
     lines.append(
-        f"- Forward evidence status: **{paper_status}** because resolved paper trades are "
-        f"below the target sample size."
+        f"- Forward evidence status: **{paper_status}** because "
+        f"{_paper_status_reason(duckdb_profile.paper_trades_resolved)}"
     )
     lines.append(
         "- External internet datasets can help with older tweet timestamps, but they are "
@@ -716,10 +739,7 @@ def build_report(
         "Historical execution/PnL replay remains blocked until explicit bid/ask snapshots "
         "or live-paper fills exist."
     )
-    lines.append(
-        "2. **Forward paper sample size**: Go/No-Go requires at least 50 resolved paper "
-        "trades; current local evidence is below that threshold."
-    )
+    lines.append(_paper_sample_size_gap(duckdb_profile.paper_trades_resolved))
     lines.append(
         "3. **Fill realism**: the system logs simulated size and paper entry price, but "
         "does not yet store user quote-to-fill latency, actual manual fill price, or "
