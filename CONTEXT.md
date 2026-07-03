@@ -310,6 +310,8 @@ CREATE TABLE signal_history (
   market_id TEXT,
   bracket TEXT,
   recorded_at TIMESTAMPTZ,
+  observed_at TIMESTAMPTZ,
+  collected_at TIMESTAMPTZ,
   p_model FLOAT,
   p_final FLOAT,
   p_market FLOAT,
@@ -339,6 +341,7 @@ CREATE TABLE signal_quote_snapshots (
   side TEXT,
   signal_recorded_at TIMESTAMPTZ,
   book_timestamp TIMESTAMPTZ,
+  collected_at TIMESTAMPTZ,
   quote_age_ms BIGINT,
   best_bid FLOAT,
   best_ask FLOAT,
@@ -349,6 +352,13 @@ CREATE TABLE signal_quote_snapshots (
   status TEXT,
   missing_reason TEXT
 );
+
+Evidence timestamp semantics:
+
+- `signal_history.recorded_at` remains the durable signal-link timestamp used by paper-trade joins.
+- `signal_history.observed_at` records when the count snapshot was observed from the source or local prior path; `signal_history.collected_at` records when the backend wrote the evidence row.
+- `signal_quote_snapshots.book_timestamp` remains the upstream CLOB quote/source time when available; `signal_quote_snapshots.collected_at` records local backend collection/write time, so reports can compute source-to-collector lag.
+- Legacy rows can leave the newer timestamp fields null; do not fabricate backfills.
 
 -- paper_trades: virtual positions for paper validation
 CREATE TABLE paper_trades (

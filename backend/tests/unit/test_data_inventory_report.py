@@ -80,6 +80,8 @@ def _write_evidence_db(path: Path) -> None:
                 market_id TEXT,
                 bracket TEXT,
                 recorded_at TIMESTAMP,
+                observed_at TIMESTAMP,
+                collected_at TIMESTAMP,
                 p_model FLOAT,
                 p_market FLOAT,
                 tweets_so_far INTEGER,
@@ -97,13 +99,16 @@ def _write_evidence_db(path: Path) -> None:
         conn.execute(
             """
             INSERT INTO signal_history
-              (market_id, bracket, recorded_at, p_model, p_market, tweets_so_far,
+              (market_id, bracket, recorded_at, observed_at, collected_at,
+               p_model, p_market, tweets_so_far,
                is_actionable, best_bid, best_ask, spread, slippage, count_quality,
                window_status, quote_recorded_at)
             VALUES
-              ('m1', '0-99', '2026-06-01 00:00:00', 0.55, 0.50, 12,
+              ('m1', '0-99', '2026-06-01 00:00:00',
+               '2026-06-01 00:00:00', '2026-06-01 00:00:02',
+               0.55, 0.50, 12,
                TRUE, 0.49, 0.51, 0.02, 0.01, 'ok', 'live', '2026-06-01 00:00:00'),
-              ('m1', '100+', '2026-06-01 00:05:00', 0.45, 0.50, 12,
+              ('m1', '100+', '2026-06-01 00:05:00', NULL, NULL, 0.45, 0.50, 12,
                FALSE, NULL, NULL, NULL, NULL, 'ok', 'live', NULL)
             """
         )
@@ -147,6 +152,7 @@ def _write_evidence_db(path: Path) -> None:
                 side VARCHAR,
                 signal_recorded_at TIMESTAMPTZ,
                 book_timestamp TIMESTAMPTZ,
+                collected_at TIMESTAMPTZ,
                 quote_age_ms BIGINT,
                 best_bid FLOAT,
                 best_ask FLOAT,
@@ -163,18 +169,18 @@ def _write_evidence_db(path: Path) -> None:
             """
             INSERT INTO signal_quote_snapshots
               (id, market_id, bracket, token_id, side, signal_recorded_at,
-               book_timestamp, quote_age_ms, best_bid, best_ask, spread,
+               book_timestamp, collected_at, quote_age_ms, best_bid, best_ask, spread,
                slippage, bid_levels_json, ask_levels_json, status, missing_reason)
             VALUES
               ('snap-1', 'm1', '0-99', 'token-yes', 'YES',
                '2026-06-01 00:00:00+00', '2026-06-01 00:00:00+00',
-               125, 0.49, 0.51, 0.02, 0.01,
+               '2026-06-01 00:00:05+00', 125, 0.49, 0.51, 0.02, 0.01,
                '[{"price":0.49,"size":100.0}]',
                '[{"price":0.51,"size":80.0}]',
                'ok', NULL),
               ('snap-2', 'm1', '100+', 'token-no', 'NO',
                '2026-06-01 00:05:00+00', NULL,
-               NULL, NULL, NULL, NULL, NULL,
+               NULL, NULL, NULL, NULL, NULL, NULL,
                '[]', '[]', 'missing', 'book_unavailable')
             """
         )
@@ -215,6 +221,8 @@ def test_build_report_flags_bid_ask_and_paper_evidence_gaps(tmp_path: Path) -> N
     assert "Quote snapshots: **2** total, **1** ok, **1** missing" in report
     assert "Quote missing reasons: `book_unavailable=1`" in report
     assert "Quote snapshots with explicit bid/ask: **1/2**" in report
+    assert "Signal rows with observed/collected timestamps: **1/2**" in report
+    assert "Quote source-to-collector lag: max **5.0s**" in report
     assert "Forward evidence status: **INSUFFICIENT_FORWARD_EVIDENCE**" in report
     assert "Scheduler runs: **0**" in report
 

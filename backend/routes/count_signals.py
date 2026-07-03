@@ -348,6 +348,7 @@ def _log_signal_history(
     hours_remaining: float,
     effective_elapsed: float,
     effective_remaining: float,
+    observed_at: datetime | None = None,
     recorded_at: datetime | None = None,
 ) -> datetime | None:
     global _SIGNAL_HISTORY_LOG_COUNT
@@ -359,6 +360,8 @@ def _log_signal_history(
         conn = next(db_dependency)
         ensure_signal_history_table(conn)
         now = _as_utc(recorded_at or datetime.now(timezone.utc))
+        collected_at = datetime.now(timezone.utc)
+        signal_observed_at = _as_utc(observed_at or now)
         last = conn.execute(
             """
             SELECT recorded_at, COALESCE(p_final, p_model)
@@ -388,13 +391,14 @@ def _log_signal_history(
                 INSERT INTO signal_history
                     (
                         market_id, bracket, recorded_at, p_model, p_final, p_market, tweets_so_far,
-                        direction, edge, fee, net_edge, ev_roi, ev_roi_net, ev_threshold,
-                        kelly_fraction, recommended_size, size_final, is_actionable,
-                        blocked_reasons, best_bid, best_ask, spread, slippage, volume_24h,
+                        observed_at, collected_at, direction, edge, fee, net_edge, ev_roi,
+                        ev_roi_net, ev_threshold, kelly_fraction, recommended_size,
+                        size_final, is_actionable, blocked_reasons, best_bid, best_ask,
+                        spread, slippage, volume_24h,
                         count_quality, window_status, hours_remaining, effective_elapsed,
                         effective_remaining, quote_recorded_at
                     )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     market_id,
@@ -404,6 +408,8 @@ def _log_signal_history(
                     p_final,
                     p_market,
                     tweets_so_far,
+                    signal_observed_at,
+                    collected_at,
                     direction,
                     edge,
                     fee,
@@ -468,6 +474,7 @@ def _log_signal_quote_snapshot(
             status = "missing"
 
         book_timestamp = _book_timestamp_to_utc(book.timestamp if book else None)
+        collected_at = datetime.now(timezone.utc)
         quote_age_ms = None
         if book_timestamp is not None:
             quote_age_ms = max(
@@ -485,11 +492,11 @@ def _log_signal_quote_snapshot(
             """
             INSERT INTO signal_quote_snapshots (
                 id, market_id, bracket, token_id, side, signal_recorded_at,
-                book_timestamp, quote_age_ms, best_bid, best_ask, spread,
+                book_timestamp, collected_at, quote_age_ms, best_bid, best_ask, spread,
                 slippage, bid_levels_json, ask_levels_json, status,
                 missing_reason
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 quote_snapshot_id,
@@ -499,6 +506,7 @@ def _log_signal_quote_snapshot(
                 side,
                 _as_utc(signal_recorded_at),
                 book_timestamp,
+                collected_at,
                 quote_age_ms,
                 best_bid,
                 best_ask,
@@ -641,6 +649,7 @@ async def get_count_signal(
         raw_count = 0
         tweets_so_far = 0
         count_source = "prior"
+        count_observed_at = now
     else:
         cache_key = f"{body.slug or ''}:{period_start.isoformat()}:{close_dt.isoformat()}"
         cached_count = _cache_get(cache_key)
@@ -653,6 +662,7 @@ async def get_count_signal(
                 raise HTTPException(status_code=503, detail=f"XTracker unavailable: {exc}")
             _cache_set(cache_key, raw_count)
 
+        count_observed_at = datetime.now(timezone.utc)
         tweets_so_far = apply_count_correction(raw_count)
         logger.info(
             "XTracker raw=%d corrected=%d",
@@ -912,6 +922,7 @@ async def get_count_signal(
             hours_remaining=count_result.hours_remaining,
             effective_elapsed=count_result.effective_elapsed,
             effective_remaining=count_result.effective_remaining,
+            observed_at=count_observed_at,
             recorded_at=signal_recorded_at,
         )
         if signal_recorded_at is None:

@@ -19,7 +19,7 @@ import shutil
 import tempfile
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -78,11 +78,14 @@ class DuckDBProfile:
     signal_history_with_top_of_book: int = 0
     signal_history_with_spread: int = 0
     signal_history_with_slippage: int = 0
+    signal_history_with_observed_collected: int = 0
     quote_snapshots_total: int = 0
     quote_snapshots_ok: int = 0
     quote_snapshots_missing: int = 0
     quote_snapshots_missing_reasons: tuple[tuple[str, int], ...] = ()
     quote_snapshots_with_bid_ask: int = 0
+    quote_snapshots_with_collected_at: int = 0
+    quote_snapshot_max_source_to_collector_lag_seconds: float | None = None
     paper_trades_total: int = 0
     paper_trades_resolved: int = 0
     paper_trades_open: int = 0
@@ -251,6 +254,18 @@ def _sum_pnl(conn: duckdb.DuckDBPyConnection) -> float:
     )
 
 
+def _as_utc(value: object) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        parsed = value
+    else:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
 def _profile_duckdb(db_path: Path) -> DuckDBProfile:
     if not db_path.exists():
         return DuckDBProfile(status=f"missing: {db_path}")
@@ -265,6 +280,7 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
         profile = DuckDBProfile(status="ok", tables=tables)
 
         signal_rows = signal_markets = actionable = top_of_book = with_spread = with_slippage = 0
+        signal_observed_collected = 0
         if "signal_history" in tables:
             signal_cols = _columns(conn, "signal_history")
             signal_rows = _count(conn, "signal_history")
@@ -287,8 +303,16 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
                 with_spread = _count_where(conn, "signal_history", "spread IS NOT NULL")
             if "slippage" in signal_cols:
                 with_slippage = _count_where(conn, "signal_history", "slippage IS NOT NULL")
+            if {"observed_at", "collected_at"} <= signal_cols:
+                signal_observed_collected = _count_where(
+                    conn,
+                    "signal_history",
+                    "observed_at IS NOT NULL AND collected_at IS NOT NULL",
+                )
 
         quote_total = quote_ok = quote_missing = quote_with_bid_ask = 0
+        quote_with_collected_at = 0
+        quote_lags: list[float] = []
         quote_missing_reasons: tuple[tuple[str, int], ...] = ()
         if "signal_quote_snapshots" in tables:
             quote_cols = _columns(conn, "signal_quote_snapshots")
@@ -320,6 +344,26 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
                     "signal_quote_snapshots",
                     "best_bid IS NOT NULL AND best_ask IS NOT NULL",
                 )
+            if "collected_at" in quote_cols:
+                quote_with_collected_at = _count_where(
+                    conn,
+                    "signal_quote_snapshots",
+                    "collected_at IS NOT NULL",
+                )
+            if {"book_timestamp", "collected_at"} <= quote_cols:
+                for book_timestamp, collected_at in conn.execute(
+                    """
+                    SELECT book_timestamp, collected_at
+                    FROM signal_quote_snapshots
+                    WHERE book_timestamp IS NOT NULL
+                      AND collected_at IS NOT NULL
+                    """
+                ).fetchall():
+                    observed = _as_utc(book_timestamp)
+                    collected = _as_utc(collected_at)
+                    if observed is None or collected is None:
+                        continue
+                    quote_lags.append(max(0.0, (collected - observed).total_seconds()))
 
         paper_total = paper_resolved = paper_open = 0
         paper_pnl = 0.0
@@ -354,11 +398,16 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
             signal_history_with_top_of_book=top_of_book,
             signal_history_with_spread=with_spread,
             signal_history_with_slippage=with_slippage,
+            signal_history_with_observed_collected=signal_observed_collected,
             quote_snapshots_total=quote_total,
             quote_snapshots_ok=quote_ok,
             quote_snapshots_missing=quote_missing,
             quote_snapshots_missing_reasons=quote_missing_reasons,
             quote_snapshots_with_bid_ask=quote_with_bid_ask,
+            quote_snapshots_with_collected_at=quote_with_collected_at,
+            quote_snapshot_max_source_to_collector_lag_seconds=(
+                max(quote_lags) if quote_lags else None
+            ),
             paper_trades_total=paper_total,
             paper_trades_resolved=paper_resolved,
             paper_trades_open=paper_open,
@@ -535,6 +584,11 @@ def build_report(
         f"**{duckdb_profile.signal_history_with_slippage}**"
     )
     lines.append(
+        "- Signal rows with observed/collected timestamps: "
+        f"**{duckdb_profile.signal_history_with_observed_collected}/"
+        f"{duckdb_profile.signal_history_rows}**"
+    )
+    lines.append(
         f"- Quote snapshots: **{duckdb_profile.quote_snapshots_total}** total, "
         f"**{duckdb_profile.quote_snapshots_ok}** ok, "
         f"**{duckdb_profile.quote_snapshots_missing}** missing"
@@ -550,6 +604,16 @@ def build_report(
         f"**{duckdb_profile.quote_snapshots_with_bid_ask}/"
         f"{duckdb_profile.quote_snapshots_total}**"
     )
+    lines.append(
+        "- Quote snapshots with collected_at: "
+        f"**{duckdb_profile.quote_snapshots_with_collected_at}/"
+        f"{duckdb_profile.quote_snapshots_total}**"
+    )
+    if duckdb_profile.quote_snapshot_max_source_to_collector_lag_seconds is not None:
+        lines.append(
+            "- Quote source-to-collector lag: max "
+            f"**{duckdb_profile.quote_snapshot_max_source_to_collector_lag_seconds:.1f}s**"
+        )
     lines.append(
         f"- Paper trades: **{duckdb_profile.paper_trades_total}** total, "
         f"**{duckdb_profile.paper_trades_open}** open"

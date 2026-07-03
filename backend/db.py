@@ -173,6 +173,8 @@ def ensure_signal_history_table(conn: duckdb.DuckDBPyConnection) -> None:
             market_id TEXT NOT NULL,
             bracket TEXT NOT NULL,
             recorded_at TIMESTAMPTZ NOT NULL,
+            observed_at TIMESTAMPTZ,
+            collected_at TIMESTAMPTZ,
             p_model FLOAT NOT NULL,
             p_final FLOAT,
             p_market FLOAT,
@@ -204,6 +206,8 @@ def ensure_signal_history_table(conn: duckdb.DuckDBPyConnection) -> None:
         """
     )
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS p_final FLOAT")
+    conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS observed_at TIMESTAMPTZ")
+    conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS collected_at TIMESTAMPTZ")
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS direction TEXT")
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS edge FLOAT")
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS fee FLOAT")
@@ -228,6 +232,8 @@ def ensure_signal_history_table(conn: duckdb.DuckDBPyConnection) -> None:
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS effective_remaining FLOAT")
     conn.execute("ALTER TABLE signal_history ADD COLUMN IF NOT EXISTS quote_recorded_at TIMESTAMPTZ")
     _ensure_timestamptz_column(conn, table="signal_history", column="recorded_at")
+    _ensure_timestamptz_column(conn, table="signal_history", column="observed_at")
+    _ensure_timestamptz_column(conn, table="signal_history", column="collected_at")
     _ensure_timestamptz_column(conn, table="signal_history", column="quote_recorded_at")
 
 
@@ -243,6 +249,7 @@ def ensure_signal_quote_snapshots_table(conn: duckdb.DuckDBPyConnection) -> None
             side TEXT,
             signal_recorded_at TIMESTAMPTZ NOT NULL,
             book_timestamp TIMESTAMPTZ,
+            collected_at TIMESTAMPTZ,
             quote_age_ms BIGINT,
             best_bid FLOAT,
             best_ask FLOAT,
@@ -264,6 +271,14 @@ def ensure_signal_quote_snapshots_table(conn: duckdb.DuckDBPyConnection) -> None
         conn,
         table="signal_quote_snapshots",
         column="book_timestamp",
+    )
+    conn.execute(
+        "ALTER TABLE signal_quote_snapshots ADD COLUMN IF NOT EXISTS collected_at TIMESTAMPTZ"
+    )
+    _ensure_timestamptz_column(
+        conn,
+        table="signal_quote_snapshots",
+        column="collected_at",
     )
 
 

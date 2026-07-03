@@ -884,7 +884,8 @@ class TestSignalHistory:
         count_signals._COUNT_CACHE.clear()
         client = TestClient(app)
         now = datetime.now(timezone.utc)
-        book_timestamp = int(now.timestamp())
+        book_observed_at = now - timedelta(seconds=7)
+        book_timestamp = int(book_observed_at.timestamp())
 
         payload = {
             "market_id": "quote-snapshot-market",
@@ -944,11 +945,19 @@ class TestSignalHistory:
                 """
                 SELECT id, market_id, bracket, token_id, side, status, missing_reason,
                        best_bid, best_ask, spread, quote_age_ms,
-                       bid_levels_json, ask_levels_json
+                       bid_levels_json, ask_levels_json, book_timestamp, collected_at
                 FROM signal_quote_snapshots
                 WHERE market_id = ?
                 """,
                 ["quote-snapshot-market"],
+            ).fetchone()
+            history_row = conn.execute(
+                """
+                SELECT observed_at, collected_at
+                FROM signal_history
+                WHERE market_id = ? AND bracket = ?
+                """,
+                ["quote-snapshot-market", "50-60"],
             ).fetchone()
         finally:
             db_dependency.close()
@@ -967,6 +976,19 @@ class TestSignalHistory:
         assert row[10] is not None and row[10] >= 0
         assert json.loads(row[11])[0] == {"price": 0.49, "size": 100.0}
         assert json.loads(row[12])[0] == {"price": 0.51, "size": 80.0}
+        assert row[13] is not None
+        assert row[14] is not None
+        assert count_signals._as_utc(row[13]) == datetime.fromtimestamp(
+            book_timestamp,
+            timezone.utc,
+        )
+        quote_collected_at = count_signals._as_utc(row[14])
+        assert quote_collected_at > count_signals._as_utc(row[13])
+        assert 6 <= (quote_collected_at - count_signals._as_utc(row[13])).total_seconds() <= 30
+        assert history_row is not None
+        assert history_row[0] is not None
+        assert history_row[1] is not None
+        assert count_signals._as_utc(history_row[1]) >= count_signals._as_utc(history_row[0])
 
     def test_count_signal_logs_quote_snapshot_missing_book_status(
         self,
