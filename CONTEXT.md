@@ -195,6 +195,7 @@
 ### CountSignalResponse (ключевые поля)
 ```json
 {
+  "bracket": "40-65",
   "bracket_min": 40, "bracket_max": 65,
   "tweets_so_far": 28,
   "rate_per_hour": 1.34, "expected_total": 52.3,
@@ -233,6 +234,11 @@
   }
 }
 ```
+
+`bracket` is the canonical backend key also stored in `signal_history.bracket`
+and used for execution-evidence joins. Frontend display labels may use
+friendlier formatting, but Paper BUY and scheduler-created paper trades must
+persist the canonical key in `paper_trades.bracket`.
 
 ### Внешние API-вызовы (Бэкенд → Polymarket)
 - `GET https://gamma-api.polymarket.com/events?series_slug=elon-tweets&closed=false&limit=200` — primary Gamma series discovery; backend дополнительно требует `close_date > now`, keeps bracket-level `closed` / `acceptingOrders`, and returns non-tradable brackets as read-only.

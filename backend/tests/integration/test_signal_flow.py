@@ -259,6 +259,7 @@ class TestCountSignalsQualityGuards:
 
         assert resp.status_code == 200
         body = resp.json()
+        assert body["bracket"] == "<100"
         assert body["bracket_min"] == 0
         assert body["bracket_max"] == 99
         assert body["window_status"] == "closed"

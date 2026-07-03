@@ -40,12 +40,16 @@ interface SignalHistoryPoint {
   tweets_so_far: number;
 }
 
-function bracketLabel(s: CountSignal): string {
+export function bracketLabel(s: CountSignal): string {
   return s.bracket_max === null ? `${s.bracket_min}+` : `${s.bracket_min}–${s.bracket_max}`;
 }
 
+export function paperTradeBracketKey(s: CountSignal): string {
+  return s.bracket;
+}
+
 function historyBracketParam(s: CountSignal): string {
-  return bracketLabel(s).replace('–', '-');
+  return paperTradeBracketKey(s);
 }
 
 function formatHistoryTime(value: string): string {
@@ -214,7 +218,7 @@ function DecisionButtons({
       await api.post('/paper-trades', {
         market_id: signal.market_id,
         event_slug: selectedMarket?.slug ?? signal.slug ?? null,
-        bracket: bracketLabel(signal),
+        bracket: paperTradeBracketKey(signal),
         question: signal.question,
         period_label: periodLabel,
         market_close_date: selectedMarket?.close_date ?? null,

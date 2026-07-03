@@ -226,3 +226,75 @@ def test_execution_realism_report_separates_forward_fill_metadata_from_legacy_ro
         }
     finally:
         db.close()
+
+
+def test_execution_realism_report_classifies_legacy_display_label_mismatch() -> None:
+    db = duckdb.connect(":memory:")
+    try:
+        _seed_tables(db)
+        signal_time = "2026-07-03T04:51:43+00:00"
+        db.execute(
+            """
+            INSERT INTO signal_history (
+                market_id, bracket, recorded_at, p_final, p_market,
+                direction, edge, window_status
+            )
+            VALUES ('m3', '<40', ?, 0.7, 0.5, 'YES', 0.2, 'live')
+            """,
+            [signal_time],
+        )
+        db.execute(
+            """
+            INSERT INTO paper_trades (
+                id, market_id, bracket, direction, entry_price, size, p_final,
+                p_market, status, resolved_yes, pnl, signal_recorded_at,
+                quote_snapshot_id, fill_status
+            )
+            VALUES ('legacy-display-label', 'm3', '0–39', 'YES', 0.5, 10.0, 0.7,
+                    0.5, 'resolved', TRUE, 10.0, ?, NULL, 'pending')
+            """,
+            [signal_time],
+        )
+
+        report = build_execution_realism_report(db)
+
+        assert report["missing"]["source_link"] == 0
+        assert report["missing"]["source_link_legacy_label_mismatch"] == 1
+    finally:
+        db.close()
+
+
+def test_execution_realism_report_prefers_legacy_zero_range_over_less_than_alias() -> None:
+    db = duckdb.connect(":memory:")
+    try:
+        _seed_tables(db)
+        signal_time = "2026-07-03T05:10:00+00:00"
+        db.execute(
+            """
+            INSERT INTO signal_history (
+                market_id, bracket, recorded_at, p_final, p_market,
+                direction, edge, window_status
+            )
+            VALUES ('m4', '0-19', ?, 0.7, 0.5, 'YES', 0.2, 'live')
+            """,
+            [signal_time],
+        )
+        db.execute(
+            """
+            INSERT INTO paper_trades (
+                id, market_id, bracket, direction, entry_price, size, p_final,
+                p_market, status, resolved_yes, pnl, signal_recorded_at,
+                quote_snapshot_id, fill_status
+            )
+            VALUES ('legacy-zero-range-display', 'm4', '0–19', 'YES', 0.5, 10.0, 0.7,
+                    0.5, 'resolved', TRUE, 10.0, ?, NULL, 'pending')
+            """,
+            [signal_time],
+        )
+
+        report = build_execution_realism_report(db)
+
+        assert report["missing"]["source_link"] == 0
+        assert report["missing"]["source_link_legacy_label_mismatch"] == 1
+    finally:
+        db.close()

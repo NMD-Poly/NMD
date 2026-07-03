@@ -375,6 +375,10 @@ def _parse_trade_bracket(bracket: str | None) -> tuple[int, int | None] | None:
     if plus_match is not None:
         return int(plus_match.group(1)), None
 
+    less_than_match = re.match(r"^\s*<\s*(\d+)\s*$", bracket)
+    if less_than_match is not None:
+        return 0, int(less_than_match.group(1)) - 1
+
     range_match = re.match(r"^\s*(\d+)\s*[\u2013\-]\s*(\d+)\s*$", bracket)
     if range_match is None:
         return None

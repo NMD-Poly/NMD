@@ -16,7 +16,7 @@ from backend.db import (
     init_db,
 )
 from backend.main import app
-from backend.routes.paper_trades import _parse_period_end_date
+from backend.routes.paper_trades import _parse_period_end_date, _parse_trade_bracket
 
 
 @pytest.fixture
@@ -896,6 +896,10 @@ def test_parse_period_end_date_from_all_of_month_label() -> None:
 
     assert parsed is not None
     assert parsed.isoformat() == "2026-05-31T00:00:00+00:00"
+
+
+def test_parse_trade_bracket_supports_canonical_less_than_key() -> None:
+    assert _parse_trade_bracket("<40") == (0, 39)
 
 
 def test_auto_resolve_uses_period_label_when_gamma_close_date_is_future(

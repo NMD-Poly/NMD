@@ -8,6 +8,8 @@ import pytest
 from backend.data.polymarket import PolymarketMarket
 from backend.scripts.paper_scheduler import (
     SchedulerBackendClient,
+    _bracket_label,
+    _signal_from_api,
     build_count_signal_payload,
     run_backend_paper_scheduler_cycle,
     run_paper_scheduler_cycle,
@@ -58,6 +60,35 @@ def _market(market_id: str) -> PolymarketMarket:
         close_date="2026-06-08T16:00:00Z",
         start_date="2026-06-01T16:00:00Z",
     )
+
+
+def test_backend_signal_prefers_canonical_bracket_key_from_api() -> None:
+    signal = _signal_from_api(
+        {
+            "market_id": "m1",
+            "question": "Will Elon Musk post less than 40 tweets?",
+            "p_model": 0.7,
+            "p_final": 0.65,
+            "p_market": 0.5,
+            "direction": "YES",
+            "is_actionable": True,
+            "size_final": 20.0,
+            "recommended_size": 25.0,
+            "kelly_fraction": 0.02,
+            "tweets_so_far": 8,
+            "blocked_reasons": [],
+            "count_quality": "ok",
+            "window_status": "live",
+            "tradeability": {"book_ok": True},
+            "bracket": "<40",
+            "bracket_min": 0,
+            "bracket_max": 39,
+            "execution_mode": "paper_only",
+            "sizing_mode": "simulation",
+        }
+    )
+
+    assert _bracket_label(signal) == "<40"
 
 
 @pytest.mark.asyncio
@@ -252,7 +283,7 @@ async def test_backend_scheduler_cycle_uses_backend_api_boundary() -> None:
                 json=[
                     {
                         "id": "m1",
-                        "question": "Will Elon Musk post 40-65 tweets from June 1 to June 8, 2026?",
+                        "question": "Will Elon Musk post less than 40 tweets from June 1 to June 8, 2026?",
                         "yes_price": 0.5,
                         "no_price": 0.5,
                         "volume": 1000.0,
@@ -294,8 +325,9 @@ async def test_backend_scheduler_cycle_uses_backend_api_boundary() -> None:
                     "count_quality": "ok",
                     "window_status": "live",
                     "tradeability": {"book_ok": True},
-                    "bracket_min": 40,
-                    "bracket_max": 65,
+                    "bracket": "<40",
+                    "bracket_min": 0,
+                    "bracket_max": 39,
                     "execution_mode": "paper_only",
                     "sizing_mode": "simulation",
                 },
@@ -326,8 +358,8 @@ async def test_backend_scheduler_cycle_uses_backend_api_boundary() -> None:
         {
             "market_id": "m1",
             "event_slug": "event-slug",
-            "bracket": "40-65",
-            "question": "Will Elon Musk post 40-65 tweets from June 1 to June 8, 2026?",
+            "bracket": "<40",
+            "question": "Will Elon Musk post less than 40 tweets from June 1 to June 8, 2026?",
             "period_label": "2026-06-01T16:00:00Z - 2026-06-08T16:00:00Z",
             "market_close_date": "2026-06-08T16:00:00Z",
             "tweets_so_far": 8,

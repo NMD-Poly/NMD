@@ -92,6 +92,7 @@ export interface Signal {
 export interface CountSignal {
   market_id: string;
   question: string;
+  bracket: string;
   bracket_min: number;
   bracket_max: number | null;
   tweets_so_far: number;

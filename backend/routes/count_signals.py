@@ -234,6 +234,7 @@ class CountSignalRequest(BaseModel):
 class CountSignalResponse(BaseModel):
     market_id: str
     question: str
+    bracket: str
     bracket_min: int
     bracket_max: int | None
     tweets_so_far: int
@@ -863,6 +864,7 @@ async def get_count_signal(
     history_slippage = microstructure.slippage if microstructure else None
     signal_recorded_at: datetime | None = None
     quote_snapshot_id: str | None = None
+    bracket_label = _format_bracket(body.question, bracket_min, bracket_max)
     if (
         window_status == WINDOW_LIVE
         and rounded_p_market is not None
@@ -871,7 +873,6 @@ async def get_count_signal(
     ):
         signal_recorded_at = datetime.now(timezone.utc)
         quote_snapshot_id = str(uuid.uuid4())
-        bracket_label = _format_bracket(body.question, bracket_min, bracket_max)
         missing_quote_reason = None
         if not body.token_id:
             missing_quote_reason = "missing_token_id"
@@ -933,6 +934,7 @@ async def get_count_signal(
     return CountSignalResponse(
         market_id=body.market_id,
         question=body.question,
+        bracket=bracket_label,
         bracket_min=bracket_min,
         bracket_max=bracket_max,
         tweets_so_far=count_result.tweets_so_far,

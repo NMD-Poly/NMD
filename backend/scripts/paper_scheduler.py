@@ -82,6 +82,7 @@ class SchedulerCycleResult:
 class BackendSignal:
     market_id: str
     question: str
+    bracket: str | None
     p_model: float
     p_final: float
     p_market: float | None
@@ -153,6 +154,7 @@ def _signal_from_api(raw: dict) -> BackendSignal:
     return BackendSignal(
         market_id=str(raw["market_id"]),
         question=str(raw["question"]),
+        bracket=str(raw["bracket"]) if raw.get("bracket") else None,
         p_model=float(raw["p_model"]),
         p_final=float(raw["p_final"]),
         p_market=_as_optional_float(raw.get("p_market")),

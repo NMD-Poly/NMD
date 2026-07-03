@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -212,9 +213,32 @@ def _load_paper_rows(conn: duckdb.DuckDBPyConnection) -> list[dict[str, Any]]:
     return [dict(zip(wanted, row, strict=True)) for row in rows]
 
 
-def _load_signal(conn: duckdb.DuckDBPyConnection, trade: dict[str, Any]) -> dict[str, Any] | None:
-    if not _table_exists(conn, "signal_history") or trade.get("signal_recorded_at") is None:
-        return None
+def _legacy_bracket_label_candidates(value: object) -> list[str]:
+    if value is None:
+        return []
+    text = str(value).strip()
+    if not text:
+        return []
+    normalized = text.replace("\u2013", "-")
+    plus_match = re.match(r"^(\d+)\+$", normalized)
+    if plus_match:
+        return [f"{int(plus_match.group(1))}+"]
+    range_match = re.match(r"^(\d+)-(\d+)$", normalized)
+    if not range_match:
+        return [normalized]
+    low = int(range_match.group(1))
+    high = int(range_match.group(2))
+    candidates = [f"{low}-{high}"]
+    if low == 0:
+        candidates.append(f"<{high + 1}")
+    return candidates
+
+
+def _fetch_signal_by_bracket(
+    conn: duckdb.DuckDBPyConnection,
+    trade: dict[str, Any],
+    bracket: str,
+) -> dict[str, Any] | None:
     try:
         row = conn.execute(
             """
@@ -225,7 +249,7 @@ def _load_signal(conn: duckdb.DuckDBPyConnection, trade: dict[str, Any]) -> dict
               AND recorded_at = ?
             LIMIT 1
             """,
-            [trade.get("market_id"), trade.get("bracket"), trade.get("signal_recorded_at")],
+            [trade.get("market_id"), bracket, trade.get("signal_recorded_at")],
         ).fetchone()
     except duckdb.Error:
         return None
@@ -237,6 +261,23 @@ def _load_signal(conn: duckdb.DuckDBPyConnection, trade: dict[str, Any]) -> dict
         "edge": float(row[2]) if row[2] is not None else None,
         "window_status": row[3],
     }
+
+
+def _load_signal(conn: duckdb.DuckDBPyConnection, trade: dict[str, Any]) -> dict[str, Any] | None:
+    if not _table_exists(conn, "signal_history") or trade.get("signal_recorded_at") is None:
+        return None
+    exact = _fetch_signal_by_bracket(conn, trade, str(trade.get("bracket") or ""))
+    if exact is not None:
+        exact["source_link_match_type"] = "exact"
+        return exact
+    for candidate in _legacy_bracket_label_candidates(trade.get("bracket")):
+        if candidate == trade.get("bracket"):
+            continue
+        legacy_match = _fetch_signal_by_bracket(conn, trade, candidate)
+        if legacy_match is not None:
+            legacy_match["source_link_match_type"] = "legacy_label_mismatch"
+            return legacy_match
+    return None
 
 
 def _load_quote(conn: duckdb.DuckDBPyConnection, trade: dict[str, Any]) -> dict[str, Any] | None:
@@ -272,6 +313,7 @@ def build_execution_realism_report(conn: duckdb.DuckDBPyConnection) -> dict[str,
     trades = _load_paper_rows(conn)
     missing = {
         "source_link": 0,
+        "source_link_legacy_label_mismatch": 0,
         "quote_snapshot": 0,
         "fill_metadata": 0,
         "latency": 0,
@@ -297,6 +339,8 @@ def build_execution_realism_report(conn: duckdb.DuckDBPyConnection) -> dict[str,
         quote = _load_quote(conn, trade)
         if signal is None:
             missing["source_link"] += 1
+        elif signal.get("source_link_match_type") == "legacy_label_mismatch":
+            missing["source_link_legacy_label_mismatch"] += 1
         if quote is None:
             missing["quote_snapshot"] += 1
 
@@ -444,6 +488,8 @@ def format_report(report: dict[str, Any], *, source: ReadOnlyDBSource | None = N
             f"({report['execution_completeness']:.1%})",
             f"Explicit no-fill rows: {report['explicit_no_fill_count']}",
             f"Missing source links: {report['missing']['source_link']}",
+            "Legacy bracket-label source mismatches: "
+            f"{report['missing'].get('source_link_legacy_label_mismatch', 0)}",
             f"Missing quote snapshots: {report['missing']['quote_snapshot']}",
             f"Missing fill metadata: {report['missing']['fill_metadata']}",
             f"Fill metadata evidence: {report['fill_metadata']['evidence_count']} "
