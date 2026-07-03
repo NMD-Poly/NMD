@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+from datetime import datetime, timezone
 
 import duckdb
 from fastapi.testclient import TestClient
@@ -93,6 +94,62 @@ def test_admin_backup_uses_local_scratch_default_outside_production(
         expected_dir = local_root / ".scratch" / "backups"
         assert body["path"].startswith(str(expected_dir))
         assert body["size_bytes"] > 0
+    finally:
+        db_module.close_db()
+        monkeypatch.delenv("API_KEY", raising=False)
+        importlib.reload(main)
+
+
+def test_admin_backup_allows_multiple_snapshots_in_same_second(
+    monkeypatch,
+    tmp_path,
+) -> None:
+    db_path = tmp_path / "polymarket.duckdb"
+    backup_dir = tmp_path / "backups"
+    fixed_now = datetime(2026, 6, 26, 17, 42, 46, tzinfo=timezone.utc)
+    monkeypatch.setenv("DUCKDB_PATH", str(db_path))
+    monkeypatch.setenv("DUCKDB_BACKUP_DIR", str(backup_dir))
+    monkeypatch.setenv("API_KEY", "test-secret")
+
+    import backend.main as main
+    import backend.db as db_module
+    import backend.routes.admin as admin_route
+
+    original_create_backup = admin_route.create_duckdb_backup
+
+    def create_backup_with_fixed_now(db, *, backup_dir):
+        return original_create_backup(db, backup_dir=backup_dir, now=fixed_now)
+
+    monkeypatch.setattr(
+        admin_route,
+        "create_duckdb_backup",
+        create_backup_with_fixed_now,
+        raising=False,
+    )
+    importlib.reload(main)
+    try:
+        db_dependency = db_module.get_db()
+        db = next(db_dependency)
+        db.execute("CREATE TABLE repeated_backup_probe AS SELECT 17 AS value")
+        db_dependency.close()
+
+        client = TestClient(main.app, raise_server_exceptions=False)
+        first = client.post(
+            "/api/admin/duckdb-backup",
+            headers={"Authorization": "Bearer test-secret"},
+        )
+        second = client.post(
+            "/api/admin/duckdb-backup",
+            headers={"Authorization": "Bearer test-secret"},
+        )
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+        first_body = first.json()
+        second_body = second.json()
+        assert first_body["path"] != second_body["path"]
+        assert first_body["path"].startswith(str(backup_dir))
+        assert second_body["path"].startswith(str(backup_dir))
     finally:
         db_module.close_db()
         monkeypatch.delenv("API_KEY", raising=False)

@@ -1,6 +1,6 @@
 # AI_CONTEXT.md - Current Agent Context
 
-Last updated: 2026-06-24
+Last updated: 2026-06-26
 Owner: Maksym
 Status: active
 
@@ -64,7 +64,47 @@ The older `5.2082 / 3.8610` values are fallback constants in
 `backend/engine/rate_model.py`, not the live fitted model.
 The `6.4137 / 4.5933` values are the historical 2026-06-05 fit.
 
-## Runtime Snapshot - 2026-06-24
+## Runtime Snapshot - 2026-06-26
+
+Closure pass status:
+
+- Local backend was restored in screen `polymarket-backend` on
+  `127.0.0.1:8000`; `/health` returns `ok`.
+- Local dry-run scheduler loop was restored in screen
+  `polymarket-paper-scheduler` with `--record-status` and without `--apply`.
+  Latest verified scheduler run: `2026-06-26T17:47:08.769325+00:00`,
+  advanced across a 300-second loop interval.
+- Latest verified scheduler cycle was dry-run only:
+  `markets_seen=72`, `signals_seen=72`, `actionable=1`,
+  `paper_trades_written=0`, `errors=[]`.
+- `/api/scheduler-health`: `degraded`, but scheduler, signal history, and
+  backup are fresh: `scheduler.fresh=true`, `signal_history.fresh=true`,
+  `backup.fresh=true`. Degraded status is from paper accounting only.
+- `/api/paper-trades/summary` now reports `open_count=5`,
+  `resolved_count=53`, `expired_open_count=4`,
+  `duplicate_open_group_count=1`, `duplicate_open_trade_count=2`,
+  `paper_bankroll=1172.48`, `expected_bankroll=1200.18`,
+  `bankroll_delta=-27.70`, and `bankroll_reconciled=false`.
+- Read-only auto-resolve preview for the current expired open rows returned
+  `dry_run=true`, `resolved_count=4`, `skipped_count=1`, `voided_count=0`.
+  No apply was performed because mutating current DuckDB paper rows remains an
+  explicit operator decision.
+- `paper_accounting_report.py --use-backend-backup` succeeds and still reports
+  `status=unreconciled_legacy_delta`; current rows do not explain the residual
+  because the schema has no immutable paper ledger or deleted-row history.
+- `evaluate_gonogo.py --use-backend-backup` succeeds through a backend-created
+  snapshot and returns `NO_GO` on `53` samples with execution completeness
+  `0/53 (0.0%)`.
+- Backup hardening was added locally after a same-second path-collision
+  failure: `create_duckdb_backup()` now suffixes repeated snapshot names, and
+  `/api/admin/duckdb-backup` serializes backup creation. The running screen
+  backend was started before that code edit, so this hardening requires a
+  backend restart before it is active in the current live process.
+
+## Prior Runtime Snapshot - 2026-06-24
+
+Historical snapshot retained for audit context; it is superseded by the
+2026-06-26 runtime snapshot above.
 
 TEE-24 local collector recovery status:
 
@@ -120,11 +160,11 @@ TEE-24 local collector recovery status:
   old rows.
 - TEE-8 adds `backend/scripts/execution_realism_report.py`, a read-only report
   over paper trades, source signal links, quote snapshots, and manual fill
-  metadata. Current backend-created snapshot result:
-  `status=INCOMPLETE_EXECUTION_EVIDENCE`, `total_trades=57`,
+  metadata. Latest backend-created snapshot result:
+  `status=INCOMPLETE_EXECUTION_EVIDENCE`, `total_trades=58`,
   `resolved_trades=53`, `complete_execution_count=0`,
-  `execution_completeness=0.0`, missing `source_link=57`,
-  `quote_snapshot=57`, `fill_metadata=57`, `idealized_pnl=207.88`, and
+  `execution_completeness=0.0`, missing `source_link=58`,
+  `quote_snapshot=57`, `fill_metadata=58`, `idealized_pnl=207.88`, and
   `execution_net_pnl=null`. Treat this as a promotion blocker, not as proof of
   executable edge.
 - TEE-9 wires execution realism into the read-only Go/No-Go evaluator.
@@ -181,9 +221,10 @@ chooses another priority:
    Maksym chooses data collection over math redesign. Backend API cycle,
    health/freshness endpoints, systemd templates, and 24/7 runbook are
    implemented. Current local runtime has a supervised dry-run scheduler loop
-   with `scheduler.fresh=true`, but health remains `degraded` until backup and
-   paper-accounting follow-ups are resolved. Live host installation and durable
-   forward collection are still open.
+   with `scheduler.fresh=true` and `backup.fresh=true`, but health remains
+   `degraded` until paper-accounting drift and current expired open paper rows
+   are resolved. Live host installation and durable forward collection are
+   still open.
 3. `GONOGO-01` - explicit real-money criteria before any execution mode
    expansion.
 

@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-06-24 (TEE-9 Go/No-Go execution evidence gate)
+- Последнее обновление: 2026-06-26 (Linear closure pass + local collector restore)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -33,29 +33,36 @@
 - 🔴 **CALIB-04 #79**: Gemini decision on whether to stop, redesign prior/pooling, or collect forward evidence
 - 🟡 **SCHED-01 / TEE-24 local**: repo-side scheduler готов; локальный dry-run
   scheduler loop восстановлен под `screen` без остановки backend listener.
-  `/api/scheduler-health.scheduler.fresh=true`, последний scheduler run
-  `2026-06-24T17:42:27.890049+00:00`, и run advanced across repeated 300s
-  intervals. Общий статус всё ещё `degraded`, потому что paper accounting
-  unreconciled (`bankroll_delta=-27.70`).
+  `/api/scheduler-health.scheduler.fresh=true`, последний verified scheduler
+  run `2026-06-26T17:47:08.769325+00:00` advanced across a 300-second loop
+  interval. Latest inspected cycle was dry-run with `markets_seen=72`,
+  `signals_seen=72`, `actionable=1`, `paper_trades_written=0`, `errors=[]`.
+  Общий статус всё ещё `degraded`, потому что paper accounting unreconciled
+  (`bankroll_delta=-27.70`) и текущие expired open rows требуют gated apply.
 - 🟡 **TEE-25 paper state**: summary diagnostics expose
-  `expired_open_count=0` after reviewed auto-resolve apply. Current live
-  summary: `open_count=4`, `resolved_count=53`,
+  current expired/open drift again after the June 19-June 26 rows aged.
+  Current live summary: `expired_open_count=4`, `open_count=5`,
+  `resolved_count=53`,
   `duplicate_open_group_count=1`, `duplicate_open_trade_count=2`,
+  `paper_bankroll=1172.48`, `expected_bankroll=1200.18`,
   `bankroll_delta=-27.70`. New duplicate open `(market_id, direction)` rows are
-  rejected at the API boundary; remaining duplicate opens are future-period
-  June 19-June 26 rows.
-- ✅ **TEE-26 backup snapshot**: local `POST /api/admin/duckdb-backup` now writes
+  rejected at the API boundary. Read-only auto-resolve preview returned
+  `resolved_count=4`, `skipped_count=1`, `voided_count=0`; no apply was
+  performed because mutating current DuckDB paper rows is a gated operator
+  decision.
+- 🟡 **TEE-26 backup snapshot**: local `POST /api/admin/duckdb-backup` now writes
   backend-owned DuckDB snapshots to `.scratch/backups` when
   `DUCKDB_BACKUP_DIR` is unset outside production. `/api/scheduler-health` now
   reports `backup.fresh=true` after a backup. `evaluate_gonogo.py
   --use-backend-backup` runs while the backend owns the live DB and currently
   returns `NO_GO` on 53 samples. Overall health remains `degraded` because
-  paper accounting is unreconciled.
+  paper accounting is unreconciled. A same-second backup path-collision
+  hardening is implemented locally but not committed/restarted yet.
 - 🟡 **TEE-20 accounting drift**: `paper_accounting_report.py
   --use-backend-backup` attributes the remaining `bankroll_delta=-27.70` to an
   unreconciled legacy/manual/deleted-row gap. Current rows imply
-  `expected_bankroll=1201.67` from `initial_bankroll + realized_pnl -
-  open_stakes`, while `paper_config` stores `1173.97`; without an immutable
+  `expected_bankroll=1200.18` from `initial_bankroll + realized_pnl -
+  open_stakes`, while `paper_config` stores `1172.48`; without an immutable
   paper ledger or deleted-row history the exact missing row/event cannot be
   proven. No repair was applied.
 - ✅ **TEE-5 manual fill evidence**: paper trades now carry optional manual
@@ -71,9 +78,10 @@
   `signal_quote_snapshots` while leaving old rows explicitly unlinked.
 - ✅ **TEE-8 execution realism report**: `execution_realism_report.py` is
   read-only and marks current paper evidence incomplete:
-  `total_trades=57`, `resolved_trades=53`, `complete_execution_count=0`,
-  `execution_completeness=0.0`, missing source/quote/fill metadata on all 57
-  rows, `idealized_pnl=207.88`, `execution_net_pnl=null`.
+  `total_trades=58`, `resolved_trades=53`, `complete_execution_count=0`,
+  `execution_completeness=0.0`, missing source links on all 58 rows, missing
+  fill metadata on all 58 rows, `quote_snapshot` missing on 57 rows,
+  `idealized_pnl=207.88`, `execution_net_pnl=null`.
 - ✅ **TEE-9 Go/No-Go execution gate**: `evaluate_gonogo.py` no longer promotes
   idealized paper entry prices. `GO` requires source signal links, bid/ask quote
   evidence, actual fill metadata and latency, execution completeness `>=95%`,
@@ -124,7 +132,7 @@
 | Фронтенд: BracketTable | ✅ Готово | p_model, edge, Kelly, direction |
 | Фронтенд: LiveCountBar | ✅ Готово | Прогресс + CI + time bar |
 | Фронтенд: AnalysisPanel | ✅ Готово | Probability bars + Recharts + BUY/SKIP |
-| Paper Trading | ⚠️ Degraded evidence mode | DuckDB + API + Dashboard + Paper BUY кнопка готовы; scheduler API cycle + health + systemd templates готовы. Локальный dry-run scheduler loop fresh под `screen`; backend backup is fresh after TEE-26. TEE-5 records paper-only manual fill metadata and TEE-6 links new paper trades to signal/quote evidence. Общий health остаётся `degraded`: TEE-20 attributes paper accounting drift to an unreconciled legacy gap (`bankroll_delta=-27.70`), summary reports 0 expired open rows and 1 future duplicate open group, paper trades не пишутся без `--apply`. |
+| Paper Trading | ⚠️ Degraded evidence mode | DuckDB + API + Dashboard + Paper BUY кнопка готовы; scheduler API cycle + health + systemd templates готовы. Локальный dry-run scheduler loop fresh под `screen`; backend backup is fresh after TEE-26. TEE-5 records paper-only manual fill metadata and TEE-6 links new paper trades to signal/quote evidence. Общий health остаётся `degraded`: TEE-20 attributes paper accounting drift to an unreconciled legacy gap (`bankroll_delta=-27.70`), summary reports 4 expired open rows and 1 duplicate open group, paper trades не пишутся без `--apply`. |
 | Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
 | CLOB book gates | ✅ Подключено | `/api/count-signals` fetches CLOB `/book` when `token_id` exists and uses OBI/VAMP/spread/depth/slippage gates without order execution; new calls persist bounded bid/ask quote evidence or explicit missing-book reason in `signal_quote_snapshots` |
 | Policy gate validation | ⚠️ Insufficient execution data | `policy_grid_search.py`: train=40/validation=13/OOS=14, but current historical fixture has no explicit bid/ask rows, so PnL/trade validation is blocked instead of simulated from midpoint-only prices |

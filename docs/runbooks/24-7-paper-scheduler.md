@@ -364,7 +364,9 @@ For local development, if `DUCKDB_BACKUP_DIR` is unset and `ENVIRONMENT` is not
 production, the backend backup route writes snapshots under `.scratch/backups`.
 Production must set `DUCKDB_BACKUP_DIR` explicitly. If the configured target is
 invalid or unwritable, `/api/admin/duckdb-backup` returns a structured 500 with
-the invalid path and an operator-readable message.
+the invalid path and an operator-readable message. Repeated backup triggers in
+the same second are serialized by the backend and receive unique snapshot
+filenames instead of failing on a path collision.
 
 For expired or duplicate open paper trades, start with the read-only preview:
 

@@ -135,9 +135,12 @@ def create_duckdb_backup(
     source_catalog = _primary_catalog_name(conn)
     target_dir = Path(backup_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
-    target_path = target_dir / f"{source_catalog}-{created_at:%Y%m%dT%H%M%SZ}.duckdb"
-    if target_path.exists():
-        raise FileExistsError(f"DuckDB backup already exists: {target_path}")
+    target_stem = f"{source_catalog}-{created_at:%Y%m%dT%H%M%SZ}"
+    target_path = target_dir / f"{target_stem}.duckdb"
+    suffix = 1
+    while target_path.exists():
+        target_path = target_dir / f"{target_stem}-{suffix}.duckdb"
+        suffix += 1
 
     alias = "backup_db"
     attached = False
