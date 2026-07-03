@@ -57,6 +57,9 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
             market_close_date VARCHAR DEFAULT NULL,
             actual_bracket VARCHAR DEFAULT NULL,
             tweets_so_far INTEGER DEFAULT NULL,
+            resolved_count INTEGER DEFAULT NULL,
+            resolved_count_source VARCHAR DEFAULT NULL,
+            resolved_count_recorded_at TIMESTAMPTZ DEFAULT NULL,
             p_final FLOAT DEFAULT NULL,
             signal_recorded_at TIMESTAMPTZ DEFAULT NULL,
             quote_snapshot_id VARCHAR DEFAULT NULL,
@@ -77,6 +80,9 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS market_close_date VARCHAR DEFAULT NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS actual_bracket VARCHAR DEFAULT NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS tweets_so_far INTEGER DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS resolved_count INTEGER DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS resolved_count_source VARCHAR DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS resolved_count_recorded_at TIMESTAMPTZ DEFAULT NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS p_final FLOAT DEFAULT NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS signal_recorded_at TIMESTAMPTZ DEFAULT NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS quote_snapshot_id VARCHAR DEFAULT NULL")
@@ -129,8 +135,9 @@ def _trade_select_sql() -> str:
         SELECT id, market_id, bracket, direction, entry_price, size, p_model,
                p_market, kelly, bankroll_before, created_at, status,
                resolved_yes, pnl, question, period_label, market_close_date,
-               actual_bracket, tweets_so_far, p_final, event_slug,
-               signal_recorded_at, quote_snapshot_id,
+               actual_bracket, tweets_so_far, resolved_count,
+               resolved_count_source, resolved_count_recorded_at,
+               p_final, event_slug, signal_recorded_at, quote_snapshot_id,
                manual_opened_at, manual_submitted_at, manual_filled_at,
                intended_size, filled_size, actual_fill_price, fill_status,
                fill_failure_reason
@@ -153,18 +160,21 @@ def _serialize_trade(row: tuple) -> PaperTradeRecord:
     return PaperTradeRecord(
         id=row[0],
         market_id=row[1],
-        event_slug=row[20] if len(row) > 20 else None,
+        event_slug=row[23] if len(row) > 23 else None,
         bracket=row[2],
         question=row[14] or "",
         period_label=row[15] or "",
         market_close_date=row[16],
         actual_bracket=row[17] if len(row) > 17 else None,
         tweets_so_far=int(row[18]) if len(row) > 18 and row[18] is not None else None,
+        resolved_count=int(row[19]) if len(row) > 19 and row[19] is not None else None,
+        resolved_count_source=row[20] if len(row) > 20 else None,
+        resolved_count_recorded_at=_timestamp_to_utc_iso(row[21]) if len(row) > 21 else None,
         direction=row[3],
         entry_price=float(row[4]),
         size=float(row[5]),
         p_model=float(row[6]),
-        p_final=float(row[19]) if len(row) > 19 and row[19] is not None else None,
+        p_final=float(row[22]) if len(row) > 22 and row[22] is not None else None,
         p_market=float(row[7]),
         kelly=float(row[8]) if row[8] is not None else None,
         bankroll_before=float(row[9]),
@@ -172,16 +182,16 @@ def _serialize_trade(row: tuple) -> PaperTradeRecord:
         status=row[11],
         resolved_yes=row[12],
         pnl=float(row[13]) if row[13] is not None else None,
-        signal_recorded_at=_timestamp_to_utc_iso(row[21]) if len(row) > 21 else None,
-        quote_snapshot_id=row[22] if len(row) > 22 else None,
-        manual_opened_at=row[23] if len(row) > 23 else None,
-        manual_submitted_at=row[24] if len(row) > 24 else None,
-        manual_filled_at=row[25] if len(row) > 25 else None,
-        intended_size=float(row[26]) if len(row) > 26 and row[26] is not None else None,
-        filled_size=float(row[27]) if len(row) > 27 and row[27] is not None else None,
-        actual_fill_price=float(row[28]) if len(row) > 28 and row[28] is not None else None,
-        fill_status=row[29] if len(row) > 29 and row[29] else PaperTradeFillStatus.PENDING,
-        fill_failure_reason=row[30] if len(row) > 30 else None,
+        signal_recorded_at=_timestamp_to_utc_iso(row[24]) if len(row) > 24 else None,
+        quote_snapshot_id=row[25] if len(row) > 25 else None,
+        manual_opened_at=row[26] if len(row) > 26 else None,
+        manual_submitted_at=row[27] if len(row) > 27 else None,
+        manual_filled_at=row[28] if len(row) > 28 else None,
+        intended_size=float(row[29]) if len(row) > 29 and row[29] is not None else None,
+        filled_size=float(row[30]) if len(row) > 30 and row[30] is not None else None,
+        actual_fill_price=float(row[31]) if len(row) > 31 and row[31] is not None else None,
+        fill_status=row[32] if len(row) > 32 and row[32] else PaperTradeFillStatus.PENDING,
+        fill_failure_reason=row[33] if len(row) > 33 else None,
     )
 
 
@@ -747,7 +757,10 @@ def unresolve_paper_trade(
     db.execute(
         """
         UPDATE paper_trades
-        SET status = ?, resolved_yes = NULL, pnl = NULL, actual_bracket = NULL
+        SET status = ?, resolved_yes = NULL, pnl = NULL, actual_bracket = NULL,
+            resolved_count = NULL,
+            resolved_count_source = NULL,
+            resolved_count_recorded_at = NULL
         WHERE id = ?
         """,
         [PaperTradeStatus.OPEN.value, trade_id],
@@ -886,6 +899,7 @@ async def auto_resolve_paper_trades(
                             month_end,
                         )
                     monthly_count = monthly_count_cache[cache_key]
+                    resolved_count_recorded_at = datetime.now(timezone.utc)
                     parsed_bracket = _parse_trade_bracket(trade_bracket)
                     if parsed_bracket is not None:
                         resolved_yes = _is_count_in_bracket(
@@ -902,7 +916,11 @@ async def auto_resolve_paper_trades(
                             db.execute(
                                 """
                                 UPDATE paper_trades
-                                SET status = ?, resolved_yes = ?, pnl = ?, actual_bracket = ?, tweets_so_far = ?
+                                SET status = ?, resolved_yes = ?, pnl = ?,
+                                    actual_bracket = ?, tweets_so_far = ?,
+                                    resolved_count = ?,
+                                    resolved_count_source = ?,
+                                    resolved_count_recorded_at = ?
                                 WHERE id = ?
                                 """,
                                 [
@@ -911,6 +929,9 @@ async def auto_resolve_paper_trades(
                                     pnl,
                                     actual_bracket,
                                     monthly_count,
+                                    monthly_count,
+                                    "xtracker_period_count",
+                                    resolved_count_recorded_at,
                                     trade_id,
                                 ],
                             )
@@ -938,6 +959,8 @@ async def auto_resolve_paper_trades(
                                 "period_end": month_end.isoformat(),
                                 "period_label": period_label,
                                 "tweets_so_far": monthly_count,
+                                "resolved_count_source": "xtracker_period_count",
+                                "resolved_count_recorded_at": resolved_count_recorded_at.isoformat(),
                             }
                         )
                         continue

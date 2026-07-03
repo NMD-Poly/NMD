@@ -372,10 +372,20 @@ CREATE TABLE paper_trades (
   bankroll_before FLOAT,
   resolved_yes BOOLEAN,
   pnl FLOAT,
+  actual_bracket TEXT,
+  tweets_so_far INTEGER,
+  resolved_count INTEGER,
+  resolved_count_source TEXT,
+  resolved_count_recorded_at TIMESTAMPTZ,
   created_at TIMESTAMP,
   resolved_at TIMESTAMP
 );
 ```
+
+Paper-trade resolved count semantics:
+
+- `actual_bracket` is bracket-level resolution evidence and can come from local winning paper rows or event-level Gamma fallback.
+- `resolved_count`, `resolved_count_source`, and `resolved_count_recorded_at` are nullable exact close-count evidence. They are populated only when the resolver has an exact count source, currently the XTracker period-count auto-resolve path. Bracket-only/manual/Gamma-resolved legacy rows remain null and must not be treated as exact-count proof.
 
 ### TTL кешей
 - Цены рынков: 2 минуты

@@ -127,7 +127,10 @@ def _write_evidence_db(path: Path, *, resolved_count: int = 2) -> None:
                 p_final FLOAT,
                 p_market FLOAT,
                 created_at TIMESTAMP,
-                actual_bracket VARCHAR
+                actual_bracket VARCHAR,
+                resolved_count INTEGER,
+                resolved_count_source VARCHAR,
+                resolved_count_recorded_at TIMESTAMPTZ
             )
             """
         )
@@ -135,14 +138,16 @@ def _write_evidence_db(path: Path, *, resolved_count: int = 2) -> None:
             """
             INSERT INTO paper_trades
               (id, direction, status, resolved_yes, pnl, p_model, p_final,
-               p_market, created_at, actual_bracket)
+               p_market, created_at, actual_bracket, resolved_count,
+               resolved_count_source, resolved_count_recorded_at)
             VALUES
               ('p1', 'YES', 'resolved', TRUE, 10.0, 0.70, 0.65, 0.50,
-               '2026-06-01 00:00:00', '0-99'),
+               '2026-06-01 00:00:00', '0-99', 54, 'xtracker_period_count',
+               '2026-06-01 00:10:00+00'),
               ('p2', 'NO', 'resolved', FALSE, 5.0, 0.30, 0.35, 0.50,
-               '2026-06-02 00:00:00', '100+'),
+               '2026-06-02 00:00:00', '100+', NULL, NULL, NULL),
               ('p3', 'YES', 'open', NULL, NULL, 0.60, 0.55, 0.45,
-               '2026-06-03 00:00:00', NULL)
+               '2026-06-03 00:00:00', NULL, NULL, NULL, NULL)
             """
         )
         for idx in range(3, resolved_count + 1):
@@ -150,10 +155,11 @@ def _write_evidence_db(path: Path, *, resolved_count: int = 2) -> None:
                 """
                 INSERT INTO paper_trades
                   (id, direction, status, resolved_yes, pnl, p_model, p_final,
-                   p_market, created_at, actual_bracket)
+                   p_market, created_at, actual_bracket, resolved_count,
+                   resolved_count_source, resolved_count_recorded_at)
                 VALUES
                   (?, 'YES', 'resolved', TRUE, 1.0, 0.70, 0.65, 0.50,
-                   '2026-06-02 00:00:00', '0-99')
+                   '2026-06-02 00:00:00', '0-99', NULL, NULL, NULL)
                 """,
                 [f"p-extra-{idx}"],
             )
@@ -253,6 +259,7 @@ def test_build_report_flags_bid_ask_and_paper_evidence_gaps(tmp_path: Path) -> N
     assert "Checkpoint bid/ask snapshots: **0/3** explicit" in report
     assert "Historical execution/PnL replay remains blocked" in report
     assert "Resolved paper trades: **2** / target **50**" in report
+    assert "Resolved exact close counts: **1/2** timestamped" in report
     assert "Quote snapshots: **2** total, **1** ok, **1** missing" in report
     assert "Quote missing reasons: `book_unavailable=1`" in report
     assert "Quote snapshots with explicit bid/ask: **1/2**" in report

@@ -358,6 +358,9 @@ class PaperTradeRecord(BaseModel):
     market_close_date: str | None = None
     actual_bracket: str | None = None
     tweets_so_far: int | None = None
+    resolved_count: int | None = None
+    resolved_count_source: str | None = None
+    resolved_count_recorded_at: str | None = None
     direction: PaperTradeDirection
     entry_price: float
     size: float

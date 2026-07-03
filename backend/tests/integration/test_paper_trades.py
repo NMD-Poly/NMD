@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import duckdb
 import pytest
@@ -882,6 +882,11 @@ def test_auto_resolve_missing_monthly_market_uses_period_count(
     resolved_by_id = {trade["id"]: trade for trade in resolved.json()}
     assert resolved_by_id[trade_id]["resolved_yes"] is True
     assert resolved_by_id[trade_id]["tweets_so_far"] == 829
+    assert resolved_by_id[trade_id]["resolved_count"] == 829
+    assert resolved_by_id[trade_id]["resolved_count_source"] == "xtracker_period_count"
+    resolved_count_recorded_at = resolved_by_id[trade_id]["resolved_count_recorded_at"]
+    assert resolved_count_recorded_at is not None
+    assert datetime.fromisoformat(resolved_count_recorded_at).tzinfo is not None
 
 
 def test_parse_period_end_date_from_label() -> None:

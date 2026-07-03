@@ -95,6 +95,8 @@ class DuckDBProfile:
     paper_trades_resolved: int = 0
     paper_trades_open: int = 0
     paper_trades_pnl: float = 0.0
+    paper_trades_resolved_exact_count: int = 0
+    paper_trades_resolved_exact_count_timestamped: int = 0
     decisions_total: int = 0
     decisions_resolved: int = 0
     scheduler_runs: int = 0
@@ -428,6 +430,7 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
 
         paper_total = paper_resolved = paper_open = 0
         paper_pnl = 0.0
+        paper_exact_count = paper_exact_count_timestamped = 0
         if "paper_trades" in tables:
             paper_cols = _columns(conn, "paper_trades")
             paper_total = _count(conn, "paper_trades")
@@ -436,6 +439,26 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
                 paper_open = _count_where(conn, "paper_trades", "status = 'open'")
             if "pnl" in paper_cols:
                 paper_pnl = _sum_pnl(conn)
+            if {"resolved_count", "resolved_count_source"} <= paper_cols:
+                paper_exact_count = _count_where(
+                    conn,
+                    "paper_trades",
+                    "status = 'resolved' "
+                    "AND resolved_count IS NOT NULL "
+                    "AND resolved_count_source IS NOT NULL",
+                )
+            if (
+                {"resolved_count", "resolved_count_source", "resolved_count_recorded_at"}
+                <= paper_cols
+            ):
+                paper_exact_count_timestamped = _count_where(
+                    conn,
+                    "paper_trades",
+                    "status = 'resolved' "
+                    "AND resolved_count IS NOT NULL "
+                    "AND resolved_count_source IS NOT NULL "
+                    "AND resolved_count_recorded_at IS NOT NULL",
+                )
 
         decisions_total = decisions_resolved = 0
         if "decisions" in tables:
@@ -478,6 +501,8 @@ def _profile_duckdb(db_path: Path) -> DuckDBProfile:
             paper_trades_resolved=paper_resolved,
             paper_trades_open=paper_open,
             paper_trades_pnl=paper_pnl,
+            paper_trades_resolved_exact_count=paper_exact_count,
+            paper_trades_resolved_exact_count_timestamped=paper_exact_count_timestamped,
             decisions_total=decisions_total,
             decisions_resolved=decisions_resolved,
             scheduler_runs=scheduler_runs,
@@ -722,6 +747,13 @@ def build_report(
     lines.append(
         f"- Resolved paper trades: **{duckdb_profile.paper_trades_resolved}** / target "
         f"**{PAPER_EVIDENCE_TARGET}**"
+    )
+    lines.append(
+        "- Resolved exact close counts: "
+        f"**{duckdb_profile.paper_trades_resolved_exact_count_timestamped}/"
+        f"{duckdb_profile.paper_trades_resolved}** timestamped; count/source rows "
+        f"**{duckdb_profile.paper_trades_resolved_exact_count}/"
+        f"{duckdb_profile.paper_trades_resolved}**"
     )
     lines.append(f"- Paper PnL recorded: **${duckdb_profile.paper_trades_pnl:,.2f}**")
     lines.append(
