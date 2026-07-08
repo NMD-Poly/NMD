@@ -91,6 +91,12 @@
   while same-strategy duplicates are skipped explicitly. This reuses existing
   count-signal gates and still refuses `EXECUTION_MODE=AUTO`; it does not add
   repricing exits, reports, UI, real-money execution, or formula changes.
+- ✅ **TEE-107 auto-paper operating gate docs local**: runbook/TDD now separate
+  `gap_repricing` dry-run evidence, controlled paper apply, repricing exit
+  monitor, repricing report, and live-money states. Docs preserve the current
+  hard gates: no stale scheduler, no unreviewed apply loop, no missing quote
+  evidence, no live approval from ordinary paper PnL, no `EXECUTION_MODE=AUTO`,
+  and no wallet/signing/order path.
 - ✅ **TEE-8 execution realism report**: `execution_realism_report.py` is
   read-only and marks current paper evidence incomplete:
   `total_trades=58`, `resolved_trades=53`, `complete_execution_count=0`,

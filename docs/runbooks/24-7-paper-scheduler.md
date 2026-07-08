@@ -15,6 +15,33 @@ runbook.
   BUYs and reports positive net PnL after fees, spread, slippage, and policy
   diagnostics.
 
+## Gap/Repricing Paper Experiment Gate
+
+The `gap_repricing` path is an auto-paper experiment inside Mode B. It is not a
+live-trading mode and it is not evidence of profitability by itself.
+
+Keep the states separate:
+
+| State | Allowed behavior | Required signal |
+|---|---|---|
+| Dry-run | Scheduler records count-signal and manual-execution journal evidence only. No paper positions are created. | `/api/scheduler-health.scheduler.fresh=true`; no scheduler errors; strategy metadata persisted in dry-run journal rows. |
+| Controlled paper apply | Scheduler may create virtual `paper_trades` rows with `strategy_id=gap_repricing` only after paper-state and backup preflight pass. | TEE-35 accepted; fresh backend backup; no unresolved expired rows unless explicitly accepted; paper accounting risk documented. |
+| Repricing exit monitor | Scheduler may virtually close only `gap_repricing` paper rows when a pre-registered exit rule fires and fresh quote evidence exists. | TEE-104 accepted; exit trigger thresholds reviewed; stale or missing quote evidence blocks close. |
+| Repricing report | Read-only report may compare completed round trips after costs and evidence completeness checks. | TEE-105 accepted; entry and exit quote evidence completeness >= 95%; no live approval result. |
+| Live money | Out of scope for this runbook. | Separate Gemini/math review, Maksym approval, live execution implementation, and live runbook. |
+
+Do not start a controlled `--apply` loop for `gap_repricing` while scheduler
+health is stale, backup freshness is false, paper accounting is unreconciled
+without an explicit operator decision, or execution evidence completeness is
+still `0.0`. Do not treat idealized paper PnL, midpoint-only prices, or
+hold-to-resolution `pnl` as repricing proof. Repricing promotion must use the
+separate repricing round-trip report, not the normal hold-to-resolution
+Go/No-Go result.
+
+The hard stop-points remain: no automated exchange order execution, no wallet or
+signing path, no `EXECUTION_MODE=AUTO`, no formula or `rate_model.py` changes,
+and no production apply-mode change without explicit approval.
+
 ## Prior Local Audit Caveat
 
 Read-only audit on 2026-06-21 found a live backend but no fresh continuous

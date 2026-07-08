@@ -29,6 +29,7 @@ A code bug can break the app. A calibration bug can lose money. Tests must cover
 | Offline candidate math | Prior/pooling candidates without runtime promotion | `PYTHONPATH=. python3 backend/scripts/offline_candidate_math.py` |
 | Go/No-Go | Paper-only promotion gate with execution evidence | Offline: `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py`; while backend is live: `PYTHONPATH=. python3 backend/scripts/evaluate_gonogo.py --use-backend-backup` |
 | Real-money readiness gate | Blocks real-money mode unless Process, System, Evidence, Gemini review, and Maksym approval statuses are all present | `PYTHONPATH=. python3 -m pytest backend/tests/unit/test_readiness_policy.py backend/tests/integration/test_readiness_gate.py -q`; `cd frontend && npm run test -- ReadinessGatePanel.test.tsx` |
+| Gap/repricing paper gate | Separates `gap_repricing` round-trip evidence from ordinary hold-to-resolution paper PnL | Until the report exists: scheduler and paper-trade contract tests plus runbook checks. After TEE-105: `PYTHONPATH=. python3 -m pytest backend/tests/unit/test_repricing_paper_report.py backend/tests/integration/test_trading_readiness.py -q` |
 | Frontend typecheck | TypeScript contract safety | `cd frontend && npx tsc --noEmit` |
 | Live calibration | Real BUY/SKIP outcomes and PnL | weekly DuckDB / dashboard review |
 
@@ -83,6 +84,10 @@ Current baseline from local verification:
 - Decision resolution updates outcome and PnL summary.
 - `GET /api/signal-history` returns the latest p_model/p_market samples for a bracket.
 - Paper-trade routes open, resolve, unresolve, delete, summarize, and auto-resolve virtual positions.
+- Paper auto-trading evidence must preserve strategy metadata across the full
+  dry-run/apply path: scheduler candidate evidence, manual-execution journal
+  rows, and `paper_trades` rows must carry `strategy_id` and `entry_reason`
+  when testing `gap_repricing`.
 - External API failures return clear errors or fallback states.
 - Closed or non-accepting Polymarket sub-brackets return read-only status and never produce actionable count signals.
 - CLOB book failures, thin books, and high slippage block actionable count signals while preserving model diagnostics.
@@ -116,6 +121,21 @@ The model is not considered profitable until live outcomes pass these gates:
 - results remain positive across at least 4 weeks, not one lucky event cluster.
 
 If any gate fails, reduce or pause live sizing and continue paper/live-micro logging.
+
+For the `gap_repricing` auto-paper experiment, ordinary hold-to-resolution
+paper PnL is not enough. Promotion discussion requires a separate repricing
+round-trip report that:
+
+- counts only `strategy_id="gap_repricing"` rows with explicit entry and exit
+  evidence;
+- fails closed when entry or exit quote evidence is missing or stale;
+- marks midpoint-only fallback evidence as incomplete;
+- computes round-trip PnL after fees, spread/slippage assumptions, and manual
+  execution delay;
+- requires entry and exit quote evidence completeness `>= 95%`;
+- requires positive market-level bootstrap lower bound and acceptable outlier
+  sensitivity;
+- returns at most `GO_FOR_REVIEW`, never live-money approval.
 
 ## 5. Backtest Discipline
 
