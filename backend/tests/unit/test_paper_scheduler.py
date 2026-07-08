@@ -101,11 +101,15 @@ async def test_paper_scheduler_refuses_auto_execution_mode(monkeypatch: pytest.M
     async def signal(_market):
         raise AssertionError("signal provider must not run when AUTO mode is set")
 
+    async def existing_open():
+        raise AssertionError("open-trade provider must not run when AUTO mode is set")
+
     with pytest.raises(RuntimeError, match="paper scheduler requires EXECUTION_MODE"):
         await run_paper_scheduler_cycle(
             dry_run=False,
             market_provider=markets,
             signal_provider=signal,
+            existing_open_provider=existing_open,
         )
 
 
@@ -159,6 +163,8 @@ async def test_paper_scheduler_dry_run_collects_candidates_without_writing() -> 
             "market_id": "m1",
             "bracket": "40-65",
             "direction": "YES",
+            "strategy_id": "gap_repricing",
+            "entry_reason": "gap_entry",
             "signal_time": "2026-06-26T18:45:00+00:00",
             "p_final": 0.65,
             "p_market": 0.5,
@@ -229,6 +235,8 @@ async def test_paper_scheduler_writes_paper_payload_and_resolves() -> None:
     assert writes[0]["p_final"] == 0.65
     assert writes[0]["signal_recorded_at"] == "2026-06-24T18:10:00+00:00"
     assert writes[0]["quote_snapshot_id"] == "quote-snapshot-1"
+    assert writes[0]["strategy_id"] == "gap_repricing"
+    assert writes[0]["entry_reason"] == "gap_entry"
 
 
 def test_build_count_signal_payload_matches_backend_contract() -> None:
@@ -265,6 +273,41 @@ def test_build_count_signal_payload_matches_backend_contract() -> None:
         "resolved": False,
         "is_tradable": True,
         "bankroll": 777.0,
+    }
+
+
+@pytest.mark.asyncio
+async def test_backend_fetch_open_trade_keys_defaults_missing_strategy_id() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.path == "/api/paper-trades"
+        assert request.url.params["status"] == "open"
+        return httpx.Response(
+            200,
+            json=[
+                {"market_id": "legacy-missing", "direction": "YES"},
+                {"market_id": "legacy-null", "direction": "NO", "strategy_id": None},
+                {
+                    "market_id": "gap-open",
+                    "direction": "YES",
+                    "strategy_id": "gap_repricing",
+                },
+            ],
+        )
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as http_client:
+        api = SchedulerBackendClient(
+            base_url="http://backend.test/api",
+            api_key="scheduler-key",
+            http_client=http_client,
+        )
+        keys = await api.fetch_open_trade_keys()
+
+    assert keys == {
+        ("legacy-missing", "YES", "count_signal_hold_to_resolution"),
+        ("legacy-null", "NO", "count_signal_hold_to_resolution"),
+        ("gap-open", "YES", "gap_repricing"),
     }
 
 
@@ -364,6 +407,8 @@ async def test_backend_scheduler_cycle_uses_backend_api_boundary() -> None:
             "market_close_date": "2026-06-08T16:00:00Z",
             "tweets_so_far": 8,
             "direction": "NO",
+            "strategy_id": "gap_repricing",
+            "entry_reason": "gap_entry",
             "entry_price": 0.5,
             "size": 20.0,
             "p_model": 0.7,
@@ -466,6 +511,8 @@ async def test_backend_scheduler_dry_run_records_manual_execution_journal() -> N
     assert journal_payloads[0]["mode"] == "dry_run"
     assert journal_payloads[0]["market_id"] == "m1"
     assert journal_payloads[0]["quote_snapshot_id"] == "quote-backend-dry-run"
+    assert journal_payloads[0]["strategy_id"] == "gap_repricing"
+    assert journal_payloads[0]["entry_reason"] == "gap_entry"
     assert journal_payloads[0]["bankroll"] == 777.0
     assert [request.url.path for request in requests] == [
         "/api/markets",
@@ -762,7 +809,7 @@ async def test_backend_scheduler_skips_backup_refresh_when_backup_is_fresh() -> 
 
 
 @pytest.mark.asyncio
-async def test_paper_scheduler_skips_already_open_market_direction() -> None:
+async def test_paper_scheduler_skips_already_open_gap_repricing_market_direction() -> None:
     writes: list[dict] = []
 
     async def markets():
@@ -788,7 +835,7 @@ async def test_paper_scheduler_skips_already_open_market_direction() -> None:
         writes.append(payload)
 
     async def existing_open():
-        return {("m1", "YES")}
+        return {("m1", "YES", "gap_repricing")}
 
     result = await run_paper_scheduler_cycle(
         dry_run=False,
@@ -800,8 +847,52 @@ async def test_paper_scheduler_skips_already_open_market_direction() -> None:
 
     assert result.actionable == 0
     assert result.paper_trades_written == 0
-    assert result.skipped_reasons == {"already_open": 1}
+    assert result.skipped_reasons == {"already_open_gap_repricing": 1}
     assert writes == []
+
+
+@pytest.mark.asyncio
+async def test_paper_scheduler_legacy_open_default_strategy_does_not_block_gap_repricing() -> None:
+    writes: list[dict] = []
+
+    async def markets():
+        return [_market("m1")]
+
+    async def signal(_market):
+        return FakeSignal(
+            market_id="m1",
+            question="q",
+            p_model=0.7,
+            p_final=0.65,
+            p_market=0.5,
+            direction="YES",
+            is_actionable=True,
+            size_final=25.0,
+            recommended_size=30.0,
+            kelly_fraction=0.03,
+            tweets_so_far=10,
+            blocked_reasons=[],
+        )
+
+    async def writer(payload):
+        writes.append(payload)
+
+    async def existing_open():
+        return {("m1", "YES", "count_signal_hold_to_resolution")}
+
+    result = await run_paper_scheduler_cycle(
+        dry_run=False,
+        market_provider=markets,
+        signal_provider=signal,
+        paper_trade_writer=writer,
+        existing_open_provider=existing_open,
+    )
+
+    assert result.actionable == 1
+    assert result.paper_trades_written == 1
+    assert result.skipped_reasons == {}
+    assert writes[0]["strategy_id"] == "gap_repricing"
+    assert writes[0]["entry_reason"] == "gap_entry"
 
 
 @pytest.mark.asyncio

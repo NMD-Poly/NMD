@@ -53,6 +53,8 @@ class ManualExecutionJournalCreate(BaseModel):
     collection_run_id: str | None = None
     mode: str = "dry_run"
     market_id: str
+    strategy_id: str = "count_signal_hold_to_resolution"
+    entry_reason: str | None = None
     bracket: str
     direction: str
     signal_time: str
@@ -207,13 +209,14 @@ def record_manual_execution_journal(
     db.execute(
         """
         INSERT INTO manual_execution_journal (
-            id, collection_run_id, created_at, mode, market_id, bracket, direction, signal_time,
-            p_final, p_market, edge, quote_snapshot_id, opened_at, submitted_at,
-            simulated_filled_at, latency_seconds, intended_price, fill_price,
-            slippage, bankroll, per_trade_cap, exposure_cap, loss_limit_status,
-            decision_reason, blockers, missing_data_reasons
+            id, collection_run_id, created_at, mode, market_id, strategy_id,
+            entry_reason, bracket, direction, signal_time, p_final, p_market,
+            edge, quote_snapshot_id, opened_at, submitted_at, simulated_filled_at,
+            latency_seconds, intended_price, fill_price, slippage, bankroll,
+            per_trade_cap, exposure_cap, loss_limit_status, decision_reason,
+            blockers, missing_data_reasons
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         [
             journal_id,
@@ -221,6 +224,8 @@ def record_manual_execution_journal(
             created_at,
             body.mode,
             body.market_id,
+            body.strategy_id,
+            body.entry_reason,
             body.bracket,
             body.direction,
             body.signal_time,

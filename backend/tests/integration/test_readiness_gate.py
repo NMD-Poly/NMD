@@ -194,6 +194,8 @@ def test_manual_execution_journal_endpoint_records_process_evidence(
         "exposure_cap": 20.0,
         "loss_limit_status": "paper_only",
         "decision_reason": "actionable_signal",
+        "strategy_id": "gap_repricing",
+        "entry_reason": "gap_entry",
         "blockers": "[]",
         "missing_data_reasons": "[]",
         "collection_run_id": "collection-run-journal-1",
@@ -206,10 +208,14 @@ def test_manual_execution_journal_endpoint_records_process_evidence(
 
     db = app.dependency_overrides[get_db]()
     row = db.execute(
-        "SELECT collection_run_id FROM manual_execution_journal WHERE market_id = ?",
+        """
+        SELECT collection_run_id, strategy_id, entry_reason
+        FROM manual_execution_journal
+        WHERE market_id = ?
+        """,
         ["m1"],
     ).fetchone()
-    assert row == ("collection-run-journal-1",)
+    assert row == ("collection-run-journal-1", "gap_repricing", "gap_entry")
 
     readiness_resp = client.get("/api/admin/trading-readiness")
     assert readiness_resp.status_code == 200

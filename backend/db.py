@@ -354,6 +354,13 @@ def ensure_manual_execution_journal_table(conn: duckdb.DuckDBPyConnection) -> No
     )
     conn.execute("ALTER TABLE manual_execution_journal ADD COLUMN IF NOT EXISTS mode TEXT")
     conn.execute("ALTER TABLE manual_execution_journal ADD COLUMN IF NOT EXISTS market_id TEXT")
+    conn.execute(
+        "ALTER TABLE manual_execution_journal ADD COLUMN IF NOT EXISTS strategy_id TEXT DEFAULT 'count_signal_hold_to_resolution'"
+    )
+    conn.execute(
+        "UPDATE manual_execution_journal SET strategy_id = 'count_signal_hold_to_resolution' WHERE strategy_id IS NULL"
+    )
+    conn.execute("ALTER TABLE manual_execution_journal ADD COLUMN IF NOT EXISTS entry_reason TEXT")
     conn.execute("ALTER TABLE manual_execution_journal ADD COLUMN IF NOT EXISTS bracket TEXT")
     conn.execute("ALTER TABLE manual_execution_journal ADD COLUMN IF NOT EXISTS direction TEXT")
     conn.execute("ALTER TABLE manual_execution_journal ADD COLUMN IF NOT EXISTS signal_time TIMESTAMPTZ")

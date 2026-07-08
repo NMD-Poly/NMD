@@ -1,7 +1,7 @@
 # STATE.md — Текущее состояние проекта
 
 ## Мета
-- Последнее обновление: 2026-06-26 (Linear closure pass + local collector restore)
+- Последнее обновление: 2026-07-08 (TEE-103 local gap-repricing scheduler support)
 - Владелец: Максым
 - Текущая фаза: **Активная торговля / Режим B**
 
@@ -76,6 +76,21 @@
   paper scheduler pass them into new paper trades. `paper_trades` stores both
   as nullable legacy-safe link fields, enabling joins to `signal_history` and
   `signal_quote_snapshots` while leaving old rows explicitly unlinked.
+- ✅ **TEE-102 paper strategy/exit schema local**: `paper_trades` now stores
+  `strategy_id`, `entry_reason`, virtual exit evidence, and `round_trip_pnl`.
+  Legacy rows default to `count_signal_hold_to_resolution`; duplicate open
+  guards now apply per `(market_id, direction, strategy_id)`. This does not
+  enable scheduler gap entries, repricing exits, real-money execution, or any
+  formula change.
+- ✅ **TEE-103 gap-repricing scheduler support local**: paper scheduler
+  candidates, persisted dry-run manual-execution journal rows, and apply
+  payloads now carry `strategy_id=gap_repricing` and
+  `entry_reason=gap_entry`. Existing open trade checks now use
+  `(market_id, direction, strategy_id)` so legacy
+  hold-to-resolution rows do not block bounded gap-repricing paper candidates,
+  while same-strategy duplicates are skipped explicitly. This reuses existing
+  count-signal gates and still refuses `EXECUTION_MODE=AUTO`; it does not add
+  repricing exits, reports, UI, real-money execution, or formula changes.
 - ✅ **TEE-8 execution realism report**: `execution_realism_report.py` is
   read-only and marks current paper evidence incomplete:
   `total_trades=58`, `resolved_trades=53`, `complete_execution_count=0`,
@@ -132,7 +147,7 @@
 | Фронтенд: BracketTable | ✅ Готово | p_model, edge, Kelly, direction |
 | Фронтенд: LiveCountBar | ✅ Готово | Прогресс + CI + time bar |
 | Фронтенд: AnalysisPanel | ✅ Готово | Probability bars + Recharts + BUY/SKIP |
-| Paper Trading | ⚠️ Degraded evidence mode | DuckDB + API + Dashboard + Paper BUY кнопка готовы; scheduler API cycle + health + systemd templates готовы. Локальный dry-run scheduler loop fresh под `screen`; backend backup is fresh after TEE-26. TEE-5 records paper-only manual fill metadata and TEE-6 links new paper trades to signal/quote evidence. Общий health остаётся `degraded`: TEE-20 attributes paper accounting drift to an unreconciled legacy gap (`bankroll_delta=-27.70`), summary reports 4 expired open rows and 1 duplicate open group, paper trades не пишутся без `--apply`. |
+| Paper Trading | ⚠️ Degraded evidence mode | DuckDB + API + Dashboard + Paper BUY кнопка готовы; scheduler API cycle + health + systemd templates готовы. Локальный dry-run scheduler loop fresh под `screen`; backend backup is fresh after TEE-26. TEE-5 records paper-only manual fill metadata, TEE-6 links new paper trades to signal/quote evidence, TEE-102 adds strategy/virtual-exit schema, and TEE-103 makes scheduler gap-repricing metadata/open-key handling strategy-aware. Общий health остаётся `degraded`: TEE-20 attributes paper accounting drift to an unreconciled legacy gap (`bankroll_delta=-27.70`), summary reports 4 expired open rows and 1 duplicate open group, paper trades не пишутся без `--apply`. |
 | Adams Gap | ⚠️ Реализован | Не подключён (нет volume feed) |
 | CLOB book gates | ✅ Подключено | `/api/count-signals` fetches CLOB `/book` when `token_id` exists and uses OBI/VAMP/spread/depth/slippage gates without order execution; new calls persist bounded bid/ask quote evidence or explicit missing-book reason in `signal_quote_snapshots` |
 | Policy gate validation | ⚠️ Insufficient execution data | `policy_grid_search.py`: train=40/validation=13/OOS=14, but current historical fixture has no explicit bid/ask rows, so PnL/trade validation is blocked instead of simulated from midpoint-only prices |

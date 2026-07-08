@@ -1,6 +1,6 @@
 # AI_CONTEXT.md - Current Agent Context
 
-Last updated: 2026-06-26
+Last updated: 2026-07-08
 Owner: Maksym
 Status: active
 
@@ -347,6 +347,23 @@ Important live gates include:
   across repeated 300-second screen-loop intervals. Overall scheduler health
   remains `degraded` until backup freshness and paper-accounting reconciliation
   are resolved.
+- 2026-07-07: TEE-102 added additive paper-trade strategy and virtual exit
+  evidence fields. `paper_trades` now defaults legacy rows to
+  `strategy_id='count_signal_hold_to_resolution'`, can serialize
+  `gap_repricing` entry/exit evidence, and rejects duplicate open positions per
+  `(market_id, direction, strategy_id)`. This is schema/API evidence only:
+  scheduler gap entries, repricing exits, reporting, and UI remain follow-up
+  slices, and ordinary hold-to-resolution `status`/`pnl` semantics are unchanged.
+- 2026-07-08: TEE-103 added bounded scheduler support for the
+  `gap_repricing` paper strategy. Scheduler candidates, dry-run journal rows,
+  persisted manual-execution journal rows, and paper-trade apply payloads now
+  carry `strategy_id='gap_repricing'` and `entry_reason='gap_entry'`;
+  open-position checks now key on
+  `(market_id, direction, strategy_id)` and default legacy/missing strategies to
+  `count_signal_hold_to_resolution`. This reuses existing count-signal
+  actionability, EV/Kelly/book/horizon gates and keeps `EXECUTION_MODE=AUTO`
+  refusal; it does not change trading math, enable exchange execution, add
+  repricing exits, or prove profitability.
 
 ## Validation Commands
 

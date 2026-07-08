@@ -234,6 +234,12 @@ class PaperTradeStatus(str, Enum):
     RESOLVED = "resolved"
 
 
+class PaperTradeExitStatus(str, Enum):
+    OPEN = "open"
+    CLOSED = "closed"
+    EXPIRED = "expired"
+
+
 class PaperTradeFillStatus(str, Enum):
     PENDING = "pending"
     OPENED = "opened"
@@ -251,6 +257,8 @@ class PaperTradeStatusFilter(str, Enum):
 class PaperTradeCreate(BaseModel):
     market_id: str
     event_slug: str | None = None
+    strategy_id: str = "count_signal_hold_to_resolution"
+    entry_reason: str | None = None
     bracket: str
     question: str = ""
     period_label: str = ""
@@ -273,6 +281,13 @@ class PaperTradeCreate(BaseModel):
     actual_fill_price: float | None = None
     fill_status: PaperTradeFillStatus = PaperTradeFillStatus.PENDING
     fill_failure_reason: str | None = None
+    exit_status: PaperTradeExitStatus = PaperTradeExitStatus.OPEN
+    exit_reason: str | None = None
+    exit_price: float | None = None
+    exit_signal_recorded_at: str | None = None
+    exit_quote_snapshot_id: str | None = None
+    exit_recorded_at: str | None = None
+    round_trip_pnl: float | None = None
 
     @field_validator("entry_price")
     @classmethod
@@ -318,6 +333,21 @@ class PaperTradeCreate(BaseModel):
             raise ValueError("actual_fill_price must be between 0 and 1")
         return v
 
+    @field_validator("exit_price")
+    @classmethod
+    def exit_price_valid(cls, v: float | None) -> float | None:
+        if v is not None and (v <= 0 or v >= 1):
+            raise ValueError("exit_price must be between 0 and 1")
+        return v
+
+    @field_validator("strategy_id")
+    @classmethod
+    def strategy_id_not_empty(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise ValueError("strategy_id cannot be empty")
+        return stripped
+
 
 class PaperTradeFillUpdate(BaseModel):
     manual_opened_at: str | None = None
@@ -352,6 +382,8 @@ class PaperTradeRecord(BaseModel):
     id: str
     market_id: str
     event_slug: str | None = None
+    strategy_id: str = "count_signal_hold_to_resolution"
+    entry_reason: str | None = None
     bracket: str
     question: str = ""
     period_label: str = ""
@@ -383,11 +415,19 @@ class PaperTradeRecord(BaseModel):
     actual_fill_price: float | None = None
     fill_status: PaperTradeFillStatus = PaperTradeFillStatus.PENDING
     fill_failure_reason: str | None = None
+    exit_status: PaperTradeExitStatus = PaperTradeExitStatus.OPEN
+    exit_reason: str | None = None
+    exit_price: float | None = None
+    exit_signal_recorded_at: str | None = None
+    exit_quote_snapshot_id: str | None = None
+    exit_recorded_at: str | None = None
+    round_trip_pnl: float | None = None
 
 
 class DuplicateOpenGroup(BaseModel):
     market_id: str
     direction: PaperTradeDirection
+    strategy_id: str = "count_signal_hold_to_resolution"
     open_count: int
 
 

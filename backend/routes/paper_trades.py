@@ -13,6 +13,7 @@ from backend.data.polymarket import fetch_event_actual_bracket, fetch_market_by_
 from backend.data.xtracker_count import fetch_tweet_count
 from backend.db import get_db
 from backend.models.schemas import (
+    PaperTradeExitStatus,
     PaperTradeCreate,
     PaperTradeDirection,
     PaperTradeFillStatus,
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BANKROLL = 1000.0
 BANKROLL_KEY = "paper_bankroll"
+DEFAULT_STRATEGY_ID = "count_signal_hold_to_resolution"
 VOID_MISSING_MARKET_AFTER = timedelta(days=7)
 AUTO_RESOLVE_PERIOD_GRACE = timedelta(hours=24)
 
@@ -40,6 +42,8 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
             id VARCHAR PRIMARY KEY,
             market_id VARCHAR NOT NULL,
             event_slug VARCHAR DEFAULT NULL,
+            strategy_id VARCHAR NOT NULL DEFAULT 'count_signal_hold_to_resolution',
+            entry_reason VARCHAR DEFAULT NULL,
             bracket VARCHAR NOT NULL,
             direction VARCHAR NOT NULL CHECK (direction IN ('YES', 'NO')),
             entry_price FLOAT NOT NULL,
@@ -70,12 +74,24 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
             filled_size FLOAT DEFAULT NULL,
             actual_fill_price FLOAT DEFAULT NULL,
             fill_status VARCHAR NOT NULL DEFAULT 'pending',
-            fill_failure_reason VARCHAR DEFAULT NULL
+            fill_failure_reason VARCHAR DEFAULT NULL,
+            exit_status VARCHAR NOT NULL DEFAULT 'open',
+            exit_reason VARCHAR DEFAULT NULL,
+            exit_price FLOAT DEFAULT NULL,
+            exit_signal_recorded_at TIMESTAMPTZ DEFAULT NULL,
+            exit_quote_snapshot_id VARCHAR DEFAULT NULL,
+            exit_recorded_at TIMESTAMPTZ DEFAULT NULL,
+            round_trip_pnl FLOAT DEFAULT NULL
         )
         """
     )
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS question VARCHAR DEFAULT ''")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS event_slug VARCHAR DEFAULT NULL")
+    db.execute(
+        "ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS strategy_id VARCHAR DEFAULT 'count_signal_hold_to_resolution'"
+    )
+    db.execute("UPDATE paper_trades SET strategy_id = ? WHERE strategy_id IS NULL", [DEFAULT_STRATEGY_ID])
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS entry_reason VARCHAR DEFAULT NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS period_label VARCHAR DEFAULT ''")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS market_close_date VARCHAR DEFAULT NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS actual_bracket VARCHAR DEFAULT NULL")
@@ -95,6 +111,14 @@ def _ensure_tables(db: duckdb.DuckDBPyConnection) -> None:
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS fill_status VARCHAR DEFAULT 'pending'")
     db.execute("UPDATE paper_trades SET fill_status = 'pending' WHERE fill_status IS NULL")
     db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS fill_failure_reason VARCHAR DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS exit_status VARCHAR DEFAULT 'open'")
+    db.execute("UPDATE paper_trades SET exit_status = 'open' WHERE exit_status IS NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS exit_reason VARCHAR DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS exit_price FLOAT DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS exit_signal_recorded_at TIMESTAMPTZ DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS exit_quote_snapshot_id VARCHAR DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS exit_recorded_at TIMESTAMPTZ DEFAULT NULL")
+    db.execute("ALTER TABLE paper_trades ADD COLUMN IF NOT EXISTS round_trip_pnl FLOAT DEFAULT NULL")
     db.execute(
         """
         CREATE TABLE IF NOT EXISTS paper_config (
@@ -140,7 +164,9 @@ def _trade_select_sql() -> str:
                p_final, event_slug, signal_recorded_at, quote_snapshot_id,
                manual_opened_at, manual_submitted_at, manual_filled_at,
                intended_size, filled_size, actual_fill_price, fill_status,
-               fill_failure_reason
+               fill_failure_reason, strategy_id, entry_reason, exit_status,
+               exit_reason, exit_price, exit_signal_recorded_at,
+               exit_quote_snapshot_id, exit_recorded_at, round_trip_pnl
         FROM paper_trades
     """
 
@@ -192,6 +218,15 @@ def _serialize_trade(row: tuple) -> PaperTradeRecord:
         actual_fill_price=float(row[31]) if len(row) > 31 and row[31] is not None else None,
         fill_status=row[32] if len(row) > 32 and row[32] else PaperTradeFillStatus.PENDING,
         fill_failure_reason=row[33] if len(row) > 33 else None,
+        strategy_id=row[34] if len(row) > 34 and row[34] else DEFAULT_STRATEGY_ID,
+        entry_reason=row[35] if len(row) > 35 else None,
+        exit_status=row[36] if len(row) > 36 and row[36] else PaperTradeExitStatus.OPEN,
+        exit_reason=row[37] if len(row) > 37 else None,
+        exit_price=float(row[38]) if len(row) > 38 and row[38] is not None else None,
+        exit_signal_recorded_at=_timestamp_to_utc_iso(row[39]) if len(row) > 39 else None,
+        exit_quote_snapshot_id=row[40] if len(row) > 40 else None,
+        exit_recorded_at=_timestamp_to_utc_iso(row[41]) if len(row) > 41 else None,
+        round_trip_pnl=float(row[42]) if len(row) > 42 and row[42] is not None else None,
     )
 
 
@@ -482,6 +517,7 @@ def _open_position_exists(
     *,
     market_id: str,
     direction: PaperTradeDirection,
+    strategy_id: str,
 ) -> bool:
     row = db.execute(
         """
@@ -490,9 +526,16 @@ def _open_position_exists(
         WHERE status = ?
           AND market_id = ?
           AND direction = ?
+          AND COALESCE(strategy_id, ?) = ?
         LIMIT 1
         """,
-        [PaperTradeStatus.OPEN.value, market_id, direction.value],
+        [
+            PaperTradeStatus.OPEN.value,
+            market_id,
+            direction.value,
+            DEFAULT_STRATEGY_ID,
+            strategy_id,
+        ],
     ).fetchone()
     return row is not None
 
@@ -518,22 +561,26 @@ def _expired_open_count(db: duckdb.DuckDBPyConnection, now: datetime) -> int:
 def _duplicate_open_groups(db: duckdb.DuckDBPyConnection) -> list[dict[str, str | int]]:
     rows = db.execute(
         """
-        SELECT market_id, direction, COUNT(*) AS open_count
-        FROM paper_trades
-        WHERE status = ?
-        GROUP BY market_id, direction
+        SELECT market_id, direction, strategy_id, COUNT(*) AS open_count
+        FROM (
+            SELECT market_id, direction, COALESCE(strategy_id, ?) AS strategy_id
+            FROM paper_trades
+            WHERE status = ?
+        ) AS normalized_open
+        GROUP BY market_id, direction, strategy_id
         HAVING COUNT(*) > 1
-        ORDER BY open_count DESC, market_id ASC, direction ASC
+        ORDER BY open_count DESC, market_id ASC, direction ASC, strategy_id ASC
         """,
-        [PaperTradeStatus.OPEN.value],
+        [DEFAULT_STRATEGY_ID, PaperTradeStatus.OPEN.value],
     ).fetchall()
     return [
         {
             "market_id": str(market_id),
             "direction": str(direction),
+            "strategy_id": str(strategy_id),
             "open_count": int(open_count),
         }
-        for market_id, direction, open_count in rows
+        for market_id, direction, strategy_id, open_count in rows
     ]
 
 
@@ -546,10 +593,15 @@ def create_paper_trade(
     bankroll = _get_bankroll(db)
     if body.size > bankroll:
         raise HTTPException(status_code=400, detail="paper bankroll is insufficient")
-    if _open_position_exists(db, market_id=body.market_id, direction=body.direction):
+    if _open_position_exists(
+        db,
+        market_id=body.market_id,
+        direction=body.direction,
+        strategy_id=body.strategy_id,
+    ):
         raise HTTPException(
             status_code=400,
-            detail="open paper trade already exists for this market and direction",
+            detail="open paper trade already exists for this market, direction, and strategy",
         )
     fill_metadata = _validate_fill_metadata_state(
         {
@@ -569,18 +621,23 @@ def create_paper_trade(
     db.execute(
         """
         INSERT INTO paper_trades
-          (id, market_id, event_slug, bracket, direction, entry_price, size, p_model,
+          (id, market_id, event_slug, strategy_id, entry_reason,
+           bracket, direction, entry_price, size, p_model,
            p_market, kelly, bankroll_before, created_at, status, question,
            period_label, market_close_date, tweets_so_far, p_final,
            signal_recorded_at, quote_snapshot_id,
            manual_opened_at, manual_submitted_at, manual_filled_at, intended_size,
-           filled_size, actual_fill_price, fill_status, fill_failure_reason)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           filled_size, actual_fill_price, fill_status, fill_failure_reason,
+           exit_status, exit_reason, exit_price, exit_signal_recorded_at,
+           exit_quote_snapshot_id, exit_recorded_at, round_trip_pnl)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         [
             trade_id,
             body.market_id,
             body.event_slug,
+            body.strategy_id,
+            body.entry_reason,
             body.bracket,
             body.direction.value,
             body.entry_price,
@@ -606,6 +663,13 @@ def create_paper_trade(
             fill_metadata["actual_fill_price"],
             fill_metadata["fill_status"],
             fill_metadata["fill_failure_reason"],
+            body.exit_status.value,
+            body.exit_reason,
+            body.exit_price,
+            body.exit_signal_recorded_at,
+            body.exit_quote_snapshot_id,
+            body.exit_recorded_at,
+            body.round_trip_pnl,
         ],
     )
     _set_bankroll(db, bankroll - body.size)

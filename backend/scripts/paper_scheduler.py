@@ -45,7 +45,11 @@ SignalProvider = Callable[[PolymarketMarket], Awaitable[SignalLike]]
 PaperTradeWriter = Callable[[dict], Awaitable[None]]
 DryRunJournalWriter = Callable[[dict], Awaitable[None]]
 AutoResolver = Callable[[], Awaitable[None]]
-ExistingOpenProvider = Callable[[], Awaitable[set[tuple[str, str]]]]
+ExistingOpenProvider = Callable[[], Awaitable[set[tuple[str, str, str]]]]
+
+DEFAULT_PAPER_STRATEGY_ID = "count_signal_hold_to_resolution"
+SCHEDULER_STRATEGY_ID = "gap_repricing"
+SCHEDULER_ENTRY_REASON = "gap_entry"
 
 
 @dataclass(frozen=True)
@@ -228,7 +232,7 @@ class SchedulerBackendClient:
         response.raise_for_status()
         return _signal_from_api(response.json())
 
-    async def fetch_open_trade_keys(self) -> set[tuple[str, str]]:
+    async def fetch_open_trade_keys(self) -> set[tuple[str, str, str]]:
         response = await self._client.get(
             self._url("paper-trades"),
             params={"status": "open"},
@@ -236,7 +240,11 @@ class SchedulerBackendClient:
         )
         response.raise_for_status()
         return {
-            (str(row["market_id"]), str(row["direction"]))
+            (
+                str(row["market_id"]),
+                str(row["direction"]),
+                str(row.get("strategy_id") or DEFAULT_PAPER_STRATEGY_ID),
+            )
             for row in response.json()
             if row.get("market_id") and row.get("direction")
         }
@@ -397,6 +405,8 @@ def _candidate_from_signal(market: PolymarketMarket, signal: SignalLike) -> Sche
         "blocked_reasons": list(signal.blocked_reasons),
         "tradeability": dict(signal.tradeability),
         "execution_mode": "paper_only",
+        "strategy_id": SCHEDULER_STRATEGY_ID,
+        "entry_reason": SCHEDULER_ENTRY_REASON,
     }
     return SchedulerCandidate(
         market_id=signal.market_id,
@@ -420,6 +430,8 @@ def _paper_payload(market: PolymarketMarket, signal: SignalLike, candidate: Sche
         "market_close_date": market.close_date,
         "tweets_so_far": candidate.tweets_so_far,
         "direction": candidate.direction,
+        "strategy_id": SCHEDULER_STRATEGY_ID,
+        "entry_reason": SCHEDULER_ENTRY_REASON,
         "entry_price": _entry_price(signal),
         "size": candidate.size,
         "p_model": signal.p_model,
@@ -462,6 +474,8 @@ def _journal_payload(
         "market_id": candidate.market_id,
         "bracket": _bracket_label(signal),
         "direction": candidate.direction,
+        "strategy_id": SCHEDULER_STRATEGY_ID,
+        "entry_reason": SCHEDULER_ENTRY_REASON,
         "signal_time": signal_time,
         "p_final": candidate.p_final,
         "p_market": candidate.p_market,
@@ -530,9 +544,10 @@ async def run_paper_scheduler_cycle(
             for reason in reasons:
                 skipped_reasons[reason] = skipped_reasons.get(reason, 0) + 1
             continue
-        trade_key = (candidate.market_id, candidate.direction)
+        trade_key = (candidate.market_id, candidate.direction, SCHEDULER_STRATEGY_ID)
         if trade_key in existing_open:
-            skipped_reasons["already_open"] = skipped_reasons.get("already_open", 0) + 1
+            reason = f"already_open_{SCHEDULER_STRATEGY_ID}"
+            skipped_reasons[reason] = skipped_reasons.get(reason, 0) + 1
             continue
         candidates.append(candidate)
         if not dry_run:

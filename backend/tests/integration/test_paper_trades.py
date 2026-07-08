@@ -53,6 +53,15 @@ def test_paper_trade_create_list_resolve_and_summary(client: TestClient) -> None
     created = create_resp.json()
     assert created["id"]
     assert created["status"] == "open"
+    assert created["strategy_id"] == "count_signal_hold_to_resolution"
+    assert created["entry_reason"] is None
+    assert created["exit_status"] == "open"
+    assert created["exit_reason"] is None
+    assert created["exit_price"] is None
+    assert created["exit_signal_recorded_at"] is None
+    assert created["exit_quote_snapshot_id"] is None
+    assert created["exit_recorded_at"] is None
+    assert created["round_trip_pnl"] is None
     assert created["tweets_so_far"] == 42
     assert created["bankroll_before"] == pytest.approx(1000.0)
 
@@ -60,6 +69,8 @@ def test_paper_trade_create_list_resolve_and_summary(client: TestClient) -> None
     assert list_resp.status_code == 200
     assert [trade["id"] for trade in list_resp.json()] == [created["id"]]
     assert list_resp.json()[0]["tweets_so_far"] == 42
+    assert list_resp.json()[0]["strategy_id"] == "count_signal_hold_to_resolution"
+    assert list_resp.json()[0]["exit_status"] == "open"
 
     summary_resp = client.get("/api/paper-trades/summary")
     assert summary_resp.status_code == 200
@@ -291,6 +302,72 @@ def test_paper_trade_links_to_signal_history_and_quote_snapshot(
     assert row[4] == pytest.approx(0.51)
 
 
+def test_gap_repricing_strategy_and_exit_evidence_serialize_through_api(
+    client: TestClient,
+) -> None:
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "gap-repricing-market",
+            "bracket": "40-65",
+            "direction": "YES",
+            "entry_price": 0.41,
+            "size": 25.0,
+            "p_model": 0.58,
+            "p_final": 0.61,
+            "p_market": 0.41,
+            "kelly": 0.03,
+            "strategy_id": "gap_repricing",
+            "entry_reason": "gap_entry",
+        },
+    )
+    assert create_resp.status_code == 200
+    created = create_resp.json()
+    assert created["strategy_id"] == "gap_repricing"
+    assert created["entry_reason"] == "gap_entry"
+    assert created["exit_status"] == "open"
+    assert created["round_trip_pnl"] is None
+
+    db = app.dependency_overrides[get_db]()
+    db.execute(
+        """
+        UPDATE paper_trades
+        SET exit_status = ?,
+            exit_reason = ?,
+            exit_price = ?,
+            exit_signal_recorded_at = ?,
+            exit_quote_snapshot_id = ?,
+            exit_recorded_at = ?,
+            round_trip_pnl = ?
+        WHERE id = ?
+        """,
+        [
+            "closed",
+            "profit_target",
+            0.55,
+            "2026-07-07T18:55:00+00:00",
+            "exit-quote-gap-1",
+            "2026-07-07T18:55:30+00:00",
+            8.5366,
+            created["id"],
+        ],
+    )
+
+    list_resp = client.get("/api/paper-trades", params={"status": "open"})
+
+    assert list_resp.status_code == 200
+    listed = list_resp.json()[0]
+    assert listed["strategy_id"] == "gap_repricing"
+    assert listed["entry_reason"] == "gap_entry"
+    assert listed["exit_status"] == "closed"
+    assert listed["exit_reason"] == "profit_target"
+    assert listed["exit_price"] == pytest.approx(0.55)
+    assert listed["exit_signal_recorded_at"].startswith("2026-07-07T18:55:00")
+    assert listed["exit_quote_snapshot_id"] == "exit-quote-gap-1"
+    assert listed["exit_recorded_at"].startswith("2026-07-07T18:55:30")
+    assert listed["round_trip_pnl"] == pytest.approx(8.5366)
+
+
 def test_paper_trade_persists_nonzero_tweets_so_far_in_db(
     client: TestClient,
 ) -> None:
@@ -431,12 +508,13 @@ def test_paper_summary_reports_expired_open_and_duplicate_groups(
         {
             "market_id": "duplicate-open-market",
             "direction": "YES",
+            "strategy_id": "count_signal_hold_to_resolution",
             "open_count": 2,
         }
     ]
 
 
-def test_paper_trade_rejects_duplicate_open_market_direction(
+def test_paper_trade_rejects_duplicate_open_market_direction_strategy(
     client: TestClient,
 ) -> None:
     payload = {
@@ -452,11 +530,32 @@ def test_paper_trade_rejects_duplicate_open_market_direction(
     first_resp = client.post("/api/paper-trades", json=payload)
     assert first_resp.status_code == 200
 
-    duplicate_resp = client.post("/api/paper-trades", json=payload)
+    repricing_resp = client.post(
+        "/api/paper-trades",
+        json={
+            **payload,
+            "strategy_id": "gap_repricing",
+            "entry_reason": "gap_entry",
+        },
+    )
+    assert repricing_resp.status_code == 200
+
+    summary_resp = client.get("/api/paper-trades/summary")
+    assert summary_resp.status_code == 200
+    assert summary_resp.json()["duplicate_open_group_count"] == 0
+
+    duplicate_resp = client.post(
+        "/api/paper-trades",
+        json={
+            **payload,
+            "strategy_id": "gap_repricing",
+            "entry_reason": "gap_entry",
+        },
+    )
 
     assert duplicate_resp.status_code == 400
     assert duplicate_resp.json()["detail"] == (
-        "open paper trade already exists for this market and direction"
+        "open paper trade already exists for this market, direction, and strategy"
     )
 
 
