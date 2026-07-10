@@ -203,6 +203,75 @@ def test_paper_trade_fill_update_records_fill_and_requires_no_fill_reason(
     assert summary_resp.json()["paper_bankroll"] == pytest.approx(975.0)
 
 
+def test_partial_fill_update_only_changes_fields_in_payload(client: TestClient) -> None:
+    signal_recorded_at = "2026-07-10T12:00:00+00:00"
+    create_resp = client.post(
+        "/api/paper-trades",
+        json={
+            "market_id": "musk-fill-partial",
+            "event_slug": "musk-tweets-july-10-july-17",
+            "bracket": "40-65",
+            "direction": "YES",
+            "entry_price": 0.5,
+            "size": 10.0,
+            "p_model": 0.62,
+            "p_market": 0.5,
+            "signal_recorded_at": signal_recorded_at,
+            "quote_snapshot_id": "quote-fill-partial-1",
+            "intended_size": 10.0,
+        },
+    )
+    assert create_resp.status_code == 200
+    created = create_resp.json()
+
+    patch_resp = client.patch(
+        f"/api/paper-trades/{created['id']}/fill",
+        json={
+            "manual_opened_at": "2026-07-10T12:01:00Z",
+            "fill_status": "opened",
+        },
+    )
+
+    assert patch_resp.status_code == 200
+    patched = patch_resp.json()
+    assert patched["event_slug"] == "musk-tweets-july-10-july-17"
+    assert patched["signal_recorded_at"].startswith("2026-07-10T12:00:00")
+    assert patched["quote_snapshot_id"] == "quote-fill-partial-1"
+    assert patched["manual_opened_at"] == "2026-07-10T12:01:00Z"
+    assert patched["manual_submitted_at"] is None
+    assert patched["manual_filled_at"] is None
+    assert patched["intended_size"] == pytest.approx(10.0)
+    assert patched["filled_size"] is None
+    assert patched["actual_fill_price"] is None
+    assert patched["fill_status"] == "opened"
+    assert patched["fill_failure_reason"] is None
+
+    db = app.dependency_overrides[get_db]()
+    row = db.execute(
+        """
+        SELECT event_slug, signal_recorded_at, quote_snapshot_id,
+               manual_opened_at, manual_submitted_at, manual_filled_at,
+               intended_size, filled_size, actual_fill_price,
+               fill_status, fill_failure_reason
+        FROM paper_trades
+        WHERE id = ?
+        """,
+        [created["id"]],
+    ).fetchone()
+    assert row is not None
+    assert row[0] == "musk-tweets-july-10-july-17"
+    assert row[1] == datetime.fromisoformat(signal_recorded_at)
+    assert row[2] == "quote-fill-partial-1"
+    assert row[3] == "2026-07-10T12:01:00Z"
+    assert row[4] is None
+    assert row[5] is None
+    assert row[6] == pytest.approx(10.0)
+    assert row[7] is None
+    assert row[8] is None
+    assert row[9] == "opened"
+    assert row[10] is None
+
+
 def test_paper_trade_links_to_signal_history_and_quote_snapshot(
     client: TestClient,
 ) -> None:

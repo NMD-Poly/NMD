@@ -273,15 +273,16 @@ def _validate_fill_metadata_state(metadata: dict) -> dict:
 
 
 def _fill_metadata_from_row(row: tuple) -> dict:
+    trade = _serialize_trade(row)
     return {
-        "manual_opened_at": row[23] if len(row) > 23 else None,
-        "manual_submitted_at": row[24] if len(row) > 24 else None,
-        "manual_filled_at": row[25] if len(row) > 25 else None,
-        "intended_size": float(row[26]) if len(row) > 26 and row[26] is not None else None,
-        "filled_size": float(row[27]) if len(row) > 27 and row[27] is not None else None,
-        "actual_fill_price": float(row[28]) if len(row) > 28 and row[28] is not None else None,
-        "fill_status": row[29] if len(row) > 29 and row[29] else PaperTradeFillStatus.PENDING.value,
-        "fill_failure_reason": row[30] if len(row) > 30 else None,
+        "manual_opened_at": trade.manual_opened_at,
+        "manual_submitted_at": trade.manual_submitted_at,
+        "manual_filled_at": trade.manual_filled_at,
+        "intended_size": trade.intended_size,
+        "filled_size": trade.filled_size,
+        "actual_fill_price": trade.actual_fill_price,
+        "fill_status": trade.fill_status,
+        "fill_failure_reason": trade.fill_failure_reason,
     }
 
 
